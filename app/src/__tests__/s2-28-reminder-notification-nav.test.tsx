@@ -17,8 +17,8 @@ jest.mock('expo-notifications', () => ({
   addNotificationResponseReceivedListener: jest.fn(),
 }));
 
-jest.mock('@/features/notifications/reminderRoute', () => ({
-  resolveReminderRoute: jest.fn(),
+jest.mock('@/features/mailbox/targets', () => ({
+  resolveReminderTarget: jest.fn(),
 }));
 
 import * as fs from 'node:fs';
@@ -27,7 +27,7 @@ import { act, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { renderApp } from './helpers/renderApp';
 import { ReminderNotificationHost } from '@/features/notifications/ReminderNotificationHost';
-import { resolveReminderRoute } from '@/features/notifications/reminderRoute';
+import { resolveReminderTarget } from '@/features/mailbox/targets';
 
 const mockPush = jest.fn();
 let mockOwner: string | null = 'owner-1';
@@ -37,7 +37,7 @@ const remove = jest.fn();
 const responseFor = (data: unknown) => ({ notification: { request: { content: { data } } } });
 const mockedLast = Notifications.getLastNotificationResponseAsync as jest.Mock;
 const mockedListen = Notifications.addNotificationResponseReceivedListener as jest.Mock;
-const mockedResolve = resolveReminderRoute as jest.MockedFunction<typeof resolveReminderRoute>;
+const mockedResolve = resolveReminderTarget as jest.MockedFunction<typeof resolveReminderTarget>;
 
 beforeEach(() => {
   mockPush.mockClear();

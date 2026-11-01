@@ -19,6 +19,9 @@
 import type { Href } from 'expo-router';
 
 import type { NotificationRow, NotificationTarget } from './notifications';
+import { resolveSemesterContext } from '../../../../shared/config/semesters';
+import { resolveClassReminderTarget } from '@/features/tools/reminders/navigation';
+import type { ReminderSemester } from '@/features/tools/reminders/plan';
 
 type StringHref = Extract<Href, string>;
 
@@ -28,6 +31,15 @@ export type TargetResolution =
   | { kind: 'unavailable'; reason: 'gone' | 'invalid' }
   /** `needs-owner` = 落点待负责人确认；`missing-route` = 类型已知但 App 没有这个页面 */
   | { kind: 'pending'; reason: 'needs-owner' | 'missing-route' };
+
+/**
+ * 「这条载荷不是给我的」。
+ * 只有本地提醒会产出它：服务端通知的目标永远属于当前账号。
+ */
+export type IgnoreResolution = { kind: 'ignore' };
+
+/** 两类输入的**同一种**结果形状（提醒多一档 `ignore`） */
+export type ActionResolution = TargetResolution | IgnoreResolution;
 
 /** 已有稳定 App 路由的目标类型（与服务端 `target.type` 对齐） */
 const ROUTES: Record<string, (id: number) => StringHref> = {
@@ -93,4 +105,29 @@ export function resolveNotificationRoute(row: NotificationRow): StringHref | nul
 /** 目标是否还能打开（可点性） */
 export function isTargetOpenable(target: NotificationTarget): boolean {
   return resolveTarget(target).kind === 'route';
+}
+
+/**
+ * 本地课程提醒载荷 → App 落点（D-3：进唯一映射）
+ *
+ * 乙的 `resolveClassReminderTarget` 只回答「这条载荷是否属于本账号、能解析出哪节课」；
+ * 本函数是它**唯一**的出口，产出的结论与 `resolveTarget` **同一种形状**，
+ * 页面与宿主不再判断两套语义。
+ *
+ * - `ignored` → `ignore`（不是给我的，别提示也别跳）
+ * - `unavailable` → `unavailable/gone`（目标过期/缺失）
+ * - `ready` → `route`，落到课表并带周次与课程码
+ */
+export function resolveReminderTarget(data: unknown, currentOwner: string | null): ActionResolution {
+  if (!currentOwner) return { kind: 'ignore' };
+  const context = resolveSemesterContext();
+  const semester = (context.semester ?? null) as ReminderSemester | null;
+  const resolution = resolveClassReminderTarget(data, currentOwner, semester);
+  if (resolution.status === 'ignored') return { kind: 'ignore' };
+  if (resolution.status === 'unavailable') return { kind: 'unavailable', reason: 'gone' };
+  const { week, courseCode } = (resolution as { status: 'ready'; target: { week: number; courseCode: string } }).target;
+  return {
+    kind: 'route',
+    href: `/tools/timetable?week=${week}&course=${encodeURIComponent(courseCode)}` as StringHref,
+  };
 }
