@@ -9,6 +9,7 @@
 import * as React from 'react';
 import { useRouter } from 'expo-router';
 
+import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Form, useForm, type FormLabels } from '@/components/ui/Form';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -39,6 +40,7 @@ const UPDATE_FIELD_NAMES: readonly string[] = [
 
 export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactElement {
   const { t } = useI18n();
+  const router = useRouter();
   const [detail, setDetail] = React.useState<MarketDetail | null>(null);
   const [error, setError] = React.useState<AppError | null>(null);
   const base = React.useMemo(() => buildDescriptor('marketplace', t), [t]);
@@ -80,6 +82,22 @@ export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactEle
     return (
       <Screen testID="market-edit" titleKey="screen.market.edit">
         <ErrorState error={error ?? { kind: 'unknown' }} onAction={() => undefined} />
+      </Screen>
+    );
+  }
+  // 非卖家直达：详情已经明确说不能编辑，就不要把表单摆出来让用户填完再失败。
+  // 接口没表态（canEdit 缺省）时不拦，交给保存失败的错误分类兜底。
+  if (detail.canEdit === false) {
+    return (
+      <Screen testID="market-edit" titleKey="screen.market.edit">
+        <EmptyState
+          testID="market-edit-forbidden"
+          kind="broken"
+          title={t('market.edit.forbidden.title')}
+          description={t('market.edit.forbidden.body')}
+          actionLabel={t('action.back')}
+          onAction={() => router.back()}
+        />
       </Screen>
     );
   }
