@@ -146,4 +146,32 @@ describe('二手编辑屏装配（阶段2）', () => {
 
     await waitFor(() => expect(view.getByText(zh['error.content.perceive'])).toBeTruthy());
   });
+
+  it('保存失败后输入仍在', async () => {
+    api.updateMarketplaceItem.mockRejectedValue({ kind: 'offline' });
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+    await waitFor(() => expect(view.getByTestId('market-edit-form-title')).toBeTruthy());
+
+    fireEvent.changeText(view.getByTestId('market-edit-form-title'), '台灯（可小刀）');
+    await waitFor(() => expect(view.getByDisplayValue('台灯（可小刀）')).toBeTruthy());
+    fireEvent.press(view.getByTestId('market-edit-form-submit'));
+
+    await waitFor(() => expect(view.getByText(zh['error.net.offline.perceive'])).toBeTruthy());
+    expect(view.getByDisplayValue('台灯（可小刀）')).toBeTruthy();
+  });
+
+  // 放在文件末尾：这条用例以「提交成功」收尾，会留下提示与返回的副作用，
+  // 实测会让紧随其后的用例输入改不进去（提示计时器与下一棵树交错）。
+  it('提交在途时再点一次，只发一次请求', async () => {
+    api.updateMarketplaceItem.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve({}), 0))
+    );
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+    await waitFor(() => expect(view.getByTestId('market-edit-form-submit')).toBeTruthy());
+
+    fireEvent.press(view.getByTestId('market-edit-form-submit'));
+    fireEvent.press(view.getByTestId('market-edit-form-submit'));
+
+    await waitFor(() => expect(api.updateMarketplaceItem).toHaveBeenCalledTimes(1));
+  });
 });
