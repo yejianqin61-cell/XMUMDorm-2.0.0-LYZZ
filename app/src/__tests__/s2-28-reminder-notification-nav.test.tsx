@@ -75,6 +75,26 @@ describe('提醒通知导航宿主（阶段C-02）', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it('目标不可用：给一句可读提示，也不跳转', async () => {
+    mockedResolve.mockReturnValue({ kind: 'unavailable', reason: 'gone' });
+    const view = await renderApp(<ReminderNotificationHost />);
+    await waitFor(() => expect(listener).not.toBeNull());
+    await act(async () => listener?.(responseFor({ domain: 'class' })));
+
+    await waitFor(() => expect(view.getByText('提醒已失效')).toBeTruthy());
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('不是我的载荷：安静，既不提示也不跳', async () => {
+    mockedResolve.mockReturnValue({ kind: 'ignore' });
+    const view = await renderApp(<ReminderNotificationHost />);
+    await waitFor(() => expect(listener).not.toBeNull());
+    await act(async () => listener?.(responseFor({ domain: 'class' })));
+
+    expect(view.queryByText('提醒已失效')).toBeNull();
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it('卸载后移除监听', async () => {
     const view = await renderApp(<ReminderNotificationHost />);
     await waitFor(() => expect(listener).not.toBeNull());
