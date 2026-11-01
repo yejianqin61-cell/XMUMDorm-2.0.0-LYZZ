@@ -39,7 +39,7 @@ function detail(overrides: Record<string, unknown> = {}) {
     images: [{ url: 'https://assets.example.test/a.png' }],
     tags: [],
     delivery_method: 'pickup',
-    dorm_area: 'A1',
+    dorm_area: 'LY1',
     ...overrides,
   };
 }
@@ -69,6 +69,7 @@ describe('二手编辑屏装配（阶段2）', () => {
     await waitFor(() => expect(view.getByTestId('market-edit-form-price')).toBeTruthy());
 
     fireEvent.changeText(view.getByTestId('market-edit-form-price'), '25');
+    await waitFor(() => expect(view.getByDisplayValue('25')).toBeTruthy());
     fireEvent.press(view.getByTestId('market-edit-form-submit'));
 
     await waitFor(() => expect(api.updateMarketplaceItem).toHaveBeenCalledTimes(1));

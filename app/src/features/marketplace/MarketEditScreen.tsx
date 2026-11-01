@@ -23,12 +23,36 @@ import { fieldsOf } from '@/features/publish/descriptor';
 import { useResolvedDescriptor } from '@/features/publish/resolveDescriptor';
 import { readMarketDetail, type MarketDetail } from './model';
 
+/**
+ * 更新只提交这六个字段：图片保持原样（丁的契约），标签本轮不编辑。
+ * 描述符是发布/编辑共用的，标签与图片字段带着「必填式」校验，
+ * 若整份交给编辑表单，提交会在装配前就被判错 —— 所以在这里收窄。
+ */
+const UPDATE_FIELD_NAMES: readonly string[] = [
+  'title',
+  'description',
+  'price',
+  'category',
+  'delivery_method',
+  'dorm_area',
+];
+
 export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactElement {
   const { t } = useI18n();
   const [detail, setDetail] = React.useState<MarketDetail | null>(null);
   const [error, setError] = React.useState<AppError | null>(null);
   const base = React.useMemo(() => buildDescriptor('marketplace', t), [t]);
   const resolved = useResolvedDescriptor(base!, true);
+  const editableSections = React.useMemo(
+    () =>
+      resolved.descriptor.sections
+        .map((section) => ({
+          ...section,
+          fields: section.fields.filter((field) => UPDATE_FIELD_NAMES.includes(field.name)),
+        }))
+        .filter((section) => section.fields.length > 0),
+    [resolved.descriptor]
+  );
 
   React.useEffect(() => {
     let active = true;
@@ -59,7 +83,7 @@ export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactEle
       </Screen>
     );
   }
-  return <MarketEditForm detail={detail} sections={resolved.descriptor.sections} />;
+  return <MarketEditForm detail={detail} sections={editableSections} />;
 }
 
 function MarketEditForm({ detail, sections }: {
