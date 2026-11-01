@@ -10,11 +10,23 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
+import { zh } from '@/i18n';
 import { MarketEditScreen } from '@/features/marketplace/MarketEditScreen';
 
-jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
-}));
+jest.mock('expo-router', () => {
+  const state = { back: jest.fn(), push: jest.fn(), replace: jest.fn() };
+  return {
+    __state: state,
+    useRouter: () => ({
+      push: state.push,
+      replace: state.replace,
+      back: state.back,
+      canGoBack: () => true,
+    }),
+  };
+});
+
+const router = require('expo-router').__state;
 
 jest.mock('../../../shared/api/marketplace', () => ({
   getMarketplaceItemDetail: jest.fn(),
@@ -77,5 +89,30 @@ describe('二手编辑屏装配（阶段2）', () => {
       expect.any(Number),
       expect.objectContaining({ title: '九成新台灯', price: 25 })
     );
+  });
+
+  it('非卖家直达：看到权限说明，不渲染表单', async () => {
+    api.getMarketplaceItemDetail.mockResolvedValue(detail({ viewer: { want: false, canEdit: false } }));
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+
+    await waitFor(() => expect(view.getByTestId('market-edit-forbidden')).toBeTruthy());
+    expect(view.queryByTestId('market-edit-form-submit')).toBeNull();
+    expect(api.updateMarketplaceItem).not.toHaveBeenCalled();
+  });
+
+  it('权限说明的主行动是返回', async () => {
+    api.getMarketplaceItemDetail.mockResolvedValue(detail({ viewer: { want: false, canEdit: false } }));
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+
+    await waitFor(() => expect(view.getByTestId('market-edit-forbidden')).toBeTruthy());
+    fireEvent.press(view.getByLabelText(zh['action.back']));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('详情没给 canEdit 时不拦', async () => {
+    api.getMarketplaceItemDetail.mockResolvedValue(detail({ viewer: { want: false } }));
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+
+    await waitFor(() => expect(view.getByTestId('market-edit-form-submit')).toBeTruthy());
   });
 });
