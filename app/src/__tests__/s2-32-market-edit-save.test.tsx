@@ -115,4 +115,35 @@ describe('二手编辑屏装配（阶段2）', () => {
 
     await waitFor(() => expect(view.getByTestId('market-edit-form-submit')).toBeTruthy());
   });
+
+  it('取数 403：显示权限文案，主行动返回', async () => {
+    api.getMarketplaceItemDetail.mockRejectedValue({ status: 403 });
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+
+    await waitFor(() => expect(view.getByText(zh['error.permission.perceive'])).toBeTruthy());
+    fireEvent.press(view.getByLabelText(zh['error.permission.fix']));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('取数网络失败：显示离线文案，主行动重试会再取一次', async () => {
+    api.getMarketplaceItemDetail.mockRejectedValueOnce({ kind: 'offline' });
+    api.getMarketplaceItemDetail.mockResolvedValueOnce(detail());
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+
+    await waitFor(() => expect(view.getByText(zh['error.net.offline.perceive'])).toBeTruthy());
+    fireEvent.press(view.getByLabelText(zh['error.net.offline.fix']));
+
+    await waitFor(() => expect(api.getMarketplaceItemDetail).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(view.getByTestId('market-edit-form-submit')).toBeTruthy());
+  });
+
+  it('保存失败 404：按内容类展示，不落成未知', async () => {
+    api.updateMarketplaceItem.mockRejectedValue({ status: 404 });
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+    await waitFor(() => expect(view.getByTestId('market-edit-form-submit')).toBeTruthy());
+
+    fireEvent.press(view.getByTestId('market-edit-form-submit'));
+
+    await waitFor(() => expect(view.getByText(zh['error.content.perceive'])).toBeTruthy());
+  });
 });
