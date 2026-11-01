@@ -48,7 +48,21 @@ const PENDING: Record<string, TargetResolution> = {
   course_review: { kind: 'pending', reason: 'missing-route' },
   trending_post: { kind: 'pending', reason: 'missing-route' },
   announcement: { kind: 'pending', reason: 'missing-route' },
+  // 01–05 交付新增的校园快讯：服务端路径是 `/about/campus/{post_id}`，
+  // 与 App 的万能墙详情 `/campus/[id]` **不是同一实体**，⛔ 不借路由冒充。
+  // 快讯页面归属未定（丙/戊/甲都可），App 侧先定档为「无此页面」。
+  campus_news: { kind: 'pending', reason: 'missing-route' },
 };
+
+/**
+ * 显式登记过的类型（`ROUTES` ∪ `PENDING`）。
+ * 用途：守住「服务端新增一种目标时，App 必须显式定档」——否则会静默落进
+ * `resolveTarget` 的未知兜底，表现为「App 暂无此页面」而没有任何断言变红。
+ */
+export const KNOWN_TARGET_TYPES: readonly string[] = [
+  ...Object.keys(ROUTES),
+  ...Object.keys(PENDING),
+];
 
 /** 解析一个目标（纯函数，表驱动可测） */
 export function resolveTarget(target: NotificationTarget): TargetResolution {
