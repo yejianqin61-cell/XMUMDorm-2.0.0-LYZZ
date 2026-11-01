@@ -12,6 +12,8 @@ import * as Notifications from 'expo-notifications';
 
 import { useSession } from '@/features/auth/session';
 import { resolveReminderTarget } from '@/features/mailbox/targets';
+import { useToast } from '@/components/ui/Toast';
+import { useI18n } from '@/i18n';
 
 /** 从通知响应里取出的业务载荷（结构判断交给映射函数，⛔ 这里不猜字段） */
 export function payloadOf(response: unknown): unknown {
@@ -22,6 +24,8 @@ export function payloadOf(response: unknown): unknown {
 
 export function ReminderNotificationHost(): null {
   const router = useRouter();
+  const toast = useToast();
+  const { t } = useI18n();
   const { identifier } = useSession();
   const owner = identifier ?? null;
 
@@ -30,7 +34,15 @@ export function ReminderNotificationHost(): null {
     const navigate = (response: unknown): void => {
       if (!active) return;
       const route = resolveReminderTarget(payloadOf(response), owner);
-      if (route.kind === 'route') router.push(route.href as never);
+      if (route.kind === 'route') {
+        router.push(route.href as never);
+        return;
+      }
+      // 目标失效：一句话说明，别让用户以为点了没反应。
+      // 「不是我的」（ignore）保持安静：用户并没有点过一条属于他的通知。
+      if (route.kind === 'unavailable') {
+        toast.show({ message: t('tools.reminders.notice.unavailable') });
+      }
     };
 
     // 冷启动：App 未运行时用户点了通知，响应只在"最后一条"里

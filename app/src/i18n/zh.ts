@@ -197,6 +197,8 @@ export const zh = {
   'tools.reminders.class.explanation': '开启通知后，在课程开始前 30 分钟提醒你。',
   'tools.reminders.moodle.title': 'Moodle 截止提醒',
   'tools.reminders.moodle.body': 'Moodle 有任务即将截止',
+  // 提醒点击时目标已不可用（阶段3-04）：一句话说明，不复述技术原因
+  'tools.reminders.notice.unavailable': '提醒已失效',
   // 校方系统会话三态（`D27 SchoolSystemCard`；状态**必须可播报且不只靠色块**）──
   'tools.session.signedOut': '未登录',
   'tools.session.signedIn': '已登录',

@@ -26,6 +26,7 @@ import * as path from 'node:path';
 import { act, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { renderApp } from './helpers/renderApp';
+import { ToastHost } from '@/components/ui/Toast';
 import { ReminderNotificationHost } from '@/features/notifications/ReminderNotificationHost';
 import { resolveReminderTarget } from '@/features/mailbox/targets';
 
@@ -77,7 +78,12 @@ describe('提醒通知导航宿主（阶段C-02）', () => {
 
   it('目标不可用：给一句可读提示，也不跳转', async () => {
     mockedResolve.mockReturnValue({ kind: 'unavailable', reason: 'gone' });
-    const view = await renderApp(<ReminderNotificationHost />);
+    const view = await renderApp(
+      <>
+        <ReminderNotificationHost />
+        <ToastHost />
+      </>
+    );
     await waitFor(() => expect(listener).not.toBeNull());
     await act(async () => listener?.(responseFor({ domain: 'class' })));
 
@@ -87,7 +93,12 @@ describe('提醒通知导航宿主（阶段C-02）', () => {
 
   it('不是我的载荷：安静，既不提示也不跳', async () => {
     mockedResolve.mockReturnValue({ kind: 'ignore' });
-    const view = await renderApp(<ReminderNotificationHost />);
+    const view = await renderApp(
+      <>
+        <ReminderNotificationHost />
+        <ToastHost />
+      </>
+    );
     await waitFor(() => expect(listener).not.toBeNull());
     await act(async () => listener?.(responseFor({ domain: 'class' })));
 

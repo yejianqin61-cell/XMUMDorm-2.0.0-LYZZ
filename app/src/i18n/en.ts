@@ -193,6 +193,8 @@ export const en: Record<MessageKey, string> = {
   'tools.reminders.class.explanation': 'Enable notifications to get a reminder 30 minutes before each class.',
   'tools.reminders.moodle.title': 'Moodle deadline',
   'tools.reminders.moodle.body': 'A Moodle deadline is coming up',
+  // Reminder tapped but its target is gone (phase 3-04)
+  'tools.reminders.notice.unavailable': 'This reminder is no longer available',
   // School-system session states (D27; states must be announced, not colour-only)
   'tools.session.signedOut': 'Not signed in',
   'tools.session.signedIn': 'Signed in',
