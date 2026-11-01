@@ -428,6 +428,49 @@ describe('Notifications Routes', () => {
     });
   });
 
+  describe('通知分类的不变量（合并后）', () => {
+    const notificationService = require('../../services/notificationService');
+
+    it('把快讯通知归到系统分类', () => {
+      // 合并后服务端会写 campus_news_publication；它必须显式归系统，
+      // 不能靠 getNotificationCategory 的「未知归互动」兜底。
+      expect(notificationService.getNotificationCategory('campus_news_publication')).toBe('system');
+    });
+
+    it('每个已登记的已知类型都显式落在某个分类里', () => {
+      const known = new Set(Object.values(notificationService.MODULE_TYPES).flat());
+      const classified = new Set(Object.values(notificationService.CATEGORY_TYPES).flat());
+      expect([...known].filter((type) => !classified.has(type))).toEqual([]);
+    });
+
+    it('活动注册与提醒仍在系统分类', () => {
+      expect(notificationService.getNotificationCategory('activity_register_success')).toBe('system');
+      expect(notificationService.getNotificationCategory('activity_start_reminder')).toBe('system');
+    });
+
+    it('未登记的类型仍兜底到互动', () => {
+      expect(notificationService.getNotificationCategory('some_unregistered_type')).toBe('interaction');
+    });
+
+    it('含快讯的未读汇总里分类求和仍等于总数', async () => {
+      query.mockResolvedValueOnce([
+        { type: 'campus_news_publication', cnt: 2 },
+        { type: 'treehole_like', cnt: 1 },
+        { type: 'marketplace_chat', cnt: 1 },
+      ]);
+
+      const res = await supertest(app()).get('/api/notifications/unread-summary');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.byCategory.system).toBe(2);
+      expect(
+        res.body.data.byCategory.interaction +
+          res.body.data.byCategory.transaction +
+          res.body.data.byCategory.system
+      ).toBe(res.body.data.total);
+    });
+  });
+
   describe('GET /api/notifications/unread-announcements', () => {
     it('queries both legacy and system announcement types', async () => {
       simpleCache.getOrSet.mockImplementationOnce(async (_key, _ttlMs, loader) => loader());
