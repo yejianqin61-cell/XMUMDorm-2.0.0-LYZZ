@@ -106,6 +106,47 @@ describe('提醒通知导航宿主（阶段C-02）', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it('同一响应重复投递：只跳一次', async () => {
+    mockedResolve.mockReturnValue({ kind: 'route', href: '/tools/timetable?week=5&course=CS101' });
+    await renderApp(<ReminderNotificationHost />);
+    await waitFor(() => expect(listener).not.toBeNull());
+
+    const response = responseFor({ domain: 'class', courseCode: 'CS101' });
+    await act(async () => {
+      listener?.(response);
+      listener?.(response);
+    });
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('两条不同载荷：各跳一次', async () => {
+    mockedResolve
+      .mockReturnValueOnce({ kind: 'route', href: '/tools/timetable?week=5&course=CS101' })
+      .mockReturnValueOnce({ kind: 'route', href: '/tools/timetable?week=6&course=MA201' });
+    await renderApp(<ReminderNotificationHost />);
+    await waitFor(() => expect(listener).not.toBeNull());
+
+    await act(async () => {
+      listener?.(responseFor({ domain: 'class', courseCode: 'CS101' }));
+      listener?.(responseFor({ domain: 'class', courseCode: 'MA201' }));
+    });
+
+    expect(mockPush).toHaveBeenCalledTimes(2);
+  });
+
+  it('冷启动读到上次响应，监听又投递同一条：只跳一次', async () => {
+    const response = responseFor({ domain: 'class', courseCode: 'CS101' });
+    mockedLast.mockResolvedValue(response);
+    mockedResolve.mockReturnValue({ kind: 'route', href: '/tools/timetable?week=5&course=CS101' });
+    await renderApp(<ReminderNotificationHost />);
+    await waitFor(() => expect(listener).not.toBeNull());
+
+    await act(async () => listener?.(response));
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
   it('卸载后移除监听', async () => {
     const view = await renderApp(<ReminderNotificationHost />);
     await waitFor(() => expect(listener).not.toBeNull());
