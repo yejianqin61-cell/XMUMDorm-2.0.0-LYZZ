@@ -123,8 +123,8 @@ export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactEle
         <EmptyState
           testID="market-edit-forbidden"
           kind="broken"
-          title={t('market.edit.forbidden.title')}
-          description={t('market.edit.forbidden.body')}
+          title={t('screen.market.editForbidden.title')}
+          description={t('screen.market.editForbidden.body')}
           actionLabel={t('action.back')}
           onAction={() => router.back()}
         />
