@@ -56,12 +56,15 @@ const MODULE_TYPES = {
  *
  *   interaction ← 互动：帖子/树洞/食堂/社团/手册与测评评论，加上**商品想要**
  *   transaction ← 交易：**只有二手私聊**（契约：交易 Tab 仅列二手私聊会话）
- *   system      ← 系统：公告/封禁 + **活动报名与提醒**
+ *   system      ← 系统：公告/封禁 + **活动报名与提醒** + **校园快讯**
  *
  * ⚠️ 历史泛型 `marketplace`（全仓无写入方）按契约「不能仅凭名称算作聊天未读」
  *    **显式落在 interaction**：若漏掉，它就不在任何分类里，`byCategory` 求和会小于
  *    `total` —— 表现正是契约警告的「有角标但列表空」。它的真实含义待丁的存量样例确认。
  * ⚠️ `MODULE_TYPES.marketplace` 仍保留三类：**模块筛选 ≠ 分类**（契约 L80）。
+ * ⚠️ 已知类型必须显式登记：`MODULE_TYPES` 的每一项都要出现在某个分类里，否则会落进
+ *    `getNotificationCategory` 的兜底（归属错但不报错）。用例见
+ *    `__tests__/routes/notifications.test.js` 的「通知分类的不变量（合并后）」。
  */
 const CATEGORY_TYPES = {
   interaction: [
@@ -76,7 +79,7 @@ const CATEGORY_TYPES = {
     'marketplace',
   ],
   transaction: ['marketplace_chat'],
-  system: [...MODULE_TYPES.system, ...MODULE_TYPES.affairs],
+  system: [...MODULE_TYPES.system, ...MODULE_TYPES.affairs, ...MODULE_TYPES.campus],
 };
 
 /**
