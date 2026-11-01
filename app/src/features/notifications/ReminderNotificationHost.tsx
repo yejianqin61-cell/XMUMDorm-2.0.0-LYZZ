@@ -22,17 +22,40 @@ export function payloadOf(response: unknown): unknown {
   return data ?? null;
 }
 
+/**
+ * 一条响应的稳定去重键。
+ *
+ * 优先用通知自带的 `identifier`；没有就退到载荷的稳定序列化——
+ * ⛔ 不用对象引用：同一条通知的响应在"冷启动读取"与"监听投递"里是两个对象。
+ */
+function responseKey(response: unknown): string {
+  const identifier = (response as { notification?: { request?: { identifier?: unknown } } } | null)
+    ?.notification?.request?.identifier;
+  if (typeof identifier === 'string' && identifier !== '') return identifier;
+  try {
+    return JSON.stringify(payloadOf(response));
+  } catch {
+    return 'unknown';
+  }
+}
+
 export function ReminderNotificationHost(): null {
   const router = useRouter();
   const toast = useToast();
   const { t } = useI18n();
   const { identifier } = useSession();
   const owner = identifier ?? null;
+  const consumed = React.useRef(new Set<string>());
 
   React.useEffect(() => {
     let active = true;
     const navigate = (response: unknown): void => {
       if (!active) return;
+      // 同一条响应只能消费一次：登录态变化会让下面的副作用重跑，
+      // 冷启动读取与监听投递也可能拿到同一条（两个对象、同一内容）。
+      const key = responseKey(response);
+      if (consumed.current.has(key)) return;
+      consumed.current.add(key);
       const route = resolveReminderTarget(payloadOf(response), owner);
       if (route.kind === 'route') {
         router.push(route.href as never);
