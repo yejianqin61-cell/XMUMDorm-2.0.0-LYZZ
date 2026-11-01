@@ -23,6 +23,7 @@ import { buildDescriptor } from '@/features/publish/resolveDescriptor';
 import { fieldsOf } from '@/features/publish/descriptor';
 import { useResolvedDescriptor } from '@/features/publish/resolveDescriptor';
 import { readMarketDetail, type MarketDetail } from './model';
+import { toMailboxError } from '@/features/mailbox/conversations';
 
 /**
  * 更新只提交这六个字段：图片保持原样（丁的契约），标签本轮不编辑。
@@ -38,11 +39,26 @@ const UPDATE_FIELD_NAMES: readonly string[] = [
   'dorm_area',
 ];
 
+/** 网络类错误才给「重试」；权限与内容类给「返回」 */
+const RETRYABLE_KINDS: readonly string[] = ['offline', 'unreachable', 'timeout'];
+
+/**
+ * 与消息侧同一口径（`ChatScreen.chatLoadError`）：401/403 权限、404 内容、
+ * 其余交给既有分类器。⛔ 不在这里另造一套错误映射（归口在 W-11）。
+ */
+function toEditError(error: unknown): AppError {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 401 || status === 403) return { kind: 'permission' };
+  if (status === 404) return { kind: 'content' };
+  return toMailboxError(error);
+}
+
 export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactElement {
   const { t } = useI18n();
   const router = useRouter();
   const [detail, setDetail] = React.useState<MarketDetail | null>(null);
   const [error, setError] = React.useState<AppError | null>(null);
+  const [reloadKey, setReloadKey] = React.useState(0);
   const base = React.useMemo(() => buildDescriptor('marketplace', t), [t]);
   const resolved = useResolvedDescriptor(base!, true);
   const editableSections = React.useMemo(
@@ -62,14 +78,28 @@ export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactEle
       try {
         const raw = await getMarketplaceItemDetail(Number(itemId));
         if (active) setDetail(readMarketDetail(raw));
-      } catch {
-        if (active) setError({ kind: 'content' });
+      } catch (caught) {
+        if (active) setError(toEditError(caught));
       }
     })();
     return () => {
       active = false;
     };
-  }, [itemId]);
+  }, [itemId, reloadKey]);
+
+  const onErrorAction = (): void => {
+    // 描述符取数失败 → 重取描述符；内容/网络失败 → 网络类重取详情，其余返回。
+    if (resolved.error) {
+      void resolved.retry();
+      return;
+    }
+    if (error && RETRYABLE_KINDS.includes(error.kind)) {
+      setError(null);
+      setReloadKey((key) => key + 1);
+      return;
+    }
+    router.back();
+  };
 
   if (resolved.loading || (detail === null && error === null)) {
     return (
@@ -81,7 +111,7 @@ export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactEle
   if (error || detail === null || resolved.error) {
     return (
       <Screen testID="market-edit" titleKey="screen.market.edit">
-        <ErrorState error={error ?? { kind: 'unknown' }} onAction={() => undefined} />
+        <ErrorState error={error ?? { kind: 'unknown' }} onAction={onErrorAction} />
       </Screen>
     );
   }
@@ -130,14 +160,19 @@ function MarketEditForm({ detail, sections }: {
     enableDraft: false,
     skipDraftRestore: true,
     onSubmit: async (values) => {
-      await updateMarketplaceItem(detail.id, {
-        title: values.title,
-        description: values.description,
-        price: Number(values.price),
-        category: values.category,
-        delivery_method: values.delivery_method,
-        dorm_area: values.dorm_area,
-      });
+      try {
+        await updateMarketplaceItem(detail.id, {
+          title: values.title,
+          description: values.description,
+          price: Number(values.price),
+          category: values.category,
+          delivery_method: values.delivery_method,
+          dorm_area: values.dorm_area,
+        });
+      } catch (caught) {
+        // 保存失败也要分类：否则表单只能显示「未知」，用户不知道是权限还是网络。
+        throw toEditError(caught);
+      }
     },
   });
   const labels: FormLabels = {
