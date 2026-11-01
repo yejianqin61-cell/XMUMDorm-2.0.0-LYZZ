@@ -1,0 +1,80 @@
+/**
+ * 新一轮-阶段2-01 · 二手编辑屏装配级用例（先红）
+ *
+ * 测什么：真实编辑屏 + 真实表单装配下，详情能回填、改价能提交。
+ * 为什么新开文件：既有 s2-27 把编辑屏整体 mock 掉，只断言路由透传参数——
+ * 那层用例恰好放过了「表单被校验拦死、点保存没反应」。
+ */
+import * as React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, waitFor } from '@testing-library/react-native';
+
+import { renderApp } from './helpers/renderApp';
+import { MarketEditScreen } from '@/features/marketplace/MarketEditScreen';
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+}));
+
+jest.mock('../../../shared/api/marketplace', () => ({
+  getMarketplaceItemDetail: jest.fn(),
+  updateMarketplaceItem: jest.fn(),
+  getMarketplaceCategories: jest.fn(),
+  createMarketplaceItem: jest.fn(),
+}));
+
+const api = require('../../../shared/api/marketplace');
+
+function detail(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 12,
+    title: '九成新台灯',
+    description: '用了一学期，灯罩无划痕',
+    price: 30,
+    status: 'on_sale',
+    category: 'book',
+    sellerInfo: { name: '阿明' },
+    viewer: { want: false, canEdit: true },
+    actions: { want: true, markSold: true },
+    images: [{ url: 'https://assets.example.test/a.png' }],
+    tags: [],
+    delivery_method: 'pickup',
+    dorm_area: 'A1',
+    ...overrides,
+  };
+}
+
+function withQuery(node: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  return <QueryClientProvider client={client}>{node}</QueryClientProvider>;
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  api.getMarketplaceCategories.mockResolvedValue([{ key: 'book', name_zh: '图书', name_en: 'Books' }]);
+  api.getMarketplaceItemDetail.mockResolvedValue(detail());
+  api.updateMarketplaceItem.mockResolvedValue({});
+});
+
+describe('二手编辑屏装配（阶段2）', () => {
+  it('把详情回填进表单', async () => {
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+    await waitFor(() => expect(view.getByTestId('market-edit-form-title')).toBeTruthy());
+    expect(view.getByDisplayValue('九成新台灯')).toBeTruthy();
+    expect(view.getByDisplayValue('30')).toBeTruthy();
+  });
+
+  it('改价后提交会调用更新接口', async () => {
+    const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
+    await waitFor(() => expect(view.getByTestId('market-edit-form-price')).toBeTruthy());
+
+    fireEvent.changeText(view.getByTestId('market-edit-form-price'), '25');
+    fireEvent.press(view.getByTestId('market-edit-form-submit'));
+
+    await waitFor(() => expect(api.updateMarketplaceItem).toHaveBeenCalledTimes(1));
+    expect(api.updateMarketplaceItem).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.objectContaining({ title: '九成新台灯', price: 25 })
+    );
+  });
+});
