@@ -558,6 +558,25 @@ function createMdPayRouter({ query, config, httpRequest, now: nowFn } = {}) {
     });
   }));
 
+  // ==========================================
+  // 圣诞月 Phase 2 —— 本地模式明确不支持
+  // ==========================================
+  // 排行榜 / 邀请裂变 / 次数额度的状态**只在上游存**
+  // （XmasProgress / XmasCredits / XmasReferrals / XmasRewards）。
+  // 本地模式没有这些表，硬造一份就会出现「两份数据」——
+  // 用户在两个后端之间切换，权益与进度就对不上了。
+  // 所以本地模式明确返回 501，让站点静默降级（隐藏对应区块），而不是造一份假数据。
+  ['/xmas/sync', '/xmas/leaderboard', '/xmas/referral', '/xmas/credit/use', '/xmas/state'].forEach((p) => {
+    router.post(p, wrap(async (req, res) => {
+      return fail(
+        res,
+        501,
+        'xmas_not_supported',
+        '本地模式不支持圣诞活动后端，请使用代理模式 / The Christmas event backend requires proxy mode',
+      );
+    }));
+  });
+
   return router;
 }
 
