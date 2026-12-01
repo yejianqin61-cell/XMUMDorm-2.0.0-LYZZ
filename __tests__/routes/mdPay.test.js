@@ -106,6 +106,9 @@ function createFakeQuery(seed = {}) {
 
 function testConfig(overrides = {}) {
   return {
+    // 本地实现（默认测试目标）；代理模式见 proxyConfig()。
+    mode: 'local',
+    upstreamUrl: 'https://upstream.example/exec',
     licenseSecret: SECRET,
     codepayPid: '1001',
     codepayKey: 'codepay-key',
@@ -118,6 +121,29 @@ function testConfig(overrides = {}) {
     publicBaseUrl: 'https://api.example.com',
     ...overrides,
   };
+}
+
+/** 代理模式配置：不需要 LICENSE_SECRET。 */
+function proxyConfig(overrides = {}) {
+  return {
+    mode: 'proxy',
+    upstreamUrl: 'https://upstream.example/exec',
+    licenseSecret: '',
+    ...overrides,
+  };
+}
+
+/** 假的上游请求器：记录每次调用，按需返回成功 / 错误 / 不可达。 */
+function fakeUpstream({ json = { ok: true, plan: 'none' }, status = 200, text = null, error = null } = {}) {
+  const calls = [];
+  const fn = jest.fn(async ({ url, method, headers, body }) => {
+    let parsed = null;
+    try { parsed = body ? JSON.parse(body) : null; } catch (e) { parsed = null; }
+    calls.push({ url, method, headers, body, json: parsed });
+    if (error) return { status: 0, text: '', error };
+    return { status, text: text === null ? JSON.stringify(json) : text };
+  });
+  return { fn, calls };
 }
 
 function build({ query, config, httpRequest } = {}) {
