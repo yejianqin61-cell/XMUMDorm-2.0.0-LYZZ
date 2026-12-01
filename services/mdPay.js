@@ -245,41 +245,64 @@ function newOrderId() {
 
 /**
  * 默认 HTTP 请求器（只用 Node 内置模块，不引新依赖）。
- * @returns {Promise<{ status:number, text:string, error?:string }>}
+ *
+ * 【重定向】会跟随 3xx，最多 maxRedirects 跳，语义与浏览器 fetch 一致：
+ *   - 301 / 302 / 303：按浏览器行为改成 GET 并丢掉请求体；
+ *   - 307 / 308：保留方法和请求体。
+ * 这一条对上游后端是必需的：Apps Script 的 exec 地址收到 POST 后会 302 到
+ * script.googleusercontent.com/macros/echo?…，浏览器（和 fetch）会把这个 302
+ * 当成 GET 再请求一次才拿到真正的 JSON；不跟重定向就只能拿到一个空响应。
+ *
+ * @returns {Promise<{ status:number, text:string, headers?:object, error?:string }>}
  */
-function defaultHttpRequest({ url, method = 'GET', headers = {}, body = null }) {
+function defaultHttpRequest({ url, method = 'GET', headers = {}, body = null, maxRedirects = 5 }) {
   return new Promise((resolve) => {
-    let target;
-    try {
-      target = new URL(url);
-    } catch (err) {
-      return resolve({ status: 0, text: '', error: 'bad_url' });
-    }
-    const lib = target.protocol === 'http:' ? http : https;
-    const payload = body === null || body === undefined
-      ? null
-      : (Buffer.isBuffer(body) ? body : Buffer.from(String(body), 'utf8'));
-    const req = lib.request(
-      {
-        protocol: target.protocol,
-        hostname: target.hostname,
-        port: target.port || (target.protocol === 'http:' ? 80 : 443),
-        path: `${target.pathname}${target.search}`,
-        method,
-        headers: {
-          ...headers,
-          ...(payload ? { 'Content-Length': payload.length } : {}),
-        },
-      },
-      (res) => {
-        const chunks = [];
-        res.on('data', (c) => chunks.push(c));
-        res.on('end', () => resolve({ status: res.statusCode || 0, text: Buffer.concat(chunks).toString('utf8') }));
+    const send = (currentUrl, currentMethod, currentBody, redirectsLeft) => {
+      let target;
+      try {
+        target = new URL(currentUrl);
+      } catch (err) {
+        return resolve({ status: 0, text: '', error: 'bad_url' });
       }
-    );
-    req.on('error', (err) => resolve({ status: 0, text: '', error: err.message || 'request_failed' }));
-    if (payload) req.write(payload);
-    req.end();
+      const lib = target.protocol === 'http:' ? http : https;
+      const payload = currentBody === null || currentBody === undefined
+        ? null
+        : (Buffer.isBuffer(currentBody) ? currentBody : Buffer.from(String(currentBody), 'utf8'));
+      const req = lib.request(
+        {
+          protocol: target.protocol,
+          hostname: target.hostname,
+          port: target.port || (target.protocol === 'http:' ? 80 : 443),
+          path: `${target.pathname}${target.search}`,
+          method: currentMethod,
+          headers: {
+            ...headers,
+            ...(payload ? { 'Content-Length': payload.length } : {}),
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const status = res.statusCode || 0;
+            const text = Buffer.concat(chunks).toString('utf8');
+            const location = res.headers && res.headers.location;
+            if (location && status >= 300 && status < 400 && redirectsLeft > 0) {
+              let nextUrl = location;
+              try { nextUrl = new URL(location, currentUrl).toString(); } catch (e) { /* 用原值 */ }
+              /* 301/302/303 改成 GET（浏览器语义）；307/308 保留方法与请求体。 */
+              const keepBody = status === 307 || status === 308;
+              return send(nextUrl, keepBody ? currentMethod : 'GET', keepBody ? currentBody : null, redirectsLeft - 1);
+            }
+            resolve({ status, text, headers: res.headers || {} });
+          });
+        }
+      );
+      req.on('error', (err) => resolve({ status: 0, text: '', error: err.message || 'request_failed' }));
+      if (payload) req.write(payload);
+      req.end();
+    };
+    send(url, String(method).toUpperCase(), body, maxRedirects);
   });
 }
 

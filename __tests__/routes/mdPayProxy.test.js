@@ -13,6 +13,7 @@
  *   - MD_PAY_MODE=off → 整体关闭。
  */
 const express = require('express');
+const http = require('http');
 const supertest = require('supertest');
 const { createMdPayRouter } = require('../../routes/mdPay');
 const mdPay = require('../../services/mdPay');
@@ -234,5 +235,101 @@ describe('md-pay 本地模式：仍需 LICENSE_SECRET', () => {
     expect(res.status).toBe(503);
     expect(res.body.code).toBe('payment_not_configured');
     expect(query).not.toHaveBeenCalled();
+  });
+});
+
+describe('md-pay HTTP 工具：跟随重定向', () => {
+  /**
+   * 上游后端（Apps Script）的 exec 地址收到 POST 后会 302 到
+   * script.googleusercontent.com/macros/echo?…，浏览器会把这个 302 当成 GET
+   * 再请求一次才拿到真正的 JSON。不跟重定向就只能拿到空响应 —— 这里用本地
+   * 小服务器复现这个行为，防止以后再退化。
+   */
+  async function withServer(handler, fn) {
+    const server = http.createServer(handler);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    try {
+      return await fn(port);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+
+  const echo = (req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ method: req.method, body }));
+    });
+  };
+
+  it('302 之后按浏览器语义改成 GET 再取结果', async () => {
+    await withServer((req, res) => {
+      if (req.url === '/start') {
+        res.writeHead(302, { Location: '/echo' });
+        res.end();
+        return;
+      }
+      if (req.url === '/echo') { echo(req, res); return; }
+      res.writeHead(404);
+      res.end();
+    }, async (port) => {
+      const res = await mdPay.defaultHttpRequest({
+        url: `http://127.0.0.1:${port}/start`,
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ op: 'entitlement' }),
+      });
+      expect(res.status).toBe(200);
+      const json = JSON.parse(res.text);
+      expect(json.method).toBe('GET');
+      expect(json.body).toBe('');
+    });
+  });
+
+  it('307 保留方法与请求体', async () => {
+    await withServer((req, res) => {
+      if (req.url === '/start') {
+        res.writeHead(307, { Location: '/echo' });
+        res.end();
+        return;
+      }
+      if (req.url === '/echo') { echo(req, res); return; }
+      res.writeHead(404);
+      res.end();
+    }, async (port) => {
+      const res = await mdPay.defaultHttpRequest({
+        url: `http://127.0.0.1:${port}/start`,
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ op: 'entitlement' }),
+      });
+      expect(res.status).toBe(200);
+      const json = JSON.parse(res.text);
+      expect(json.method).toBe('POST');
+      expect(json.body).toContain('entitlement');
+    });
+  });
+
+  it('代理模式下经由 302 的上游也能拿到 JSON', async () => {
+    await withServer((req, res) => {
+      if (req.url === '/exec') {
+        res.writeHead(302, { Location: '/echo' });
+        res.end();
+        return;
+      }
+      if (req.url === '/echo') { echo(req, res); return; }
+      res.writeHead(404);
+      res.end();
+    }, async (port) => {
+      const cfg = { mode: 'proxy', upstreamUrl: `http://127.0.0.1:${port}/exec`, licenseSecret: '' };
+      const out = await mdPay.proxyToUpstream(cfg, mdPay.defaultHttpRequest, { op: 'entitlement', payload: { cid: CID } });
+      expect(out.error).toBeUndefined();
+      expect(out.ok).toBe(true);
+      // 上游返回的是「回显体」，不是标准响应 —— 这里只验证请求确实走到了重定向目标。
+      expect(out.json.method).toBe('GET');
+    });
   });
 });
