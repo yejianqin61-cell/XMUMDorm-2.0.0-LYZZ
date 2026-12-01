@@ -192,7 +192,7 @@ app.use('/api/preview', previewRoutes);
 app.use('/api/shop', require('./routes/shop'));
 app.use('/api/date', require('./routes/date'));
 app.use('/api/contribute', require('./routes/contribute'));
-// MelayuDuolingo 支付 / 权益模块（独立 md_ 前缀新表；未配置 LICENSE_SECRET 时整体禁用）
+// MelayuDuolingo 支付 / 权益模块（默认代理模式：零配置即可用，转发到上游后端）
 app.use('/api/md-pay', require('./routes/mdPay'));
 
 // ============================================

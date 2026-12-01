@@ -68,13 +68,30 @@ const FREE_FEEDBACK_WINDOW = 10 * 60 * 1000;
 const CID_RE = /^[0-9a-f]{64}$/;
 
 /**
+ * 默认上游：MelayuDuolingo 已上线的 Apps Script 后端（协议与本模块一致）。
+ *
+ * 【为什么默认是代理模式】
+ *   本地模式需要 LICENSE_SECRET / CODEPAY_* / PUBLIC_BASE_URL / AZURE_* 一堆环境变量，
+ *   而这些变量只有仓库维护者能在部署平台配置 —— 于是「合并即可用」变成「等维护者配置」，
+ *   站点这边的付费功能就被卡在别人身上。
+ *   代理模式把这个依赖彻底去掉：合并即用，**不需要维护者配任何变量**，
+ *   而且权益只有一份（在上游的存储里），站点在两个后端之间切换也不会把已购权益弄丢。
+ *   需要自己持有数据时，把 MD_PAY_MODE 设成 local 走本地实现即可。
+ */
+const DEFAULT_UPSTREAM_URL = 'https://script.google.com/macros/s/AKfycbxwLQ5xEnFszUSuXwfhRARi0wEQw8-dAApqSM8mUktEaf9z4fUmX7JKiPc96eBK89WsLw/exec';
+
+/**
  * 读取模块配置（**每次请求现读**，模块加载时不碰环境变量）。
  * @param {object} env
  */
 function readConfig(env = process.env) {
   const str = (v) => String(v === undefined || v === null ? '' : v).trim();
   const tail = Number.parseInt(str(env.CODEPAY_AMOUNT_TAIL), 10);
+  const mode = (str(env.MD_PAY_MODE) || 'proxy').toLowerCase();
   return {
+    // 运行模式：proxy（默认，转发到上游，零配置）/ local（本地实现）/ off（整体关闭）。
+    mode: ['proxy', 'local', 'off'].includes(mode) ? mode : 'proxy',
+    upstreamUrl: str(env.MD_PAY_UPSTREAM) || DEFAULT_UPSTREAM_URL,
     licenseSecret: str(env.LICENSE_SECRET),
     codepayPid: str(env.CODEPAY_PID),
     codepayKey: str(env.CODEPAY_KEY),
@@ -91,9 +108,20 @@ function readConfig(env = process.env) {
 /**
  * 模块总开关：LICENSE_SECRET 必须配置且 ≥32 位，否则整体禁用。
  * 缺配置时所有端点返回 payment_not_configured，绝不影响本仓库其它功能。
+ * （代理模式不走这里：它不需要 LICENSE_SECRET。）
  */
 function isConfigured(cfg) {
   return !!(cfg && cfg.licenseSecret && cfg.licenseSecret.length >= 32);
+}
+
+/** 是否代理模式（默认）。 */
+function isProxyMode(cfg) {
+  return !!cfg && cfg.mode === 'proxy';
+}
+
+/** 是否被整体关闭。 */
+function isOffMode(cfg) {
+  return !!cfg && cfg.mode === 'off';
 }
 
 /** 码支付通道是否配齐。 */
@@ -350,6 +378,83 @@ async function azurePronounce(cfg, httpRequest, { audioBase64, lang }) {
   return { ok: true, text, confidence, words };
 }
 
+/**
+ * 把 md-pay 的 HTTP 请求映射成上游协议（melayu-duolingo 的 op 请求）。
+ *
+ * 返回：
+ *   { op, payload }  普通 op 请求
+ *   { raw:true, body } 原样转发的请求（Dodo webhook：上游靠 type 字段识别）
+ *   { error:'not_found' } 本模块不认识的路径
+ */
+function mapProxyRequest(req) {
+  const method = String((req && req.method) || 'GET').toUpperCase();
+  const body = (req && req.body && typeof req.body === 'object') ? req.body : {};
+  const query = (req && req.query && typeof req.query === 'object') ? req.query : {};
+  const path = String((req && (req.path || req.url)) || '').split('?')[0].replace(/\/+$/, '');
+  const pick = (keys) => {
+    const out = {};
+    for (const key of keys) {
+      if (body[key] !== undefined && body[key] !== null && body[key] !== '') out[key] = body[key];
+    }
+    return out;
+  };
+
+  switch (`${method} ${path}`) {
+    case 'POST /checkout':
+      return { op: 'checkout', payload: pick(['plan', 'cid', 'scope', 'channel']) };
+    case 'POST /payment_status':
+      return { op: 'payment_status', payload: pick(['cid', 'txId', 'channel']) };
+    case 'POST /redeem':
+      return { op: 'redeem', payload: pick(['code', 'cid', 'scope']) };
+    case 'POST /trial':
+      return { op: 'trial', payload: pick(['cid']) };
+    case 'POST /pronounce':
+      // 音频等字段原样透传（audio 是 base64 WAV，体积大，不要做无谓转换）。
+      return { op: 'pronounce', payload: pick(['cid', 'sid', 'sig', 'lang', 'audio', 'syncKey']) };
+    case 'POST /feedback':
+      return { op: 'feedback', payload: pick(['cid', 'sid', 'sig', 'sentence', 'score', 'speed', 'rms', 'recognized', 'words', 'syncKey']) };
+    case 'GET /entitlement':
+      return { op: 'entitlement', payload: { cid: String(query.cid || body.cid || '').trim() } };
+    case 'POST /dodo/webhook':
+      // Dodo 的付款通知：整体转发，上游按 type 字段识别并自行复核。
+      return { raw: true, body };
+    case 'GET /codepay/notify':
+    case 'POST /codepay/notify':
+      // 代理模式下的上游不跑码支付（站内直付走 Dodo 收银台）。
+      return { error: 'codepay_not_supported' };
+    default:
+      return { error: 'not_found' };
+  }
+}
+
+/**
+ * 代理模式：把请求转发给上游后端。
+ * 上游用 text/plain 传 JSON（避免浏览器端 CORS 预检），返回平铺 JSON。
+ * @returns {Promise<{ ok:true, status:number, json:object } | { error:string, detail?:string }>}
+ */
+async function proxyToUpstream(cfg, httpRequest, mapped) {
+  const url = String((cfg && cfg.upstreamUrl) || '').trim();
+  if (!url) return { error: 'upstream_not_configured' };
+  const body = mapped && mapped.raw
+    ? JSON.stringify(mapped.body || {})
+    : JSON.stringify({ op: mapped.op, ...((mapped && mapped.payload) || {}) });
+  const res = await httpRequest({
+    url,
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body,
+  });
+  if (!res || res.error) {
+    return { error: 'upstream_unreachable', detail: (res && res.error) || 'request_failed' };
+  }
+  let json = null;
+  try { json = JSON.parse(String(res.text || '')); } catch (err) { json = null; }
+  if (!json || typeof json !== 'object') {
+    return { error: 'upstream_bad_response', detail: String((res && res.text) || '').slice(0, 200) };
+  }
+  return { ok: true, status: Number(res.status) || 0, json };
+}
+
 module.exports = {
   PLANS,
   PLAN_RANK,
@@ -358,8 +463,11 @@ module.exports = {
   resolveCodePlan,
   TRIAL_DAYS,
   FREE_FEEDBACK_WINDOW,
+  DEFAULT_UPSTREAM_URL,
   readConfig,
   isConfigured,
+  isProxyMode,
+  isOffMode,
   isCodepayReady,
   safeEqual,
   signPayload,
@@ -374,4 +482,6 @@ module.exports = {
   defaultHttpRequest,
   createCodepayOrder,
   azurePronounce,
+  mapProxyRequest,
+  proxyToUpstream,
 };

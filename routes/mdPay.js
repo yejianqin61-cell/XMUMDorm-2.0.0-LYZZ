@@ -6,17 +6,27 @@
  * 挂载：app.use('/api/md-pay', require('./routes/mdPay'))
  *
  * 端点（协议对齐 melayu-duolingo 的 docs/PAYMENT.md）：
- *   POST /api/md-pay/checkout            建订单（码支付，自动发货）
- *   GET  /api/md-pay/codepay/notify      码支付到账回调（GET + POST 都收）
+ *   POST /api/md-pay/checkout            建订单（站内直付，自动发货）
+ *   POST /api/md-pay/payment_status      核对到账（发码/写权益）
  *   POST /api/md-pay/redeem              兑换码激活（同 cid 重复兑换幂等）
  *   GET  /api/md-pay/entitlement?cid=    查权益（无权益是 plan:"none"，不是 404）
  *   POST /api/md-pay/trial               领 7 天全站试用（同 cid 只能一次）
  *   POST /api/md-pay/pronounce           发音评分代理（需 Azure 配置）
+ *   POST /api/md-pay/feedback            AI 评语
+ *   POST /api/md-pay/dodo/webhook        付款通知（转发上游）
+ *
+ * 运行模式（MD_PAY_MODE）：
+ *   proxy（默认）—— 全部请求转发给上游后端（MelayuDuolingo 已上线的 Apps Script 后端）。
+ *                   **不需要在部署平台配任何变量，合并即用**；权益也只有一份，
+ *                   站点在两个后端之间切换不会丢已购权益。
+ *   local         —— 走本仓库自己的实现（Postgres + LICENSE_SECRET 等环境变量）。
+ *   off           —— 整个模块关闭（返回 payment_not_configured）。
  *
  * 约定：
  *   - 响应体沿用本仓库风格：{status:0, data:{...}} / {status:-1, code, message}；
- *   - 未配置 LICENSE_SECRET 时，所有端点返回 {status:-1, code:'payment_not_configured'}，
- *     不抛异常、不影响本仓库其它功能（模块默认是「关着的」）。
+ *     代理模式下 data 里是上游的平铺响应（前端两种风格都能认）。
+ *   - 未配置（local 模式且缺 LICENSE_SECRET）时，所有端点返回
+ *     {status:-1, code:'payment_not_configured'}，不抛异常、不影响本仓库其它功能。
  */
 
 const express = require('express');
@@ -50,6 +60,51 @@ function createMdPayRouter({ query, config, httpRequest, now: nowFn } = {}) {
       res.status(500).json({ status: -1, code: 'server_error', message: '服务器错误，请稍后重试 / Server error, please retry' });
     }
   };
+
+  // ==========================================
+  // 代理模式（默认）：转发到上游后端，**维护者零配置**
+  // ==========================================
+  // 为什么默认代理：本地模式要 LICENSE_SECRET / CODEPAY_* / PUBLIC_BASE_URL / AZURE_*，
+  // 这些变量只有仓库维护者能在部署平台配置，站点那边的付费功能就被卡在别人身上。
+  // 代理模式把依赖去掉：合并即用，权益也只有一份（在��游存储里），切换后端不会丢。
+  const handleProxy = wrap(async (req, res) => {
+    const cfg = currentConfig();
+    const mapped = mdPay.mapProxyRequest(req);
+    if (mapped.error === 'codepay_not_supported') {
+      return fail(res, 501, 'codepay_not_supported', '代理模式不支持码支付回调 / Codepay callback is not supported in proxy mode');
+    }
+    if (mapped.error) {
+      return fail(res, 404, 'not_found', '接口不存在 / Unknown endpoint');
+    }
+    const upstream = await mdPay.proxyToUpstream(cfg, doRequest, mapped);
+    if (!upstream || upstream.error) {
+      console.error('[md-pay] 上游不可达:', upstream && upstream.error, (upstream && upstream.detail) || '');
+      return fail(res, 502, (upstream && upstream.error) || 'upstream_unreachable', '上游支付服务暂不可用 / Upstream payment service is unavailable');
+    }
+    const payload = upstream.json;
+    if (payload && payload.ok === false) {
+      // 上游用平铺风格回报错误（ok:false + error + status），这里换成本仓库的包装。
+      const status = Number(payload.status) || 400;
+      return res.status(status >= 400 && status < 600 ? status : 400).json({
+        status: -1,
+        code: String(payload.error || 'backend_error'),
+        message: '上游返回错误 / Upstream returned an error',
+        data: payload,
+      });
+    }
+    return res.status(200).json({ status: 0, data: payload });
+  });
+
+  router.use((req, res, next) => {
+    const cfg = currentConfig();
+    // 显式关闭整个模块（MD_PAY_MODE=off）。
+    if (mdPay.isOffMode(cfg)) {
+      return fail(res, 503, 'payment_not_configured', '支付服务未配置 / Payment service is not configured');
+    }
+    // 本地模式：交给下面自己实现的路由处理。
+    if (!mdPay.isProxyMode(cfg)) return next();
+    return handleProxy(req, res);
+  });
 
   // 总开关：LICENSE_SECRET 没配（或太短）→ 整个模块禁用。
   router.use((req, res, next) => {
@@ -187,6 +242,27 @@ function createMdPayRouter({ query, config, httpRequest, now: nowFn } = {}) {
       tail,
       notifyUrl,
     });
+  }));
+
+  // ==========================================
+  // POST /payment_status —— 核对到账（本地模式）
+  // ==========================================
+  // 代理模式下这个请求会转发给上游，这里是本地实现（码支付订单）。
+  router.post('/payment_status', wrap(async (req, res) => {
+    const cfg = currentConfig();
+    const body = req.body || {};
+    const cid = String(body.cid || '').trim().toLowerCase();
+    const txId = String(body.txId || '').trim();
+    if (!mdPay.isValidCid(cid) || !txId) {
+      return fail(res, 400, 'bad_request', '参数不完整 / Missing or invalid parameters');
+    }
+    const order = await store.getOrder(txId);
+    if (!order || String(order.cid || '') !== cid) {
+      return fail(res, 404, 'order_not_found', '订单不存在 / Order not found');
+    }
+    const view = await viewOf(cfg, cid);
+    const paid = String(order.status || '') === 'paid';
+    return ok(res, { ok: true, paid, ...view });
   }));
 
   // ==========================================
