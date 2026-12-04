@@ -22,7 +22,10 @@ module.exports = {
   //    `SyntaxError: Unexpected token '<'`。⛔ 必须展开 preset 自己的正则，
   //    只追加一项；手写一份完整名单会随 preset 升级静默过期。
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@ronradtke/react-native-markdown-display|heroui-native|uniwind))',
+    // `decode-uri-component`（安全升级到 0.5.1 后）只发 ESM 产物，Jest 的 CJS require
+    // 会直接报 "Unexpected token 'export'"；它由 expo-router → query-string 链路引入，
+    // 必须跟着一起转译。⛔ 同样只追加这一项，其余沿用 preset。
+    '/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@ronradtke/react-native-markdown-display|heroui-native|uniwind|decode-uri-component))',
     '/node_modules/react-native-reanimated/plugin/',
     '/node_modules/@react-native/babel-preset/',
   ],
@@ -41,6 +44,10 @@ module.exports = {
       '<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js',
     '^lucide-react-native$':
       '<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js',
+    // `uuid`（安全升级到 11.x 后）在 browser 条件下会解析到 `dist/esm-browser`，
+    // 而 `@expo/config-plugins` → `xcode` 是 CJS require → "Unexpected token 'export'"。
+    // 显式指向它自带的 CJS 产物（与上面 lucide 同一手法，避免整包进 babel 转译）。
+    '^uuid$': '<rootDir>/node_modules/uuid/dist/cjs-browser/index.js',
     // ⚠️ 试过把 `react-native-reanimated` 映射到官方 `mock.js` 来关掉
     // "shared value's .value inside reanimated inline style" 的**误报**（它把令牌的 `.value`
     // 当成 SharedValue），但 RN/`react-native-screens` 会调用 reanimated 的
