@@ -60,7 +60,7 @@ function requestFirstTimetablePermission(): Promise<NotificationPermission> {
 function WeekNumbers({ value, totalWeeks, onChange, legacyControls }: { value: number; totalWeeks: number; onChange: (value: number) => void; legacyControls: boolean }) {
   const theme = useTheme();
   const { t } = useI18n();
-  const scroll = React.useRef<ScrollView>(null);
+  const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offsets = React.useRef<Record<number, number>>({});
   React.useEffect(() => {
     const x = offsets.current[value];

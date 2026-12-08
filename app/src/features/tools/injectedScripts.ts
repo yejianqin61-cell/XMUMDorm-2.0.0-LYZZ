@@ -4,7 +4,7 @@
  * ⛔ **纪律（宪法 4.1.2-4）**：只做"打开 + 保持会话"。
  *    注入脚本里**不得**出现任何代替用户完成的校方动作（自动签到 / 模拟点击 / 批量提交）。
  *
- * 时机（R3 已核实，`react-native-webview@13.16.1`）：
+ * 时机（R3 已核实，对 `react-native-webview@13.16.1`；v1.6 升级后实际为 `14.0.1`，**须复核**）：
  *   - `injectedJavaScript` 只在**文档加载完成时跑一次**（重新加载/导航不会重跑）
  *     → 必须在 `onLoadEnd` 里用 `ref.injectJavaScript()` 再补一枪
  *   - `injectedJavaScriptBeforeContentLoaded` 在 Android 上官方标注 **"may work, but it is not 100% reliable"**

@@ -36,7 +36,7 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
   const [selected, setSelected] = React.useState<HomeTab>(initialTab);
   const [visited, setVisited] = React.useState<ReadonlySet<HomeTab>>(() => new Set([initialTab]));
   const [width, setWidth] = React.useState(0);
-  const pager = React.useRef<ScrollView>(null);
+  const pager = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const dragging = React.useRef(false);
   const selectedIndex = TABS.findIndex(item => item.key === selected);
 

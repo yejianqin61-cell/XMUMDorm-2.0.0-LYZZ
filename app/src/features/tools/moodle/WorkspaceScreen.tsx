@@ -76,7 +76,7 @@ export function MoodleWorkspaceScreen({ labels, snapshot, entry, onLogin, onSync
   const [courseId, setCourseId] = React.useState<number | null>(null);
   const [type, setType] = React.useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = React.useState(false);
-  const scroller = React.useRef<ScrollView>(null);
+  const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const contentTop = React.useRef(0);
   React.useEffect(() => {
     // 切课之后内容段整体换掉：把视口带到内容段开头，而不是停在课程段

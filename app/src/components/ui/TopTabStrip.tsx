@@ -41,7 +41,7 @@ export function TopTabStrip({
 }: TopTabStripProps): React.ReactElement | null {
   const theme = useTheme();
   const { t } = useI18n();
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offsets = React.useRef<Record<string, number>>({});
 
   // R5：本组件**没有**溢出菜单这条路（有就抛）
