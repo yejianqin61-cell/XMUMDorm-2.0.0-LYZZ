@@ -173,7 +173,7 @@ describe('首页同页模块 Tab（2026-10-18 集合）', () => {
       nativeEvent: { layout: { x: 620, y: 0, width: 100, height: 48 } },
     });
     expect(scrollTo).toHaveBeenCalledWith({ x: expect.any(Number), animated: false });
-    const offset = scrollTo.mock.calls.at(-1)?.[0];
+    const offset = scrollTo.mock.calls.at(-1)?.[0] as { x?: number } | undefined;
     expect(typeof offset === 'object' && offset?.x).toBeGreaterThan(0);
     expect(typeof offset === 'object' && offset?.x).toBeLessThan(620);
   });

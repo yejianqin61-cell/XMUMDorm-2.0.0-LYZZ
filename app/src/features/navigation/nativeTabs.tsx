@@ -3,6 +3,9 @@
  *
  * **选定的路径 (a)：`expo-router/unstable-native-tabs`**（已核实：57 线存在；稳定入口
  * `expo-router/native-tabs` 要等 58 → 选后者等于弃用 SDK 57）。
+ * ⚠️ **v1.6 已升到 SDK 58**：实测 `expo-router@58.0.34` 的 `exports` **已同时提供稳定的 `./native-tabs`
+ *    与 `./unstable-native-tabs`**（2026-12-07）→ 本文件与 p0-05 守卫**仍停在 unstable 入口**；
+ *    **是否切到稳定入口属导航壳改动，须所有者拍板 + 真机复核（TODO TD-31），不得顺手改。**
  *
  * **动作型格位怎么实现（这是 R2 spike 的核心结论）**：
  *   `NativeTabs.Trigger` **没有 `onPress`**，且 `tabPress` 事件的 `canPreventDefault` 为 `false`

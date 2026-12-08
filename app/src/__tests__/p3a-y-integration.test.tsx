@@ -60,7 +60,7 @@ describe('P3A-Y public integration', () => {
   it('only forwards a trusted Moodle original URL to the host callback', async () => {
     const Screen = require('../app/system/[id]').default as () => React.ReactElement;
     await renderApp(<Screen />);
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     moodleProps.current.onOpenOriginal('https://example.com/not-moodle');
     expect(openURL).not.toHaveBeenCalled();
     moodleProps.current.onOpenOriginal('https://l.xmu.edu.my/mod/forum/view.php?id=42');

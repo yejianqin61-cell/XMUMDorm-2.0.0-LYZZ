@@ -28,7 +28,7 @@ it('keeps edited text when the user cancels system removal', async () => {
   const view = await renderImport();
   await fireEvent.changeText(view.getByLabelText(/粘贴/), text);
   expect(lastGuard()?.[0]).toBe(true);
-  await act(async () => lastGuard()[1]({ data: { action: { type: 'GO_BACK' } } }));
+  await act(async () => { lastGuard()[1]?.({ data: { action: { type: 'GO_BACK' } }, repeat: () => undefined }); });
   await fireEvent.press(view.getByText('继续编辑'));
   expect(view.getByDisplayValue(text)).toBeTruthy();
   expect(mockDispatch).not.toHaveBeenCalled();
@@ -38,7 +38,7 @@ it('resumes the original removal only after discard is confirmed', async () => {
   await fireEvent.changeText(view.getByLabelText(/粘贴/), text);
   await waitFor(async () => expect(await getItem(importDraftKey())).toEqual({ text }));
   expect(lastGuard()?.[0]).toBe(true);
-  await act(async () => lastGuard()[1]({ data: { action: { type: 'GO_BACK' } } }));
+  await act(async () => { lastGuard()[1]?.({ data: { action: { type: 'GO_BACK' } }, repeat: () => undefined }); });
   await fireEvent.press(view.getByText('放弃'));
   await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'GO_BACK' }));
   expect(lastGuard()[0]).toBe(false);
@@ -56,7 +56,7 @@ it.each(['preview', 'commit'] as const)('blocks removal while %s is pending', as
     await fireEvent.press(view.getByText('覆盖'));
   }
   expect(lastGuard()?.[0]).toBe(true);
-  await act(async () => lastGuard()[1]({ data: { action: { type: 'GO_BACK' } } }));
+  await act(async () => { lastGuard()[1]?.({ data: { action: { type: 'GO_BACK' } }, repeat: () => undefined }); });
   expect(view.queryByText('放弃')).toBeNull();
   expect(mockDispatch).not.toHaveBeenCalled();
 });

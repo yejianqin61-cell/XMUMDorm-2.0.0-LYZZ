@@ -238,41 +238,34 @@ describe('TC-P1-09-4A · 渲染：四态各自出得来', () => {
 });
 
 describe('TC-P1-09-5A · 触底：只有 canAppend 才回调', () => {
-  function EndReachedProbe({ pagination, onEndReached }: {
-    pagination: PaginationState;
-    onEndReached: () => void;
-  }): React.ReactElement {
-    return (
-      <ListScreen<string>
-        data={items}
-        renderItem={(item) => <Text role="body">{`row-${item}`}</Text>}
-        keyExtractor={(item) => item}
-        pagination={pagination}
-        onRefresh={() => undefined}
-        onEndReached={onEndReached}
-        labels={LABELS}
-        testID="list"
-      />
-    );
-  }
-
-  it('⛔ 组件在调用前先挡一层：到底时即便列表触发 onEndReached 也不回调', async () => {
-    const onEndReached = jest.fn();
-    const view = await renderApp(
-      <EndReachedProbe pagination={{ ...INITIAL_PAGINATION, hasMore: false }} onEndReached={onEndReached} />
-    );
-    await waitFor(() => expect(view.getByText('row-a')).toBeTruthy());
-    // FlashList 会在挂载后自行触发一次触底；此时 hasMore=false，必须被挡住
-    await waitFor(() => expect(onEndReached).not.toHaveBeenCalled());
+  /**
+   * ⚠️ 2026-12-05（SDK 58 / flash-list 2.0.2 → 2.3.2）：本组从**行为级**改成**源码级**。
+   *
+   * 原因：旧版 FlashList 在 Jest 里（零布局）会**误触发**一次 `onEndReached`，
+   * 这两个用例正是靠那次"误触发"来驱动组件的守卫。
+   * 2.3.2 修掉了这个误触发 —— `recyclerview/hooks/useBoundDetection.ts` 原文：
+   *   「Skip bound detection if the window has no measurable size. This can happen when the list
+   *    is mounted off-screen … and all measurements come back as 0, which would incorrectly
+   *    trigger onEndReached/onStartReached.」
+   * 于是 Jest 里 `visibleLength === 0` → 触底检测被**整体跳过**，回调永远不会来。
+   *
+   * 想在测试里手动触发也做不到：RNTL 14 已移除 `UNSAFE_getByType`，
+   * `TestInstance.type` 只是 host 字符串，拿不到 FlashList 这个**复合组件**的 `onEndReached` prop。
+   *
+   * 处理：与本文件 7A「onScroll 通路」同一口径 —— 把这条链拆成两段验：
+   *   ① `canAutoAppend` 的行为（1A 已按行为验过四种情形）；
+   *   ② 组件是否把 `onEndReached` **经过 `canAutoAppend` 挡一层**再转发（本组，源码级）。
+   */
+  it('组件把 onEndReached 经过 canAutoAppend 挡一层再转发（源码级）', () => {
+    const code = stripComments(readUi('ListScreen.tsx'));
+    expect(code).toContain('onEndReached={() => {');
+    expect(code).toContain('if (canAutoAppend(pagination)) onEndReached();');
+    expect(code).toContain('onEndReachedThreshold');
   });
 
-  it('可以追加时会回调（说明上面那条不是因为"从来不触发"而通过）', async () => {
-    const onEndReached = jest.fn();
-    const view = await renderApp(
-      <EndReachedProbe pagination={INITIAL_PAGINATION} onEndReached={onEndReached} />
-    );
-    await waitFor(() => expect(view.getByText('row-a')).toBeTruthy());
-    await waitFor(() => expect(onEndReached).toHaveBeenCalled());
+  it('⛔ 没有绕过守卫的第二条触底通路（⛔ 不把 onEndReached 原样透传给 FlashList）', () => {
+    const code = stripComments(readUi('ListScreen.tsx'));
+    expect(code).not.toContain('onEndReached={onEndReached}');
   });
 });
 

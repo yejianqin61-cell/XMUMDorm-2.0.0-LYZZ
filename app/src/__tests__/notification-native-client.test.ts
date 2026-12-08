@@ -42,6 +42,7 @@ it('retains permission consent and native reminder scheduling in an Android deve
     identifier: 'native-reminder',
     content: {
       title: null, subtitle: null, body: null, categoryIdentifier: null, sound: null,
+      threadIdentifier: null,
       data: { dormReminder: 'phase3-v1', owner: 'user:7', domain: 'moodle' },
     },
     trigger: null,

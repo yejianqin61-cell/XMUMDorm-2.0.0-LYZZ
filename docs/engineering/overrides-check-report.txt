@@ -1,0 +1,119 @@
+overrides 长期维护检查报告
+生成时间：2026-12-07T15:02:17.423Z
+semver：可用（可判定范围冲突）
+判定模型：按依赖边（谁 → 依赖什么）判定；嵌套覆盖优先于顶层覆盖，最内层 scope 优先
+
+=== root（.） ===
+  overrides：4 条规则
+  · body-parser（顶层）  覆盖范围 ^1.20.9
+      管到 1 条边，解析版本：1.20.9
+        [OK] node_modules/express（dependencies）声明 ~1.20.3，实际 1.20.9 → node_modules/body-parser
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  · qs（顶层）  覆盖范围 ^6.17.1
+      管到 3 条边，解析版本：6.17.1
+        [强制覆盖] node_modules/body-parser（dependencies）声明 ~6.16.0，实际 6.17.1 → node_modules/qs
+        [强制覆盖] node_modules/express（dependencies）声明 ~6.14.0，实际 6.17.1 → node_modules/qs
+        [OK] node_modules/superagent（dependencies）声明 ^6.14.1，实际 6.17.1 → node_modules/qs
+      [WARN] 强制覆盖 2 条边（其中跨破坏性版本 0 条）
+             → 升级这些上游大版本时必须复查：上游是否已放开范围、覆盖是否还能删掉
+  · uuid（顶层）  覆盖范围 ^11.1.1
+      管到 1 条边，解析版本：11.1.1
+        [强制覆盖，跨破坏性版本] node_modules/exceljs（dependencies）声明 ^8.3.0，实际 11.1.1 → node_modules/uuid
+      [WARN] 强制覆盖 1 条边（其中跨破坏性版本 1 条）
+             → 升级这些上游大版本时必须复查：上游是否已放开范围、覆盖是否还能删掉
+  · fast-xml-parser（顶层）  覆盖范围 ^5.12.1
+      管到 1 条边，解析版本：5.12.1
+        [强制覆盖] node_modules/@aws-sdk/xml-builder（dependencies）声明 5.7.1，实际 5.12.1 → node_modules/fast-xml-parser
+      [WARN] 强制覆盖 1 条边（其中跨破坏性版本 0 条）
+             → 升级这些上游大版本时必须复查：上游是否已放开范围、覆盖是否还能删掉
+  [WARN] audit --omit=dev：total 6（critical 0 / high 0 / moderate 6 / low 0）
+
+=== app（app） ===
+  overrides：10 条规则
+  · cross-spawn（顶层）  覆盖范围 ^7.1.0
+      管到 4 条边，解析版本：7.1.2
+        [OK] node_modules/@expo/spawn-async（dependencies）声明 ^7.0.6，实际 7.1.2 → node_modules/cross-spawn
+        [OK] node_modules/@react-native/debugger-shell（dependencies）声明 ^7.0.6，实际 7.1.2 → node_modules/cross-spawn
+        [OK] node_modules/eslint（dependencies）声明 ^7.0.6，实际 7.1.2 → node_modules/cross-spawn
+        [OK] node_modules/execa（dependencies）声明 ^7.0.3，实际 7.1.2 → node_modules/cross-spawn
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  · markdown-it（顶层）  覆盖范围 ^14.3.3
+      管到 1 条边，解析版本：14.3.3
+        [OK] node_modules/@ronradtke/react-native-markdown-display（dependencies）声明 ^14.1.1，实际 14.3.3 → node_modules/markdown-it
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  · node-forge（顶层）  覆盖范围 ^1.4.4
+      管到 2 条边，解析版本：1.4.4
+        [OK] node_modules/@expo/cli（dependencies）声明 ^1.4.0，实际 1.4.4 → node_modules/node-forge
+        [OK] node_modules/@expo/code-signing-certificates（dependencies）声明 ^1.4.0，实际 1.4.4 → node_modules/node-forge
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  · ws（顶层）  覆盖范围 ^7.5.14
+      管到 6 条边，解析版本：7.5.14
+        [强制覆盖，跨破坏性版本] node_modules/@expo/cli（dependencies）声明 ^8.12.1，实际 7.5.14 → node_modules/@expo/cli/node_modules/ws
+        [OK] node_modules/@expo/metro/node_modules/metro（dependencies）声明 ^7.5.10，实际 7.5.14 → node_modules/@expo/metro/node_modules/ws
+        [OK] node_modules/@react-native/dev-middleware（dependencies）声明 ^7.5.10，实际 7.5.14 → node_modules/@react-native/dev-middleware/node_modules/ws
+        [OK] node_modules/metro（dependencies）声明 ^7.5.10，实际 7.5.14 → node_modules/metro/node_modules/ws
+        [OK] node_modules/react-devtools-core（dependencies）声明 ^7，实际 7.5.14 → node_modules/react-devtools-core/node_modules/ws
+        [OK] node_modules/react-native（dependencies）声明 ^7.5.10，实际 7.5.14 → node_modules/react-native/node_modules/ws
+      [WARN] 强制覆盖 1 条边（其中跨破坏性版本 1 条）
+             → 升级这些上游大版本时必须复查：上游是否已放开范围、覆盖是否还能删掉
+  · @expo/ws-tunnel → ws  覆盖范围 ^8.23.1
+      管到 1 条边，解析版本：8.23.1
+        [OK] node_modules/@expo/ws-tunnel（peerDependencies）声明 ^8.0.0，实际 8.23.1 → node_modules/ws
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  · jsdom → ws  覆盖范围 ^8.23.1
+      管到 1 条边，解析版本：8.23.1
+        [OK] node_modules/jsdom（dependencies）声明 ^8.18.0，实际 8.23.1 → node_modules/ws
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  · terser（顶层）  覆盖范围 ^5.51.3
+      管到 2 条边，解析版本：5.51.4
+        [OK] node_modules/@expo/metro/node_modules/metro-minify-terser（dependencies）声明 ^5.15.0，实际 5.51.4 → node_modules/terser
+        [OK] node_modules/metro-minify-terser（dependencies）声明 ^5.15.0，实际 5.51.4 → node_modules/terser
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  · glob（顶层）  覆盖范围 ^14.0.6
+      管到 5 条边，解析版本：14.0.7
+        [强制覆盖，跨破坏性版本] node_modules/@jest/reporters（dependencies）声明 ^13.0.6，实际 14.0.7 → node_modules/glob
+        [强制覆盖，跨破坏性版本] node_modules/@react-native/jest-preset/node_modules/test-exclude（dependencies）声明 ^7.1.4，实际 14.0.7 → node_modules/glob
+        [强制覆盖，跨破坏性版本] node_modules/jest-config（dependencies）声明 ^13.0.6，实际 14.0.7 → node_modules/glob
+        [强制覆盖，跨破坏性版本] node_modules/jest-runtime（dependencies）声明 ^13.0.6，实际 14.0.7 → node_modules/glob
+        [强制覆盖，跨破坏性版本] node_modules/test-exclude（dependencies）声明 ^10.4.1，实际 14.0.7 → node_modules/glob
+      [WARN] 强制覆盖 5 条边（其中跨破坏性版本 5 条）
+             → 升级这些上游大版本时必须复查：上游是否已放开范围、覆盖是否还能删掉
+  · minimatch（顶层）  覆盖范围 ^11.0.8
+      管到 10 条边，解析版本：11.0.10
+        [强制覆盖，跨破坏性版本] node_modules/@eslint/config-array（dependencies）声明 ^3.1.5，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/@eslint/eslintrc（dependencies）声明 ^3.1.5，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/@expo/fingerprint（dependencies）声明 ^10.2.6，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/@react-native/jest-preset/node_modules/test-exclude（dependencies）声明 ^3.0.4，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/@typescript-eslint/typescript-estree（dependencies）声明 ^10.2.2，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/eslint（dependencies）声明 ^3.1.5，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/eslint-plugin-import（dependencies）声明 ^3.1.2，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/eslint-plugin-react（dependencies）声明 ^3.1.2，实际 11.0.10 → node_modules/minimatch
+        [OK] node_modules/glob（dependencies）声明 ^11.0.5，实际 11.0.10 → node_modules/minimatch
+        [强制覆盖，跨破坏性版本] node_modules/test-exclude（dependencies）声明 ^10.2.2，实际 11.0.10 → node_modules/minimatch
+      [WARN] 强制覆盖 9 条边（其中跨破坏性版本 9 条）
+             → 升级这些上游大版本时必须复查：上游是否已放开范围、覆盖是否还能删掉
+  · zod（顶层）  覆盖范围 ^4.6.7
+      管到 2 条边，解析版本：4.6.7
+        [OK] node_modules/eslint-plugin-react-hooks（dependencies）声明 ^3.25.0 || ^4.0.0，实际 4.6.7 → node_modules/zod
+        [OK] node_modules/zod-validation-error（peerDependencies）声明 ^3.25.0 || ^4.0.0，实际 4.6.7 → node_modules/zod
+      [INFO] 所有边的声明范围都已允许当前版本：覆盖技术上可移除
+             ⚠ 但移除后 npm 会按上游范围重新解析（可能回落到有漏洞的旧版本），必须同时跑 audit 确认
+  [PASS] audit --omit=dev：total 0（critical 0 / high 0 / moderate 0 / low 0）
+
+=== frontend（frontend） ===
+  overrides：无
+  [PASS] audit --omit=dev：total 0（critical 0 / high 0 / moderate 0 / low 0）
+
+=== 汇总 ===
+  覆盖规则总数：14
+  强制覆盖的依赖边：19 条（其中跨破坏性版本 16 条）
+  未管到任何边的覆盖：0 条
+  audit 合计（3 个工程）：total 6（critical 0 / high 0 / moderate 6 / low 0）
+  退出码：0
