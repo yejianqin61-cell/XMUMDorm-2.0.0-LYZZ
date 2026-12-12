@@ -11,7 +11,9 @@
  *   R3 一级格保留自己的二级选中项 → 调用方用 `(一级格, 二级格)` 做键
  *   R4 与本组件并列的 `FilterChips` 是**另一个组件**（有指示器的是导航，可多选的是筛选）
  *   R5 溢出**横向可滚**，⛔ 无下拉菜单（`assertNoOverflowMenu` 会让它显式失败）
- *   R6 内容区**不做**横向滑动切 Tab（本组件只处理自己的横向滚动，不接管内容区手势）
+ *   R6 默认内容区不做横滑。**唯一例外**：所有者 2026-10-18 裁决「我的」四个内容 Tab
+ *     提升到一级页后**要**横滑（C-05 + R-M4）→ 由 `MeScreen` 用 `PagerView` 承担，
+ *     其余各处仍为 0（机器守卫 `p0-06` 会强制）。本组件只管 Tab 条，横滑由调用方各自负责
  */
 
 import * as React from 'react';
@@ -19,6 +21,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { Text } from './Text';
 import { useTheme } from '@/design-system/theme';
+import { tapFeedback } from '@/shared/haptics';
 import { useI18n } from '@/i18n';
 import { assertNoOverflowMenu, resolveTransitionDuration } from '@/features/navigation/secondaryTabs';
 import type { SecondaryTabDefinition, SecondaryTabKey } from '@/features/navigation/secondaryTabs';
@@ -65,8 +68,6 @@ export function TopTabStrip({
       accessibilityRole="tablist"
       style={{
         minHeight: theme.touchTarget,
-        borderBottomWidth: theme.borderWidth('border_width_hairline'),
-        borderBottomColor: theme.color['border-subtle'].value,
         backgroundColor: theme.color['bg-canvas'].value,
       }}
     >
@@ -76,21 +77,25 @@ export function TopTabStrip({
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: theme.space('space_2') }}
       >
-        {tabs.map((tab, index) => {
+        {tabs.filter((tab, i, all) => all.findIndex((x) => x.key === tab.key) === i).map((tab, index) => {
           const selected = tab.key === selectedKey;
+          const label = tab.labelKey === undefined ? tab.label : t(tab.labelKey);
           return (
             <Pressable
               key={tab.key}
               testID={`top-tab-${tab.key}`}
               onLayout={(event) => {
-                offsets.current[tab.key] = event.nativeEvent.layout.x;
+                const x = event.nativeEvent.layout.x;
+                offsets.current[tab.key] = x;
+                // 初始深链接或字号/屏宽变化时，effect 可能早于布局测量。
+                if (selected) scrollRef.current?.scrollTo({ x: Math.max(0, x - theme.space('space_4')), animated: false });
               }}
-              onPress={() => onSelect(tab.key)}
+              onPress={() => { if (!selected) tapFeedback('select'); onSelect(tab.key); }}
               // 导航 Tab 的角色是 tab（⛔ 不是 button —— 那是筛选 Chips 的角色，R4）
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               // 读屏要播报**位置**，不得只念标签（4.8.2）
-              accessibilityLabel={`${t(tab.labelKey)} · ${t('a11y.tabPosition', {
+              accessibilityLabel={`${label} · ${t('a11y.tabPosition', {
                 i: index + 1,
                 n: tabs.length,
               })}`}
@@ -105,7 +110,7 @@ export function TopTabStrip({
                 emphasis={selected ? 'strong' : 'regular'}
                 colorToken={selected ? 'text-brand' : 'text-secondary'}
               >
-                {t(tab.labelKey)}
+                {label}
               </Text>
               {/* 指示器：表达"当前在哪"。取值未冻结（宪法 15.4），此处用品牌色令牌 */}
               <View

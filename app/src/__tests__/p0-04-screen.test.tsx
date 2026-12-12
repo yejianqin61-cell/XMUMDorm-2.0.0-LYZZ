@@ -3,7 +3,7 @@
  *
  * 验证的是**端到端意图声明**是否真的落进样式：
  *   - `bottomMode='tabbar'` → 内容底部留白 = Tab 栏高度（**不含** insets.bottom，S5）
- *   - 顶栏内容从真实 inset 之下开始，且信箱动作**存在且可读**（宪法 4.7）
+ *   - 顶栏内容从真实 inset 之下开始；消息迁移后，旧信箱动作默认不显示（宪法 4.7）
  *
  * ⚠️ RNTL 14 的 `render` 返回 Promise。
  */
@@ -13,7 +13,7 @@ import { SafeAreaProvider, type Metrics } from 'react-native-safe-area-context';
 
 import { ThemeProvider } from '@/design-system/theme';
 import { I18nProvider } from '@/i18n';
-import { Screen } from '@/components/ui/Screen';
+import { Screen, resolveFooterBottomPadding } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 
 const ANDROID_TABBAR: Metrics = {
@@ -44,16 +44,14 @@ async function renderScreen(
 }
 
 describe('P0-04 Screen 容器', () => {
-  it('顶栏存在，标题取词条，且信箱动作可读（宪法 4.7-3 常态可见）', async () => {
+  it('顶栏存在、标题取词条，且默认不再显示已迁移到消息格的信箱动作', async () => {
     const view = await renderScreen(ANDROID_TABBAR);
     expect(view.getByText('广场')).toBeTruthy();
-    const mailbox = view.getByTestId('topbar-mailbox');
-    expect(mailbox).toBeTruthy();
-    expect(mailbox.props.accessibilityLabel).toBe('信箱');
+    expect(view.queryByTestId('topbar-mailbox')).toBeNull();
   });
 
-  it('未读角标进无障碍标签（角标不是唯一语义，宪法 7.2 / 4.7-4）', async () => {
-    const view = await renderScreen(ANDROID_TABBAR, { unreadCount: 3 });
+  it('显式启用的顶栏动作仍将未读数放进无障碍标签', async () => {
+    const view = await renderScreen(ANDROID_TABBAR, { showMailbox: true, unreadCount: 3 });
     const mailbox = view.getByTestId('topbar-mailbox');
     expect(String(mailbox.props.accessibilityLabel)).toContain('3');
   });
@@ -93,7 +91,7 @@ describe('P0-04 Screen 容器', () => {
       <SafeAreaProvider initialMetrics={ANDROID_TABBAR}>
         <ThemeProvider source="light">
           <I18nProvider locale="en">
-            <Screen titleKey="screen.square">
+            <Screen titleKey="screen.square" showMailbox>
               <Text>body</Text>
             </Screen>
           </I18nProvider>
@@ -102,5 +100,29 @@ describe('P0-04 Screen 容器', () => {
     );
     expect(view.getByText('Square')).toBeTruthy();
     expect(view.getByTestId('topbar-mailbox').props.accessibilityLabel).toBe('Mailbox');
+  });
+
+  /**
+   * 粘性底栏（S6 与 insets 的合并计算）：
+   * 详情页的评论输入条**不再自己算键盘**，由 Screen 统一算「键盘高度 or insets.bottom」。
+   */
+  it('footer：底部留白归底栏，内容区不再叠加 keyboard/bottomPadding', async () => {
+    const view = await renderScreen(IOS_ISLAND, {
+      bottomMode: 'tabbar',
+      tabBarHeight: 56,
+      footer: <Text testID="footer-child">底栏</Text>,
+    });
+    expect(view.getByTestId('footer-child')).toBeTruthy();
+    // footer 接管底部：内容区不吃 tabbar 高度，也不吃 insets.bottom
+    expect(view.getByTestId('screen-content')).toHaveStyle({ paddingBottom: 0 });
+    expect(view.getByTestId('screen-footer')).toHaveStyle({ paddingBottom: 34 });
+  });
+
+  it('resolveFooterBottomPadding：键盘优先、键盘已覆盖手势条时不叠加 inset', () => {
+    expect(resolveFooterBottomPadding(0, 34)).toBe(34);
+    expect(resolveFooterBottomPadding(300, 34)).toBe(300);
+    expect(resolveFooterBottomPadding(-1, 34)).toBe(34);
+    expect(resolveFooterBottomPadding(0, -5)).toBe(0);
+    expect(resolveFooterBottomPadding(Number.NaN, 34)).toBe(34);
   });
 });

@@ -1,173 +1,1019 @@
-import {ReportSheet} from '@/components/ui/ReportSheet';
-import {useToast} from '@/components/ui/Toast';
-import type {CampusReportReason} from './useCampusReport';
-import {useCampusActions} from './useCampusActions';
+/**
+ * CampusScreens —— 校园内容（树洞 / 万能墙）的**页面组合层**
+ *
+ * 本文件只做三件事：
+ * 1. 把广场首页的模块入口接到 `TreeholeFeed` / `WallFeed`（**壳只有一份**）；
+ * 2. 详情页：**原生 Header**（宪法 4.3）+ 单列平铺正文 + 评论串 + **粘性底栏评论输入**；
+ * 3. 举报走 Header 右上 `⋯`（唯一入口，负责人 2026-10-18 裁决）。
+ *
+ * ⛔ 不在这里拼 HeroUI 原语、不自己画返回按钮、不自己算 insets。
+ */
+
 import * as React from 'react';
-import {useRouter} from 'expo-router';
-import {Button} from '@/components/ui/Button';
-import {TopTabStrip} from '@/components/ui/TopTabStrip';
-import {getSecondaryTabs} from '@/features/navigation/secondaryTabs';
-import {getQueryClient} from '@/shared/queryClient';
-import {QK} from '../../../../shared/query/queryKeys';
-import {getConfessionWindow,getConfession} from '../../../../shared/api/confessions';
-import {Screen, type ScreenProps} from '@/components/ui/Screen';
-import {ListScreen, useListPagination} from '@/components/ui/ListScreen';
-import {ListItem} from '@/components/ui/ListItem';
-import {Text} from '@/components/ui/Text';
-import {Pressable} from '@/components/ui/Pressable';
-import {SearchHighlight} from './SearchHighlight';
-import {MediaGrid} from '@/components/ui/MediaGrid';
-import {DetailScreen} from '@/proto/P3';
-import {useI18n} from '@/i18n';
-import type {AppError} from '@/i18n/errors';
-import {getPostList, getPostDetail} from '../../../../shared/api/posts';
+import { Pressable, ScrollView, Share, View } from 'react-native';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import type { AndroidSymbol, SFSymbol } from 'expo-symbols';
 
-type Post={id:number;liked?:boolean;user_liked?:boolean;like_count?:number;comment_count?:number;title?:string|null;content:string;author?:{nickname?:string;username?:string}|null;images?:{url:string}[]};
-function asPost(value:unknown):Post {
- if(!value || typeof value!=='object') throw {kind:'content'};
- const row=value as Post & {hidden?:boolean;deleted_at?:unknown;hidden_by_admin?:boolean};
- if(!Number.isSafeInteger(row.id)||row.id<=0||typeof row.content!=='string'||row.hidden||row.deleted_at||row.hidden_by_admin) throw {kind:'content'};
- if(row.title!=null && typeof row.title!=='string') throw {kind:'content'};
- return row;
-}
-function errorFor(failure:unknown):AppError {
- if(failure && typeof failure==='object') {
-  const e=failure as {kind?:AppError['kind'];status?:number;name?:string};
-  if(e.kind && ['offline','unreachable','timeout','validation','permission','content','conflict','unknown'].includes(e.kind)) return {kind:e.kind};
-  if(e.status===404) return {kind:'content'};
-  if(e.status===401||e.status===403) return {kind:'permission'};
-  if(e.name==='AbortError') return {kind:'timeout'};
-  if(failure instanceof TypeError) return {kind:'unreachable'};
- }
- return {kind:'unknown'};
-}
+import { ActionSheet } from '@/components/ui/ActionSheet';
+import { AlertDialog } from '@/components/ui/AlertDialog';
+import { CommentComposer } from '@/components/ui/CommentComposer';
+import { CommentThread } from '@/components/ui/CommentThread';
+import { Divider } from '@/components/ui/Divider';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { InlineNotice } from '@/components/ui/InlineNotice';
+import { LoadingState } from '@/components/ui/LoadingState';
+import { ReportSheet } from '@/components/ui/ReportSheet';
+import { Screen, useScreenInsets } from '@/components/ui/Screen';
+import { Text } from '@/components/ui/Text';
+import { useToast } from '@/components/ui/Toast';
+import { useTheme } from '@/design-system/theme';
+import { useI18n } from '@/i18n';
+import { useSession } from '@/features/auth/session';
+import type { AppError } from '@/i18n/errors';
+import { getPostDetail } from '../../../../shared/api/posts';
+import { deleteConfession, getConfession } from '../../../../shared/api/confessions';
+import { getQueryClient } from '@/shared/queryClient';
+import { QK } from '../../../../shared/query/queryKeys';
+import { formatPostTime } from '../../../../shared/utils/formatTime';
+import { asPost, asWall, errorFor, type Post } from './campusModel';
+import { TreeholeFeed } from './TreeholeFeed';
+import { WallFeed, WALL_SNAPSHOT_KEY, type WallFeedSnapshot } from './WallFeed';
+import { TreeholePostDetail } from './TreeholePostDetail';
+import type { TreeholeImageSaveOptions } from './TreeholeImageSaveControls';
+import { toTreeholePostViewModel } from './treeholePostViewModel';
+import { WallFreePostText } from './WallFreePostBody';
+import { useCampusActions } from './useCampusActions';
+import type { CampusReportReason } from './useCampusReport';
 
-type CampusKind='confession'|'wall';
-type Snapshot={rows:readonly Post[];page:number;cursor:number|null;hasMore:boolean;scrollOffset?:number};
-function asWall(value:unknown):Post {
- const row=asPost(value);
- // Never retain raw identity, title or images from an anonymous response.
- return {id:row.id,content:row.content,liked:row.liked,like_count:row.like_count,comment_count:row.comment_count};
-}
-function snapshotKey(kind:CampusKind){
- return [...(kind==='wall'?QK.confessionWindow('_guest'):QK.postsInfinite('_guest',10)), 'campusReadSnapshot'];
+export type CampusKind = 'confession' | 'wall';
+
+/** 万能墙分享深链（所有者 2026-11-09 确认：xmumdorm://campus/wall/:id） */
+export function wallShareLink(id: number): string {
+  return `xmumdorm://campus/wall/${id}`;
 }
 
-export function CampusListScreen({initialTab='confession', ...screenProps}:{initialTab?:CampusKind} & Omit<ScreenProps, 'children' | 'titleKey'>={}):React.ReactElement {
- const {t}=useI18n();const router=useRouter();const [selected,setSelected]=React.useState<CampusKind>(initialTab);
- React.useEffect(() => setSelected(initialTab), [initialTab]);
- return <Screen titleKey="screen.campus" showMailbox={false} testID="campus-screen" {...screenProps}>
-  <TopTabStrip tabs={getSecondaryTabs('campus')} selectedKey={selected} onSelect={key=>{
-   if(key!=='confession'&&key!=='wall')return;
-   setSelected(key);router.setParams({tab:key});
-  }}/>
-  {selected==='confession'?<Button label={t('screen.campus.search.title')} onPress={()=>router.push('/campus/search' as never)}/>:null}
-  <CampusFeed key={selected} kind={selected}/>
- </Screen>;
+/** 广场首页的模块入口：树洞 / 万能墙互斥（宪法 4.1.1） */
+export function CampusFeed({ kind }: { kind: CampusKind }): React.ReactElement {
+  return kind === 'confession' ? <TreeholeFeed /> : <WallFeed />;
 }
 
-/** A keyed child owns one fixed scope; switching tabs unmounts its pending requests. */
-export function CampusFeed({kind,query}:{kind:CampusKind;query?:string}):React.ReactElement {
- const {t}=useI18n();const router=useRouter();const client=getQueryClient();
- const key=React.useMemo(()=>query?[...snapshotKey(kind),'search',query]:snapshotKey(kind),[kind,query]);
- const initial=React.useRef(client.getQueryData<Snapshot>(key));
- const snapshot=React.useRef<Snapshot>(initial.current??{rows:[],page:0,cursor:null,hasMore:true});
- const [rows,setRows]=React.useState(snapshot.current.rows),[revision,setRevision]=React.useState(0);
- const {pagination,dispatch,restoredScrollOffset,persistScrollOffset: persistTabScrollOffset,setCursor}=useListPagination({scope:query?undefined:{primaryTab:'campus',secondaryTab:kind},initial:{hasMore:snapshot.current.hasMore}});
- const persistScrollOffset=React.useCallback((offset:number)=>{
-  if(query){snapshot.current={...snapshot.current,scrollOffset:offset};client.setQueryData(key,snapshot.current);}
-  else persistTabScrollOffset(offset);
- },[query,client,key,persistTabScrollOffset]);
- const generation=React.useRef(0),pending=React.useRef<'refresh'|'append'|null>(null);
- const load=React.useCallback(async(mode:'refresh'|'append')=>{
-  if(pending.current==='refresh'||(mode==='append'&&(pending.current||!snapshot.current.hasMore)))return;
-  const request=++generation.current,page=mode==='refresh'?1:snapshot.current.page+1;
-  pending.current=mode;dispatch({type:mode==='refresh'?'refresh:start':'append:start'});
-  try {
-   let incoming:Post[],hasMore:boolean,cursor:number|null=null;
-   if(kind==='wall'){
-    const data=await getConfessionWindow({cursor:mode==='refresh'?null:snapshot.current.cursor,direction:'older',limit:5});
-    if(request!==generation.current)return;
-    if(!Array.isArray(data?.items)||typeof data.has_older!=='boolean')throw {kind:'content'};
-    incoming=data.items.map(asWall);hasMore=data.has_older;
-    cursor=typeof data.oldest_cursor==='number'&&Number.isSafeInteger(data.oldest_cursor)&&data.oldest_cursor>0?data.oldest_cursor:null;
-    if(hasMore&&(!Number.isSafeInteger(cursor)||Number(cursor)<=0||cursor===snapshot.current.cursor&&mode==='append'))throw {kind:'content'};
-   }else{
-    const data=await getPostList({page,pageSize:10,...(query?{q:query}:{})});
-    if(request!==generation.current)return;
-    if(!Array.isArray(data?.list)||typeof data.hasMore!=='boolean')throw {kind:'content'};
-    incoming=data.list.map(asPost);hasMore=data.hasMore;
-   }
-   const unique=new Map<number,Post>();
-   for(const row of mode==='refresh'?[]:snapshot.current.rows)unique.set(row.id,row);
-   for(const row of incoming)unique.set(row.id,row);
-   const next={rows:Array.from(unique.values()),page,cursor,hasMore,scrollOffset:mode==='refresh'?0:snapshot.current.scrollOffset};snapshot.current=next;
-   client.setQueryData(key,next);setRows(next.rows);setCursor(kind==='wall'?cursor==null?null:String(cursor):String(page));
-   if(mode==='refresh'){persistScrollOffset(0);setRevision(value=>value+1);}
-   dispatch({type:mode==='refresh'?'refresh:success':'append:success',hasMore});
-  }catch(error){if(request===generation.current)dispatch({type:mode==='refresh'?'refresh:failure':'append:failure',error:errorFor(error)});}
-  finally{if(request===generation.current)pending.current=null;}
- },[kind,query,key,client,dispatch,setCursor,persistScrollOffset]);
- React.useEffect(()=>{if(!initial.current)void load('refresh');return()=>{generation.current++;pending.current=null;};},[load]);
- // Publishing removes snapshots; mounted feeds must also refresh, not only future mounts.
- React.useEffect(()=>client.getQueryCache().subscribe(event=>{
-  if(event.type==='removed'&&JSON.stringify(event.query.queryKey)===JSON.stringify(key)){
-   generation.current++;pending.current=null;void load('refresh');
-  }
- }),[client,key,load]);
- const refresh=()=>void load('refresh'),append=()=>void load('append');
- return <>
-  {rows.length>0&&pagination.errorScope==='refresh'?<Button label={t('screen.campus.read.refreshFailed')} onPress={refresh}/>:null}
-  <ListScreen key={revision} testID="campus-list" data={rows} keyExtractor={row=>String(row.id)} pagination={pagination}
-   restoredScrollOffset={revision===0&&initial.current?(query?initial.current.scrollOffset??0:restoredScrollOffset):0} onScrollOffset={persistScrollOffset}
-   onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
-   labels={{retryLabel:t('action.retry'),endLabel:t('screen.campus.read.listEnd'),empty:{kind:'noResult',title:t(query?'screen.campus.search.empty':'screen.campus.read.empty'),actionLabel:t('action.retry'),onAction:refresh}}}
-   renderItem={row=>query?<Pressable testID={`campus-row-${row.id}`} accessibilityRole="button"
-    accessibilityLabel={`${row.title||t('screen.campus.read.post')}: ${row.content}`}
-    onPress={()=>router.push(`/campus/${row.id}` as never)}>
-    <SearchHighlight value={row.title||t('screen.campus.read.post')} query={query}/>
-    <SearchHighlight value={row.content} query={query}/>
-   </Pressable>:<ListItem testID={`campus-row-${row.id}`} title={kind==='wall'?t('screen.campus.read.anonymous'):row.title||t('screen.campus.read.post')} subtitle={row.content}
-    onPress={()=>router.push((kind==='wall'?`/campus/wall/${row.id}`:`/campus/${row.id}`) as never)}/>}/>
- </>;
+/**
+ * 发布成功后返回的落点（纯函数，可测）：`published` 时**必须 replace 到广场**，
+ * 否则返回会回到"发布表单/发布中心"，用户会以为自己又要发一遍。
+ */
+export function detailBackTarget(published: boolean): '/' | null {
+  return published ? '/' : null;
 }
 
-export function CampusDetailScreen({published=false,postId,kind='confession'}:{published?:boolean;postId:string;kind?:CampusKind}):React.ReactElement {
- const {t}=useI18n();const router=useRouter();
- const [post,setPost]=React.useState<Post|null>(null),[error,setError]=React.useState<AppError|null>(null);
- const [loading,setLoading]=React.useState(true);const generation=React.useRef(0);
- const load=React.useCallback(async()=>{
-  const request=++generation.current;setPost(null);setError(null);setLoading(true);
-  try {
-   if(!/^[1-9]\d*$/.test(postId)||!Number.isSafeInteger(Number(postId)))throw {kind:'content'};
-   const row=kind==='wall'?asWall(await getConfession(Number(postId))):asPost(await getPostDetail(Number(postId)));
-   if(row.id!==Number(postId))throw {kind:'content'};
-   if(request===generation.current)setPost(row);
-  }catch(failure){if(request===generation.current)setError(errorFor(failure));}
-  finally{if(request===generation.current)setLoading(false);}
- },[postId,kind]);
- React.useEffect(()=>{void load();return()=>{generation.current++;};},[load]);
- const actions=useCampusActions(post,kind);
- const toast=useToast();
- const [reportOpen,setReportOpen]=React.useState(false),[reportReason,setReportReason]=React.useState<string|null>(null),[reportDetail,setReportDetail]=React.useState('');
- React.useEffect(()=>{setReportOpen(false);setReportReason(null);setReportDetail('');},[postId,kind]);
- React.useEffect(()=>{if(actions.report.state==='success'){setReportOpen(false);toast.show({message:t('screen.campus.report.success'),tone:'success'});}},[actions.report.state,t,toast]);
- const reportReasons=['spam','fraud','abuse','nsfw','trolling','privacy','illegal_trade','other'] as const;
- const reportReasonKeys={spam:'screen.campus.report.spam',fraud:'screen.campus.report.fraud',abuse:'screen.campus.report.abuse',nsfw:'screen.campus.report.nsfw',trolling:'screen.campus.report.trolling',privacy:'screen.campus.report.privacy',illegal_trade:'screen.campus.report.illegal_trade',other:'screen.campus.report.other'} as const;
- const reportPanel=<ReportSheet maxDetailLength={1000} visible={reportOpen} reasons={reportReasons.map(value=>({value,label:t(reportReasonKeys[value])}))} reason={reportReason} detail={reportDetail} onReason={setReportReason} onDetail={setReportDetail}
-  busy={actions.report.state==='sending'} onSubmit={()=>{if(reportReason)void actions.report.submit(reportReason as CampusReportReason,reportDetail);}} onCancel={()=>setReportOpen(false)}
-  message={['failed','denied','invalid','login'].includes(actions.report.state)?t(actions.report.state==='login'?'screen.campus.write.login':actions.report.state==='denied'?'screen.campus.write.denied':'screen.campus.report.failed'):undefined}
-  action={actions.report.state==='login'?{label:t('screen.campus.write.login'),onPress:()=>{setReportOpen(false);router.push('/login');}}:undefined}
-  labels={{title:t('screen.campus.read.report'),reason:t('screen.campus.report.reason'),detail:t('screen.campus.report.detail'),submit:t('screen.campus.read.report'),cancel:t('action.cancel')}}/>;
- const back=()=>published?router.replace('/(tabs)/campus' as never):router.canGoBack()?router.back():router.replace((kind==='wall'?'/campus?tab=wall':'/campus') as never);
- const images=Array.isArray(post?.images)?post.images.filter(image=>image&&typeof image.url==='string').map(image=>image.url):[];
- return <DetailScreen testID="campus-detail" title={kind==='wall'?t('screen.campus.read.wallTitle'):post?.title||t('screen.campus.read.title')}
-  author={post?.author ? {kind:'named',name:post.author.nickname||post.author.username||t('screen.campus.read.author')} : {kind:'anonymous'}}
-  onReport={post&&actions.report.state!=='success'?()=>setReportOpen(true):undefined} interactions={actions.interactions} onToggleLike={post?actions.onToggleLike:undefined} comments={post?actions.comments:undefined} state={loading?'loading':error?.kind==='content'?'empty':error?'error':post?'content':'empty'} error={error}
-  empty={{kind:'noResult',title:t('screen.campus.read.unavailable'),actionLabel:t('screen.campus.read.backToList'),onAction:back}}
-  onBack={back} onRetry={()=>error?.kind==='content'?back():void load()}
-  hero={images.length>0?<MediaGrid testID="campus-media" uris={images} variant="hero"/>:undefined}
-  body={<><Text role="body">{post?.content}</Text>{post?actions.body:null}{reportPanel}</>}
-  labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),
-   comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
+const REPORT_REASONS = [
+  'spam',
+  'fraud',
+  'abuse',
+  'nsfw',
+  'trolling',
+  'privacy',
+  'illegal_trade',
+  'other',
+] as const;
+
+const REPORT_REASON_KEYS = {
+  spam: 'screen.campus.report.spam',
+  fraud: 'screen.campus.report.fraud',
+  abuse: 'screen.campus.report.abuse',
+  nsfw: 'screen.campus.report.nsfw',
+  trolling: 'screen.campus.report.trolling',
+  privacy: 'screen.campus.report.privacy',
+  illegal_trade: 'screen.campus.report.illegal_trade',
+  other: 'screen.campus.report.other',
+} as const;
+
+export type CampusDetailScreenProps = {
+  postId: string;
+  kind?: CampusKind;
+  /** 发布成功后进入详情：返回一律回广场（不得回到发布表单） */
+  published?: boolean;
+  imageSave?: TreeholeImageSaveOptions;
+};
+
+export function CampusDetailScreen({
+  postId,
+  kind = 'confession',
+  published = false,
+  imageSave,
+}: CampusDetailScreenProps): React.ReactElement {
+  const { t, locale } = useI18n();
+  const router = useRouter();
+  const { handleAuthFailure, status: sessionStatus, identifier, isSignedIn } = useSession();
+  const identity = JSON.stringify(kind === 'wall' ? [sessionStatus, identifier, isSignedIn] : []);
+  const scope = JSON.stringify([kind, postId, identity]);
+  const scopeRef = React.useRef(scope);
+  React.useLayoutEffect(() => { scopeRef.current = scope; }, [scope]);
+  const client = getQueryClient();
+  const detailKey = React.useMemo(() => QK.confessionDetail(Number(postId), identity), [postId, identity]);
+  const theme = useTheme();
+  const toast = useToast();
+  const [post, setPost] = React.useState<Post | null>(null);
+  const [postIdentity, setPostIdentity] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<AppError | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [reportOpen, setReportOpen] = React.useState(false);
+  const [reportReason, setReportReason] = React.useState<string | null>(null);
+  const [reportDetail, setReportDetail] = React.useState('');
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState<'login' | 'denied' | 'retry' | null>(null);
+  const [deleteOperation, setDeleteOperation] = React.useState<{ identity: string; postId: string } | null>(null);
+  const deleting = deleteOperation?.identity === identity && deleteOperation.postId === postId;
+  const deleteLocked = React.useRef(false);
+  const [deleteCommentId, setDeleteCommentId] = React.useState<string | null>(null);
+  const [commentReportReason, setCommentReportReason] = React.useState<string | null>(null);
+  const [commentReportDetail, setCommentReportDetail] = React.useState('');
+  const scrollRef = React.useRef<ScrollView | null>(null);
+  const generation = React.useRef(0);
+  const readPending = React.useRef<number | null>(null);
+  const loginRequired = React.useRef<string | null>(null);
+
+  const showUnavailable = React.useCallback(() => {
+    generation.current++;
+    readPending.current = null;
+    setPost(null);
+    setPostIdentity(null);
+    setError({ kind: 'content' });
+    setLoading(false);
+    setMenuOpen(false);
+    setDeleteOpen(false);
+    setDeleteError(null);
+  }, []);
+
+  React.useEffect(() => {
+    if (kind !== 'wall') return;
+    const key = JSON.stringify(detailKey);
+    return client.getQueryCache().subscribe((event) => {
+      if (
+        event.type === 'updated' && event.action.type === 'success' &&
+        JSON.stringify(event.query.queryKey) === key && event.query.state.data === null &&
+        scope === scopeRef.current
+      ) showUnavailable();
+    });
+  }, [client, detailKey, kind, scope, showUnavailable]);
+
+  const load = React.useCallback(async () => {
+    // null 是成功删除后的详情失效结果；undefined 仍代表尚未确认，必须正常取数。
+    if (kind === 'wall' && client.getQueryData(detailKey) === null) {
+      showUnavailable();
+      return;
+    }
+    if (readPending.current !== null) return;
+    const request = ++generation.current;
+    readPending.current = request;
+    const current = () => request === generation.current && scope === scopeRef.current;
+    setPost(null);
+    setPostIdentity(null);
+    setError(null);
+    setLoading(true);
+    setMenuOpen(false);
+    setDeleteOpen(false);
+    setDeleteError(null);
+    try {
+      if (!/^[1-9]\d*$/.test(postId) || !Number.isSafeInteger(Number(postId))) throw { kind: 'content' };
+      const row =
+        kind === 'wall'
+          ? asWall(await getConfession(Number(postId)))
+          : asPost(await getPostDetail(Number(postId)));
+      if (row.id !== Number(postId)) throw { kind: 'content' };
+      if (current()) {
+        if (kind === 'wall' && client.getQueryData(detailKey) === null) {
+          showUnavailable();
+          return;
+        }
+        setPost(row);
+        setPostIdentity(identity);
+        loginRequired.current = null;
+      }
+    } catch (failure) {
+      if (!current()) return;
+      setError(errorFor(failure));
+      const status = (failure as { status?: unknown } | null)?.status;
+      if (kind === 'wall' && status === 401) {
+        loginRequired.current = postId;
+        setDeleteError('login');
+        setLoading(false);
+        await handleAuthFailure(failure).catch(() => undefined);
+      } else if (kind === 'wall' && status === 403) {
+        setDeleteError('denied');
+      }
+    } finally {
+      if (current()) {
+        readPending.current = null;
+        setLoading(false);
+      }
+    }
+  }, [postId, kind, identity, scope, handleAuthFailure, client, detailKey, showUnavailable]);
+
+  React.useEffect(() => {
+    if (kind === 'wall') return;
+    void load();
+    return () => {
+      generation.current++;
+      readPending.current = null;
+    };
+  }, [load, kind]);
+
+  useFocusEffect(React.useCallback(() => {
+    if (kind !== 'wall') return;
+    if (loginRequired.current === postId && !isSignedIn) {
+      // 取消登录仍可再次恢复；不带失效身份重读，也不保留请求中状态。
+      setLoading(false);
+      setDeleteError('login');
+    } else {
+      void load();
+    }
+    return () => {
+      generation.current++;
+      readPending.current = null;
+    };
+  }, [kind, postId, isSignedIn, load]));
+
+  const actions = useCampusActions(post, kind);
+
+  /**
+   * 详情里的点赞 / 收藏 / 评论数回写信息流快照：
+   * 返回列表时不应看到旧计数；快照键与删除回执共用同一个。
+   */
+  React.useEffect(() => {
+    if (kind !== 'wall' || post === null || postIdentity !== identity) return;
+    const target = post.id;
+    const { liked, favorited, likeCount, commentCount } = actions.interactions;
+    client.setQueryData<WallFeedSnapshot>(WALL_SNAPSHOT_KEY, (previous) => {
+      if (!previous) return previous;
+      const rows = previous.rows.map((row) =>
+        row.id === target
+          ? {
+              ...row,
+              liked,
+              favorited,
+              ...(likeCount === null ? {} : { like_count: likeCount }),
+              ...(commentCount === null ? {} : { comment_count: commentCount }),
+            }
+          : row
+      );
+      return { ...previous, rows };
+    });
+  }, [
+    kind,
+    post,
+    postIdentity,
+    identity,
+    client,
+    actions.interactions.liked,
+    actions.interactions.favorited,
+    actions.interactions.likeCount,
+    actions.interactions.commentCount,
+  ]);
+
+  React.useEffect(() => {
+    setMenuOpen(false);
+    setDeleteOpen(false);
+    setDeleteError(null);
+    setReportOpen(false);
+    setReportReason(null);
+    setReportDetail('');
+  }, [postId, kind]);
+
+  React.useEffect(() => {
+    if (actions.report.state !== 'success') return;
+    setReportOpen(false);
+    // 回执统一走全局 Toast（旧实现树洞用 HeroUI Toast、万能墙用自有 Toast，两套视觉）
+    toast.show({ message: t('screen.campus.report.success'), tone: 'success' });
+  }, [actions.report.state, toast, t]);
+
+  const commentReportHandled = React.useRef(false);
+  React.useEffect(() => {
+    if (actions.comments.report.state !== 'success') {
+      commentReportHandled.current = false;
+      return;
+    }
+    if (commentReportHandled.current) return;
+    commentReportHandled.current = true;
+    actions.comments.report.close();
+    setCommentReportReason(null);
+    setCommentReportDetail('');
+    toast.show({ message: t('screen.campus.report.success'), tone: 'success' });
+  }, [actions.comments.report.state, actions.comments.report.close, t, toast]);
+
+  /** 分享只带深链与一句邀请，不泄露匿名墙的任何身份字段 */
+  const shareWallPost = React.useCallback(async (): Promise<void> => {
+    if (post === null) return;
+    const link = wallShareLink(post.id);
+    try {
+      // iOS 用 url 字段带链接（Android 只看 message）
+      await Share.share({ message: t('wall.share.message', { link }), url: link });
+    } catch {
+      toast.show({ message: t('wall.share.failed'), tone: 'danger' });
+    }
+  }, [post, t, toast]);
+
+  const reportReasons = REPORT_REASONS.map((value) => ({
+    value,
+    label: t(REPORT_REASON_KEYS[value]),
+  }));
+  const reportMessage = ['failed', 'denied', 'invalid', 'login'].includes(actions.report.state)
+    ? t(
+        actions.report.state === 'login'
+          ? 'screen.campus.write.login'
+          : actions.report.state === 'denied'
+            ? 'screen.campus.write.denied'
+            : 'screen.campus.report.failed'
+      )
+    : undefined;
+
+  const state: 'loading' | 'error' | 'empty' | 'content' = loading
+    ? 'loading'
+    : error?.kind === 'content'
+      ? 'empty'
+      : error
+        ? 'error'
+        : post
+          ? 'content'
+          : 'empty';
+
+  const backToFeed = React.useCallback(() => {
+    const target = detailBackTarget(published);
+    if (target !== null) router.replace(target as never);
+    else if (router.canGoBack()) router.back();
+    else router.replace((kind === 'wall' ? '/?tab=wall' : '/') as never);
+  }, [kind, published, router]);
+
+  const removeWallPost = React.useCallback(async (): Promise<void> => {
+    if (
+      deleteLocked.current || !isSignedIn || postIdentity !== identity || !post?.is_mine ||
+      client.getQueryData(detailKey) === null
+    ) return;
+    deleteLocked.current = true;
+    const operation = { identity, postId };
+    const request = generation.current;
+    const deletedId = Number(postId);
+    setDeleteOpen(false);
+    setDeleteError(null);
+    setDeleteOperation(operation);
+    try {
+      const acknowledgement = await deleteConfession(deletedId);
+      if (!acknowledgement || typeof acknowledgement !== 'object' || (acknowledgement as { status?: unknown }).status !== 0) {
+        throw new Error('Invalid delete acknowledgement');
+      }
+      // 先记录导航资格；发布详情失效结果会使当前读取 generation 失效。
+      const shouldReturn = request === generation.current && scope === scopeRef.current;
+      const snapshotKey = WALL_SNAPSHOT_KEY;
+      client.setQueryData<WallFeedSnapshot>(snapshotKey, (previous) => {
+        const snapshot = previous ?? { rows: [], cursor: null, hasMore: true, needsRefresh: true };
+        return {
+          ...snapshot,
+          rows: snapshot.rows.filter((row) => row.id !== deletedId),
+          deletedIds: [...new Set([...(snapshot.deletedIds ?? []), deletedId])],
+        };
+      });
+      // 成功事实按原账号/内容保存。订阅只更新匹配详情，不导航无关页或新账号。
+      client.setQueryData<null>(QK.confessionDetail(deletedId, identity), null);
+      if (shouldReturn) backToFeed();
+    } catch (failure) {
+      if (request !== generation.current || scope !== scopeRef.current) return;
+      // shared API 的 Error.status 是 HTTP 状态；403 也用于非作者，不能统一按登录过期处理。
+      const status = (failure as { status?: unknown } | null)?.status;
+      if (status === 401) {
+        loginRequired.current = postId;
+        setDeleteError('login');
+        // 即使凭据存储清理失败，页内登录恢复入口仍可用。
+        await handleAuthFailure(failure).catch(() => undefined);
+      } else if (status === 403) {
+        setDeleteError('denied');
+      } else if (status === 404) {
+        // 失败回执只切换详情失效态；不写成功删除标记，也不乐观删除列表。
+        setPost(null);
+        setError({ kind: 'content' });
+      } else {
+        setDeleteError('retry');
+      }
+    } finally {
+      // 请求的锁随真实请求结束；聚焦切换只让结果失效，不能提前允许重复删除。
+      deleteLocked.current = false;
+      setDeleteOperation((current) => current === operation ? null : current);
+    }
+  }, [backToFeed, handleAuthFailure, postId, identity, scope, isSignedIn, postIdentity, post?.is_mine, client, detailKey]);
+
+  const deleteNotice = deleteError ? (
+    <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+      <InlineNotice
+        testID="wall-delete-notice"
+        tone="danger"
+        message={t(
+          deleteError === 'login' ? 'auth.expired'
+            : deleteError === 'denied' ? 'screen.campus.write.denied'
+              : 'screen.campus.read.deleteFailed'
+        )}
+        actionLabel={t(
+          deleteError === 'login' ? 'action.login'
+            : deleteError === 'denied' ? 'screen.campus.read.backToList'
+              : 'action.retry'
+        )}
+        onAction={
+          deleteError === 'login' ? () => router.push('/login')
+            : deleteError === 'denied' ? backToFeed : () => setDeleteOpen(true)
+        }
+      />
+    </View>
+  ) : null;
+
+  const headerOptions = React.useMemo(
+    () => ({
+      headerShown: true,
+      title: kind === 'wall' ? t('screen.campus.read.wallTitle') : t('screen.campus.read.post'),
+      headerStyle: { backgroundColor: theme.color['bg-canvas'].value },
+      headerTintColor: theme.color['text-primary'].value,
+      headerTitleStyle: { color: theme.color['text-primary'].value },
+      headerShadowVisible: false,
+      headerBackButtonDisplayMode: 'minimal' as const,
+      gestureEnabled: !published,
+      ...(published
+        ? {
+            headerLeft: () => (
+              <HeaderIconButton
+                testID="campus-detail-back"
+                label={t('action.back')}
+                onPress={backToFeed}
+                ios="chevron.left"
+                android="arrow_back"
+              />
+            ),
+          }
+        : {}),
+      ...(post !== null
+        ? {
+            headerRight: () => (
+              <HeaderIconButton
+                testID="campus-detail-more"
+                label={t('screen.campus.read.moreActions')}
+                onPress={() => setMenuOpen(true)}
+                ios="ellipsis"
+                android="more_vert"
+              />
+            ),
+          }
+        : {}),
+    }),
+    [backToFeed, kind, post, published, t, theme]
+  );
+
+  const vm = post ? toTreeholePostViewModel(post) : null;
+  const timeLabel =
+    post && post.created_at ? formatPostTime(post.created_at, { locale, absolute: true }) : '';
+
+  const likeNotice =
+    actions.likeNotice === null ? null : actions.likeNotice === 'login' ? (
+      <InlineNotice
+        testID="campus-detail-like-notice"
+        tone="info"
+        message={t('screen.campus.write.login')}
+        actionLabel={t('action.login')}
+        onAction={() => router.push('/login')}
+      />
+    ) : (
+      <InlineNotice
+        testID="campus-detail-like-notice"
+        tone="danger"
+        message={t(
+          actions.likeNotice === 'denied'
+            ? 'screen.campus.write.denied'
+            : actions.likeNotice === 'favoriteFailed'
+              ? 'wall.feed.favoriteFailed'
+              : 'screen.campus.write.likeFailed'
+        )}
+      />
+    );
+
+  const composeNotice =
+    actions.composeNotice === null ? null : actions.composeNotice === 'login' ? (
+      <InlineNotice
+        testID="campus-composer-notice"
+        tone="info"
+        message={t('screen.campus.write.login')}
+        actionLabel={t('action.login')}
+        onAction={() => router.push('/login')}
+      />
+    ) : (
+      <InlineNotice
+        testID="campus-composer-notice"
+        tone="danger"
+        message={t(
+          actions.composeNotice === 'denied'
+            ? 'screen.campus.write.denied'
+            : 'screen.campus.write.sendFailed'
+        )}
+      />
+    );
+
+  const composer = (
+    <View
+      style={{
+        paddingHorizontal: theme.space('space_2'),
+        paddingTop: theme.space('space_2'),
+        gap: theme.space('space_1'),
+      }}
+    >
+      {composeNotice}
+      <CommentComposer
+        testID="campus-composer"
+        value={actions.draft}
+        onChangeText={actions.setDraft}
+        placeholder={t('screen.campus.write.placeholder')}
+        sendLabel={t('screen.campus.write.send')}
+        onSend={actions.send}
+        sending={actions.sending}
+        maxLength={kind === 'wall' ? 500 : undefined}
+        replyContext={actions.replyContext}
+      />
+    </View>
+  );
+
+  const commentCount = actions.interactions.commentCount ?? actions.comments.nodes.length;
+
+  return (
+    <>
+      <Stack.Screen options={headerOptions} />
+      <Screen
+        testID="campus-detail"
+        topMode="none"
+        bottomMode="none"
+        footer={state === 'content' ? composer : undefined}
+      >
+        {state === 'content' && vm !== null ? (
+          <ScrollView
+            ref={scrollRef}
+            style={{ flex: 1, minHeight: 0 }}
+            contentInsetAdjustmentBehavior="never"
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: theme.space('space_6') }}
+          >
+            {deleting ? <LoadingState testID="wall-delete-pending" variant="spinner" /> : null}
+            {deleteNotice}
+            <TreeholePostDetail
+              imageSave={imageSave}
+              post={vm}
+              timeLabel={timeLabel}
+              liked={actions.interactions.liked}
+              likeCount={actions.interactions.likeCount}
+              commentCount={actions.interactions.commentCount}
+              onLike={actions.onToggleLike}
+              onComment={() => scrollRef.current?.scrollToEnd({ animated: true })}
+              favorited={actions.interactions.favorited}
+              {...(kind === 'wall'
+                ? { onFavorite: actions.onToggleFavorite, favoriteLabel: t('screen.campus.read.favorite') }
+                : {})}
+              anonymous={kind === 'wall'}
+              wallContent={
+                kind === 'wall' ? <WallFreePostText content={vm.content} id={vm.id} savedStyle={post?.poster_style} /> : undefined
+              }
+              likeNotice={likeNotice}
+            />
+
+            <Divider />
+
+            <View
+              style={{
+                paddingHorizontal: theme.space('space_4'),
+                paddingTop: theme.space('space_3'),
+                paddingBottom: theme.space('space_2'),
+                gap: theme.space('space_2'),
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+                <Text role="label" emphasis="strong" colorToken="text-primary">
+                  {t('screen.campus.read.commentsCount', { count: commentCount })}
+                </Text>
+                <View style={{ flex: 1 }} />
+                {kind === 'wall' ? (
+                  <View
+                    testID="campus-comments-sort"
+                    accessibilityLabel={t('screen.campus.read.sortLabel')}
+                    style={{ flexDirection: 'row', gap: theme.space('space_3') }}
+                  >
+                    {(['hot', 'latest'] as const).map((value) => {
+                      const selected = actions.comments.sort === value;
+                      return (
+                        <Pressable
+                          key={value}
+                          testID={`campus-comments-sort-${value}`}
+                          onPress={() => actions.comments.setSort(value)}
+                          accessibilityRole="button"
+                          accessibilityLabel={t(
+                            value === 'hot' ? 'screen.campus.read.sortHot' : 'screen.campus.read.sortLatest'
+                          )}
+                          accessibilityState={{ selected }}
+                          style={{ minHeight: theme.touchTarget, justifyContent: 'center' }}
+                        >
+                          <Text role="caption" colorToken={selected ? 'text-brand' : 'text-secondary'}>
+                            {t(
+                              value === 'hot' ? 'screen.campus.read.sortHot' : 'screen.campus.read.sortLatest'
+                            )}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                ) : null}
+              </View>
+              {actions.comments.deleteFailed ? (
+                <InlineNotice
+                  testID="campus-comment-delete-notice"
+                  tone="danger"
+                  message={t('screen.campus.read.deleteCommentFailed')}
+                />
+              ) : null}
+              {actions.comments.notice === null ? null : (
+                <InlineNotice
+                  testID="campus-comment-action-notice"
+                  tone={actions.comments.notice === 'featureLimit' ? 'warning' : 'danger'}
+                  message={t(
+                    actions.comments.notice === 'likeFailed'
+                      ? 'screen.campus.read.commentLikeFailed'
+                      : actions.comments.notice === 'featureLimit'
+                        ? 'screen.campus.read.featureLimit'
+                        : 'screen.campus.read.featureFailed',
+                    actions.comments.notice === 'featureLimit' ? { count: 3 } : undefined
+                  )}
+                />
+              )}
+            </View>
+
+            <View style={{ paddingHorizontal: theme.space('space_4') }}>
+              {actions.comments.loading && actions.comments.nodes.length === 0 ? (
+                <LoadingState variant="skeleton" rows={3} testID="campus-detail-comments-loading" />
+              ) : actions.comments.error && actions.comments.nodes.length === 0 ? (
+                <InlineNotice
+                  testID="campus-detail-comments-error"
+                  tone="danger"
+                  message={t('screen.campus.read.commentsFailed')}
+                  actionLabel={t('action.retry')}
+                  onAction={actions.comments.retry}
+                />
+              ) : actions.comments.nodes.length === 0 ? (
+                <Text role="body" colorToken="text-muted" testID="campus-detail-comments-empty">
+                  {t('screen.campus.read.noComments')}
+                </Text>
+              ) : (
+                <CommentThread
+                  testID="campus-detail-comments"
+                  nodes={actions.comments.nodes}
+                  onReply={actions.comments.onReply}
+                  allowNestedReply={kind === 'wall'}
+                  onDelete={kind === 'wall' ? (id: string) => setDeleteCommentId(id) : undefined}
+                  {...(kind === 'wall'
+                    ? {
+                        onToggleLike: actions.comments.onToggleLike,
+                        onToggleFeature: actions.comments.onToggleFeature,
+                        onReportComment: (id: string) => {
+                          setCommentReportReason(null);
+                          setCommentReportDetail('');
+                          actions.comments.report.open(id);
+                        },
+                      }
+                    : {})}
+                  labels={{
+                    anonymous: t('screen.campus.read.anonymous'),
+                    deleteLabel: t('screen.campus.read.delete'),
+                    replyLabel: t('screen.campus.read.reply'),
+                    likeLabel: t('screen.campus.read.like'),
+                    moreReplies: (count: number) => String(count),
+                    collapse: t('screen.campus.read.collapse'),
+                    authorBadge: t('screen.campus.read.authorBadge'),
+                    mineBadge: t('screen.campus.read.mineBadge'),
+                    featuredBadge: t('screen.campus.read.featuredBadge'),
+                    feature: t('screen.campus.read.feature'),
+                    unfeature: t('screen.campus.read.unfeature'),
+                    reportComment: t('screen.campus.read.reportComment'),
+                    replyToDeleted: t('screen.campus.read.replyToDeleted'),
+                    replyTo: (name: string) => t('screen.campus.read.replyToAnonymous', { name }),
+                    replyToSeparator: t('screen.campus.read.replySeparator'),
+                  }}
+                />
+              )}
+            </View>
+
+            <DetailSheetHost
+              menuOpen={menuOpen}
+              onCloseMenu={() => setMenuOpen(false)}
+              onReport={() => {
+                setMenuOpen(false);
+                setReportOpen(true);
+              }}
+              onEdit={
+                kind === 'wall' && isSignedIn && postIdentity === identity && post?.is_mine
+                  ? () => {
+                    setMenuOpen(false);
+                    router.push({ pathname: '/publish/[type]', params: { type: 'wall', edit: String(post.id) } });
+                  }
+                  : undefined
+              }
+              editLabel={t('wall.write.edit')}
+              shareAction={
+                kind === 'wall' && post !== null
+                  ? {
+                      label: t('wall.action.share'),
+                      onPress: () => {
+                        setMenuOpen(false);
+                        void shareWallPost();
+                      },
+                    }
+                  : undefined
+              }
+              deleteAction={
+                kind === 'wall' && isSignedIn && postIdentity === identity && post?.is_mine
+                  ? {
+                      label: t('screen.campus.read.delete'),
+                      disabled: deleteOperation !== null || deleteError === 'login' || deleteError === 'denied',
+                      onPress: () => {
+                        setMenuOpen(false);
+                        setDeleteOpen(true);
+                      },
+                    }
+                  : undefined
+              }
+              reportOpen={reportOpen}
+              reportReasons={reportReasons}
+              reportReason={reportReason}
+              onReportReason={setReportReason}
+              reportDetail={reportDetail}
+              onReportDetail={setReportDetail}
+              reportBusy={actions.report.state === 'sending'}
+              reportMessage={reportMessage}
+              reportAction={
+                actions.report.state === 'login'
+                  ? {
+                      label: t('screen.campus.write.login'),
+                      onPress: () => {
+                        setReportOpen(false);
+                        router.push('/login');
+                      },
+                    }
+                  : undefined
+              }
+              onSubmitReport={() => {
+                if (reportReason) {
+                  void actions.report.submit(reportReason as CampusReportReason, reportDetail);
+                }
+              }}
+              onCancelReport={() => setReportOpen(false)}
+              reportLabels={{
+                title: t('screen.campus.read.report'),
+                reason: t('screen.campus.report.reason'),
+                detail: t('screen.campus.report.detail'),
+                submit: t('screen.campus.read.report'),
+                cancel: t('action.cancel'),
+              }}
+              menuLabels={{
+                title: t('screen.campus.read.moreActions'),
+                report: t('screen.campus.read.report'),
+                cancel: t('action.cancel'),
+              }}
+            />
+            <AlertDialog
+              testID="wall-delete-dialog"
+              visible={deleteOpen}
+              variant="danger"
+              title={t('screen.campus.read.delete')}
+              body={t('screen.campus.read.deleteBody')}
+              confirmLabel={t('screen.campus.read.delete')}
+              cancelLabel={t('action.cancel')}
+              onCancel={() => setDeleteOpen(false)}
+              onConfirm={() => { void removeWallPost(); }}
+            />
+            <ReportSheet
+              visible={actions.comments.report.targetId !== null}
+              reasons={reportReasons}
+              reason={commentReportReason}
+              detail={commentReportDetail}
+              onReason={setCommentReportReason}
+              onDetail={setCommentReportDetail}
+              onSubmit={() => {
+                if (commentReportReason) {
+                  void actions.comments.report.submit(
+                    commentReportReason as CampusReportReason,
+                    commentReportDetail
+                  );
+                }
+              }}
+              onCancel={() => actions.comments.report.close()}
+              busy={actions.comments.report.state === 'sending'}
+              message={
+                ['failed', 'denied', 'invalid', 'login'].includes(actions.comments.report.state)
+                  ? t(
+                      actions.comments.report.state === 'login'
+                        ? 'screen.campus.write.login'
+                        : actions.comments.report.state === 'denied'
+                          ? 'screen.campus.write.denied'
+                          : 'screen.campus.report.failed'
+                    )
+                  : undefined
+              }
+              action={
+                actions.comments.report.state === 'login'
+                  ? {
+                      label: t('screen.campus.write.login'),
+                      onPress: () => {
+                        actions.comments.report.close();
+                        router.push('/login');
+                      },
+                    }
+                  : undefined
+              }
+              labels={{
+                title: t('screen.campus.read.reportComment'),
+                reason: t('screen.campus.report.reason'),
+                detail: t('screen.campus.report.detail'),
+                submit: t('screen.campus.read.report'),
+                cancel: t('action.cancel'),
+              }}
+              maxDetailLength={1000}
+            />
+            <AlertDialog
+              testID="wall-comment-delete-dialog"
+              visible={deleteCommentId !== null}
+              variant="danger"
+              title={t('screen.campus.read.delete')}
+              body={t('screen.campus.read.deleteCommentBody')}
+              confirmLabel={t('screen.campus.read.delete')}
+              cancelLabel={t('action.cancel')}
+              onCancel={() => setDeleteCommentId(null)}
+              onConfirm={() => {
+                const id = deleteCommentId;
+                setDeleteCommentId(null);
+                if (id !== null) actions.comments.deleteComment(id);
+              }}
+            />
+          </ScrollView>
+        ) : state === 'loading' ? (
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <LoadingState testID="campus-detail-loading" />
+          </View>
+        ) : state === 'error' && deleteNotice ? (
+          <View style={{ flex: 1, justifyContent: 'center' }}>{deleteNotice}</View>
+        ) : state === 'error' ? (
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <ErrorState
+              testID="campus-detail-error"
+              error={error ?? { kind: 'unknown' }}
+              onAction={() => void load()}
+            />
+          </View>
+        ) : (
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <EmptyState
+              testID="campus-detail-empty"
+              kind={error?.kind === 'content' ? 'noResult' : 'broken'}
+              title={t('screen.campus.read.unavailable')}
+              actionLabel={t('screen.campus.read.backToList')}
+              onAction={backToFeed}
+            />
+          </View>
+        )}
+      </Screen>
+    </>
+  );
 }
+
+/**
+ * 覆盖层的 insets 从 `Screen` 上下文取（S2/S7）：`ActionSheet` / `ReportSheet` 是 `Modal`，
+ * 但它们**仍在 Screen 的 React 子树里**，所以能拿到唯一容器算好的值。
+ */
+function DetailSheetHost({
+  menuOpen,
+  onCloseMenu,
+  onReport,
+  deleteAction,
+  onEdit,
+  editLabel,
+  shareAction,
+  reportOpen,
+  reportReasons,
+  reportReason,
+  onReportReason,
+  reportDetail,
+  onReportDetail,
+  reportBusy,
+  reportMessage,
+  reportAction,
+  onSubmitReport,
+  onCancelReport,
+  reportLabels,
+  menuLabels,
+}: {
+  menuOpen: boolean;
+  onCloseMenu: () => void;
+  onReport: () => void;
+  /** 万能墙作者本人的删除入口；不传（树洞/非作者）时菜单里不出现 */
+  onEdit?: () => void;
+  editLabel: string;
+  deleteAction?: { label: string; onPress: () => void; disabled?: boolean };
+  /** 万能墙：分享深链（树洞不传） */
+  shareAction?: { label: string; onPress: () => void };
+  reportOpen: boolean;
+  reportReasons: readonly { value: string; label: string }[];
+  reportReason: string | null;
+  onReportReason: (value: string) => void;
+  reportDetail: string;
+  onReportDetail: (value: string) => void;
+  reportBusy: boolean;
+  reportMessage?: string;
+  reportAction?: { label: string; onPress: () => void };
+  onSubmitReport: () => void;
+  onCancelReport: () => void;
+  reportLabels: { title: string; reason: string; detail: string; submit: string; cancel: string };
+  menuLabels: { title: string; report: string; cancel: string };
+}): React.ReactElement {
+  const insets = useScreenInsets();
+  return (
+    <>
+      <ActionSheet
+        testID="campus-detail-menu"
+        visible={menuOpen}
+        title={menuLabels.title}
+        actions={[
+          ...(onEdit ? [{ key: 'edit', label: editLabel }] : []),
+          ...(deleteAction ? [{ key: 'delete', label: deleteAction.label, disabled: deleteAction.disabled }] : []),
+          ...(shareAction ? [{ key: 'share', label: shareAction.label }] : []),
+          { key: 'report', label: menuLabels.report },
+        ]}
+        onSelect={(key) => {
+          if (key === 'edit') onEdit?.();
+          if (key === 'delete') deleteAction?.onPress();
+          if (key === 'share') shareAction?.onPress();
+          if (key === 'report') onReport();
+        }}
+        onCancel={onCloseMenu}
+        cancelLabel={menuLabels.cancel}
+        bottomInset={insets.insets.bottom}
+      />
+      <ReportSheet
+        visible={reportOpen}
+        reasons={reportReasons}
+        reason={reportReason}
+        detail={reportDetail}
+        onReason={onReportReason}
+        onDetail={onReportDetail}
+        onSubmit={onSubmitReport}
+        onCancel={onCancelReport}
+        busy={reportBusy}
+        message={reportMessage}
+        action={reportAction}
+        labels={reportLabels}
+        maxDetailLength={1000}
+        bottomInset={insets.insets.bottom}
+      />
+    </>
+  );
+}
+
+/**
+ * 原生 Header 里的图标动作（第 2 层图标：平台原生名，⛔ 不拿 Lucide 冒充系统图标）。
+ * ⚠️ Android 侧 Material Symbols 由 `expo-symbols` 用字体渲染，首帧可能是空占位（宽度已定，不会跳版）。
+ */
+function HeaderIconButton({
+  testID,
+  label,
+  onPress,
+  ios,
+  android,
+}: {
+  testID: string;
+  label: string;
+  onPress: () => void;
+  ios: SFSymbol;
+  android: AndroidSymbol;
+}): React.ReactElement {
+  const theme = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={{
+        minWidth: theme.touchTarget,
+        minHeight: theme.touchTarget,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <SymbolView
+        name={{ ios, android }}
+        size={theme.iconSize('icon_size_default')}
+        tintColor={theme.color['icon-primary'].value}
+      />
+    </Pressable>
+  );
+}
+
+export { WallFeed } from './WallFeed';
+export { TreeholeFeed } from './TreeholeFeed';
+export type { Post } from './campusModel';

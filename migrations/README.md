@@ -1,5 +1,9 @@
 # 数据库迁移说明
 
+> 01 至 05 功能交付请先阅读 [集中交接文档](../docs/07-Implement/01-05交付与数据库迁移交接.md)，
+> 使用 `delivery-01-05/` 及专用执行器核对旧库。下文为历史机制说明，不能以“已存在即跳过”代替兼容检查，
+> 也不要对未知旧库直接运行 `migrate:all`、`init-db.sql` 或本地空库 Stage2 工具。
+
 本目录下的 SQL 文件需要**按顺序**在 MySQL 中执行，用于给表增加新字段或新表。
 
 ---
@@ -141,3 +145,25 @@ node scripts/createAdmin.js
 ```
 
 默认账号 `admin` / 密码见脚本注释；登录后从「我的 → 管理员后台」进入。
+
+- `071_campus_shop.sql`：校园商城六张表；运行 `node scripts/run-migration-071-shop.js`；参见 [商城实施说明](../docs/07-Implement/校园商城/本地商城说明.md)。
+`072_shop_merchants.sql`：独立商户、账号归属、按店铺隔离商品/时段/订单、付款方式与配送费用配置、私有付款截图；支持重复执行。
+`073_daily_delivery_schedule.sql`：历史迁移，曾用于每日重复配送时段。表结构为兼容既有数据库而保留；当前商城已改为商家指定日期开放下单，不再读取每日计划或接受非指定日期时段。
+`075_shop_store_soft_delete.sql`：为店铺增加逻辑删除时间和查询索引；商家可下架自己的店铺，管理员可下架任意店铺，历史订单与付款截图保留。使用 `npm run migrate:shop` 或 `node scripts/run-incremental-migrations.js` 执行；不会自动迁移生产数据库。
+
+`076_post_attribution.sql`：树洞原创/转载声明及简单来源，旧帖保留 NULL，不回填原创。
+核实目标库与备份后，使用 `node scripts/apply-sql-file.js migrations/076_post_attribution.sql` 执行单个迁移。
+先迁移，再部署接口和网站；本功能无需重跑其他历史迁移或 init-db.sql。
+
+`078_user_follows.sql`：创建用户关注关系表，供主页展示关注/粉丝数量与名单。
+部署用户关注功能前，先确认目标数据库并执行 `node scripts/apply-sql-file.js migrations/078_user_follows.sql`；也可使用 `node scripts/run-incremental-migrations.js` 执行增量迁移。
+
+`079_dorm_ids.sql`：为所有账号分配独立且唯一的 DORM ID，并要求后续新账号写入该编号。
+部署前确认目标数据库并执行 `node scripts/apply-sql-file.js migrations/079_dorm_ids.sql`；也可使用 `node scripts/run-incremental-migrations.js` 执行增量迁移。
+
+`080_confession_poster_style.sql`：万能墙阶段 2，为 `confessions` 增加 `poster_style`、`publish_key`、`revision` 与作者发布唯一键。
+**该文件原编号为 078**；`origin/main` 已先行占用 078（用户关注）与 079（DORM ID），合并后重编号为 080。它**不是幂等迁移**，执行前先用 `information_schema` 检查三列与唯一键；只缺一部分时不要直接重跑。
+`081_confession_interactions.sql`：万能墙阶段 3，新增 `confession_favorites`、`confession_comment_likes` 与 `confession_comments.featured_at`。
+**该文件原编号为 079**，合并后重编号为 081；依赖 080，可重复执行。
+部署万能墙后端前，先确认目标库是否已上过 main 的 078/079：没有则按 **078 → 079** 补齐，再执行 **080 → 081**；已有则只执行 080/081。若目标库已有 078/079 的其他含义，不要再创建同名墙体迁移。
+（本分支已合并 main 的用户关注/DORM ID 代码；旧库缺少 `user_follows` / `users.dorm_id` 时，整包部署前必须补 078/079。）

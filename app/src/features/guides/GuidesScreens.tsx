@@ -1,3 +1,4 @@
+import { FeatureScreen } from '@/components/ui/FeatureScreen';
 import * as React from 'react';
 import * as Linking from 'expo-linking';
 import { View } from 'react-native';
@@ -6,16 +7,19 @@ import { Button } from '@/components/ui/Button';
 import { useRouter } from 'expo-router';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { ListItem } from '@/components/ui/ListItem';
-import { Screen } from '@/components/ui/Screen';
+import { SearchField } from '@/components/ui/SearchField';
+import { TopTabStrip } from '@/components/ui/TopTabStrip';
 import { MarkdownReader, extractToc } from '@/components/ui/MarkdownReader';
 import { DetailScreen } from '@/proto/P3';
-import { useI18n } from '@/i18n';
+import { useGuideActions } from './useGuideActions';
+import { useI18n, type MessageKey } from '@/i18n';
+import type { SecondaryTabDefinition } from '@/features/navigation/secondaryTabs';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
 import type { AppError } from '@/i18n/errors';
-import { listHandbookArticles, getHandbookArticleDetail } from '../../../../shared/api/handbook';
+import { getHandbookTabs, listHandbookArticles, getHandbookArticleDetail } from '../../../../shared/api/handbook';
 
-type Article = { id: number; title: string; summary?: string; content?: string; contentType?: string; externalUrl?: string; authorInfo?: { nickname?: string; username?: string } };
+type Article = { id: number; title: string; summary?: string; content?: string; contentType?: string; externalUrl?: string; authorInfo?: { nickname?: string; username?: string }; viewer?: { liked?: boolean }; liked?: boolean; likes_count?: number; comment_count?: number };
 function asArticle(value: unknown): Article {
  if (!value || typeof value !== 'object') throw { kind: 'content' };
  const row = value as Article;
@@ -25,9 +29,10 @@ function asArticle(value: unknown): Article {
 function errorFor(error: unknown): AppError {
  if (error && typeof error === 'object') {
   const e = error as { kind?: AppError['kind']; status?: number; name?: string };
-  if (e.kind && ['offline','unreachable','timeout','validation','permission','content','conflict','unknown'].includes(e.kind)) return { kind: e.kind };
+  if (e.kind && ['offline','unreachable','timeout','validation','permission','signin','content','conflict','unknown'].includes(e.kind)) return { kind: e.kind };
   if (e.status === 404) return { kind: 'content' };
-  if (e.status === 401 || e.status === 403) return { kind: 'permission' };
+  if (e.status === 401) return { kind: 'signin' };
+  if (e.status === 403) return { kind: 'permission' };
   if (e.name === 'AbortError') return { kind: 'timeout' };
   if (error instanceof TypeError) return { kind: 'unreachable' };
  }
@@ -35,15 +40,34 @@ function errorFor(error: unknown): AppError {
 }
 
 type ListSnapshot = { rows: readonly Article[]; page: number; hasMore: boolean };
-const guidesKey = QK.handbookArticles({ pageSize: 10 });
+type GuideTab = { slug: string; nameZh: string; nameEn: string };
+const guidesKey = (q?: string, tab = 'all') => QK.handbookArticles({ pageSize: 10, ...(q ? {q} : {}), ...(tab === 'all' ? {} : {tab}) });
 const guidesScope = { primaryTab: 'square', secondaryTab: 'guides' };
 
+function readGuideTabs(value: unknown): GuideTab[] {
+ if (!Array.isArray(value)) throw new Error('Invalid handbook tabs');
+ return value.map(row => {
+  if (!row || typeof row !== 'object') throw new Error('Invalid handbook tab');
+  const tab = row as {slug?: unknown;name_zh?: unknown;name_en?: unknown};
+  const slug = typeof tab.slug === 'string' ? tab.slug.trim() : '';
+  const nameZh = typeof tab.name_zh === 'string' ? tab.name_zh.trim() : '';
+  const nameEn = typeof tab.name_en === 'string' ? tab.name_en.trim() : '';
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(slug) || (!nameZh && !nameEn)) throw new Error('Invalid handbook tab');
+  return {slug,nameZh,nameEn};
+ });
+}
+
 /** 数据放入既有 QueryClient；位置和游标仍由公共列表仓库维护。 */
-export function GuidesListScreen(): React.ReactElement {
- const { t } = useI18n();
+export function GuidesListScreen({ embedded = false }: { embedded?: boolean } = {}): React.ReactElement {
+ const { t,locale } = useI18n();
  const router = useRouter();
  const client = getQueryClient();
- const initial = React.useRef(client.getQueryData<ListSnapshot>(guidesKey));
+ const [query, setQuery] = React.useState('');
+ const [appliedQuery, setAppliedQuery] = React.useState<string | undefined>();
+ const [tabs,setTabs]=React.useState<GuideTab[]>([]);
+ const [selectedTab,setSelectedTab]=React.useState('all');
+ const key = React.useMemo(() => guidesKey(appliedQuery,selectedTab), [appliedQuery,selectedTab]);
+ const initial = React.useRef(client.getQueryData<ListSnapshot>(key));
  const snapshot = React.useRef<ListSnapshot>(initial.current ?? { rows: [], page: 0, hasMore: true });
  const [rows, setRows] = React.useState<readonly Article[]>(snapshot.current.rows);
  const [revision, setRevision] = React.useState(0);
@@ -59,7 +83,7 @@ export function GuidesListScreen(): React.ReactElement {
   pending.current = mode;
   dispatch({ type: mode === 'refresh' ? 'refresh:start' : 'append:start' });
   try {
-   const payload = await listHandbookArticles({ page, pageSize: 10 });
+   const payload = await listHandbookArticles({ page, pageSize: 10, ...(selectedTab==='all'?{}:{tab:selectedTab}), ...(appliedQuery ? {q:appliedQuery} : {}) });
    if (request !== generation.current) return;
    if (!Array.isArray(payload?.list) || typeof payload.hasMore !== 'boolean') throw { kind: 'content' };
    const incoming = payload.list.map(asArticle);
@@ -68,7 +92,7 @@ export function GuidesListScreen(): React.ReactElement {
    for (const row of incoming) merged.set(row.id, row);
    const next = { rows: Array.from(merged.values()), page, hasMore: payload.hasMore };
    snapshot.current = next;
-   client.setQueryData(guidesKey, next);
+   client.setQueryData(key, next);
    setRows(next.rows);
    setCursor(String(page));
    if (mode === 'refresh') {
@@ -81,25 +105,45 @@ export function GuidesListScreen(): React.ReactElement {
     type: mode === 'refresh' ? 'refresh:failure' : 'append:failure', error: errorFor(error),
    });
   } finally { if (request === generation.current) pending.current = null; }
- }, [client, dispatch, persistScrollOffset, setCursor]);
+ }, [client, dispatch, persistScrollOffset, setCursor, key, appliedQuery, selectedTab]);
+ const previousQuery = React.useRef(`${selectedTab}\u0000${appliedQuery??''}`);
+ React.useEffect(() => {
+  const identity=`${selectedTab}\u0000${appliedQuery??''}`;
+  if (previousQuery.current === identity) return;
+  previousQuery.current = identity;
+  const cached = client.getQueryData<ListSnapshot>(key);
+  snapshot.current = cached ?? { rows: [], page: 0, hasMore: true };
+  setRows(snapshot.current.rows);
+  setRevision(value => value + 1);
+  void load('refresh');
+ }, [selectedTab, appliedQuery, client, key, load]);
  React.useEffect(() => {
   if (!initial.current) void load('refresh');
   return () => { generation.current++; pending.current = null; };
  }, [load]);
  const refresh = () => void load('refresh');
  const append = () => void load('append');
- return <Screen titleKey="square.guides.title" showMailbox={false} testID="guides-screen">
+ React.useEffect(()=>{let active=true;void getHandbookTabs().then(readGuideTabs).then(data=>{if(active)setTabs(data);}).catch(()=>{if(active)setTabs([]);});return()=>{active=false;};},[]);
+ React.useEffect(()=>{if(selectedTab!=='all'&&!tabs.some(tab=>tab.slug===selectedTab))setSelectedTab('all');},[selectedTab,tabs]);
+ const navigationTabs=React.useMemo<SecondaryTabDefinition[]>(()=>tabs.length===0?[]:[
+  {key:'all',labelKey:'square.guides.all' as MessageKey},
+  // 后端 tabs 里自带 slug=all 的「全部」，与我们前置的 all 重复会让 React key 冲突
+  ...tabs.filter(tab=>tab.slug!=='all').map(tab=>({key:tab.slug,label:locale==='zh'?(tab.nameZh||tab.nameEn):(tab.nameEn||tab.nameZh)})),
+ ],[tabs,locale]);
+ return <FeatureScreen embedded={embedded} titleKey="square.guides.title" showMailbox={false} testID="guides-screen">
+  <TopTabStrip testID="guides-tabs" tabs={navigationTabs} selectedKey={selectedTab} onSelect={setSelectedTab}/>
+  <SearchField testID="guides-search-field" appearance="full" value={query} onChangeText={setQuery} onSubmit={() => setAppliedQuery(query.trim() || undefined)} />
   {rows.length > 0 && pagination.errorScope === 'refresh' ?
    <Button label={t('square.guides.refreshFailed')} onPress={refresh} /> : null}
   <ListScreen key={revision} testID="guides-list" data={rows} keyExtractor={row => String(row.id)} pagination={pagination}
    restoredScrollOffset={revision === 0 && initial.current ? restoredScrollOffset : 0}
    onScrollOffset={persistScrollOffset}
    onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
-   labels={{ retryLabel: t('action.retry'), endLabel: t('square.guides.end'),
+   labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
     empty: { kind: 'noResult', title: t('square.guides.empty'), actionLabel: t('action.retry'), onAction: refresh } }}
    renderItem={row => <ListItem testID={`guide-row-${row.id}`} title={row.title} subtitle={row.summary}
     onPress={() => router.push(`/guides/${row.id}` as never)} />} />
- </Screen>;
+ </FeatureScreen>;
 }
 
 export function GuideDetailScreen({ articleId }: { articleId: string }): React.ReactElement {
@@ -109,6 +153,7 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
  const [loading, setLoading] = React.useState(true);
  const [linkIssue, setLinkIssue] = React.useState<{ url: string; retry: boolean } | null>(null);
  const opening = React.useRef(false);
+ const actions = useGuideActions(article);
  const toc = React.useMemo(() => article?.contentType === 'markdown' ? extractToc(article.content ?? '') : [], [article]);
  const generation = React.useRef(0);
  const load = React.useCallback(async () => {
@@ -146,7 +191,7 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
  const back = () => router.canGoBack() ? router.back() : router.replace('/guides' as never);
  return <DetailScreen testID="guide-detail" title={article?.title ?? t('square.guides.title')}
   author={article?.authorInfo ? { kind: 'named', name: article.authorInfo.nickname || article.authorInfo.username || t('square.guides.author') } : { kind: 'anonymous' }}
-  interactions={{}} onBack={back} onRetry={() => error?.kind === 'unknown' || error?.kind === 'content' ? back() : void load()} error={error}
+  interactions={actions.interactions} footer={article ? actions.footer : undefined} onToggleLike={actions.onToggleLike} comments={article ? actions.comments : undefined} onBack={back} onRetry={() => error?.kind === 'unknown' || error?.kind === 'content' ? back() : void load()} error={error}
   state={loading ? 'loading' : error ? 'error' : article ? 'content' : 'empty'}
   body={<View>
    {linkIssue ? <View>
@@ -157,6 +202,7 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
     {toc.length > 0 ? <Text role="headline">{t('square.guides.contents')}</Text> : null}
     <MarkdownReader testID="guide-markdown" content={article.content ?? ''} toc={toc} onLinkPress={onLinkPress} />
    </> : <Button label={t('action.openInBrowser')} onPress={() => void openExternal(article?.externalUrl ?? '')} />}
+   {article ? actions.body : null}
   </View>}
   labels={{ back: t('action.back'), like: t('square.guides.like'), favorite: t('action.save'), comment: t('square.guides.comments'), report: t('square.guides.more'), countPlaceholder: '—', anonymous: t('square.guides.author'),
    comments: { anonymous: t('square.guides.author'), deleteLabel: t('square.guides.delete'), replyLabel: t('square.guides.reply'), likeLabel: t('square.guides.like'), moreReplies: n => String(n), collapse: t('square.guides.collapse') }, commentsEnd: t('square.guides.end'), commentsRetry: t('action.retry') }} />;

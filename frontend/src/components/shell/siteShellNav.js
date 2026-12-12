@@ -1,12 +1,19 @@
 import {
+  Award,
+  Building2,
   BookOpen,
   Compass,
+  GraduationCap,
   HandHeart,
   Heart,
   HeartHandshake,
-  Library,
+  Languages,
+  Link2,
+  MessageCircle,
+  ClipboardCheck,
   TreePine,
   ShoppingBag,
+  Smile,
   UserRound,
   UsersRound,
   UtensilsCrossed,
@@ -14,7 +21,14 @@ import {
 
 export const SITE_PRIMARY_NAV_ITEMS = [
   {
-    // M09 万能墙：置于导航列首位（产品决策 #9）
+    key: 'agent',
+    labelZh: '校园助手',
+    labelEn: 'Campus assistant',
+    to: '/agent',
+    icon: MessageCircle,
+    matchPrefixes: ['/agent'],
+  },
+  {
     key: 'confession',
     labelZh: '万能墙',
     labelEn: 'Wall',
@@ -49,6 +63,9 @@ export const SITE_PRIMARY_NAV_ITEMS = [
     exact: true,
   },
   {
+    key: 'shop', labelZh: '订水 / 超市', labelEn: 'Water & groceries', to: '/shop', icon: ShoppingBag, matchPrefixes: ['/shop'],
+  },
+  {
     key: 'canteen',
     labelZh: '食堂',
     labelEn: 'Canteen',
@@ -81,13 +98,12 @@ export const SITE_PRIMARY_NAV_ITEMS = [
     matchPrefixes: ['/about/freshman-guide'],
   },
   {
-    // M10 学习资料：按课程聚合的笔记/课件/试题/答案（资料本体在外部公开仓库）
-    key: 'materials',
-    labelZh: '学习资料',
-    labelEn: 'Materials',
-    to: '/materials',
-    icon: Library,
-    matchPrefixes: ['/materials'],
+    key: 'malay',
+    labelZh: '马来语',
+    labelEn: 'Malay',
+    to: '/malay',
+    icon: Languages,
+    matchPrefixes: ['/malay'],
   },
   {
     key: 'errands',
@@ -98,6 +114,22 @@ export const SITE_PRIMARY_NAV_ITEMS = [
     matchPrefixes: ['/about/errands'],
   },
   {
+    key: 'date',
+    labelZh: '交友',
+    labelEn: 'Meet',
+    to: '/about/date',
+    icon: Smile,
+    matchPrefixes: ['/about/date'],
+  },
+  {
+    key: 'contribute',
+    labelZh: '贡献站',
+    labelEn: 'Contribute',
+    to: '/about/contribute',
+    icon: Award,
+    matchPrefixes: ['/about/contribute'],
+  },
+  {
     key: 'join-us',
     labelZh: '加入我们',
     labelEn: 'Join Us',
@@ -106,12 +138,51 @@ export const SITE_PRIMARY_NAV_ITEMS = [
     matchPrefixes: ['/about/join-us'],
   },
   {
+    key: 'friendly-links',
+    labelZh: '友情链接',
+    labelEn: 'Useful links',
+    to: '/about/links',
+    icon: Link2,
+    matchPrefixes: ['/about/links'],
+  },
+  {
     key: 'myzone',
     labelZh: '我的',
     labelEn: 'My Zone',
     to: '/myzone',
     icon: UserRound,
     matchPrefixes: ['/myzone'],
+  },
+];
+
+export const SITE_FRIENDLY_LINK_ITEMS = [
+  {
+    key: 'eservices',
+    labelZh: 'eServices',
+    labelEn: 'eServices',
+    href: 'https://eservices.xmu.edu.my/',
+    icon: Building2,
+  },
+  {
+    key: 'ac',
+    labelZh: 'AC 系统',
+    labelEn: 'AC System',
+    href: 'https://ac.xmu.edu.my/',
+    icon: GraduationCap,
+  },
+  {
+    key: 'moodle',
+    labelZh: 'Moodle',
+    labelEn: 'Moodle',
+    href: 'https://l.xmu.edu.my/',
+    icon: BookOpen,
+  },
+  {
+    key: 'checkin',
+    labelZh: '签到系统',
+    labelEn: 'Class Check-in',
+    href: 'https://acad.xmu.edu.my/mobile',
+    icon: ClipboardCheck,
   },
 ];
 

@@ -1,11 +1,13 @@
-import { useMemo, useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useMemo, useState, useEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContextState';
 import { useLanguage } from '../context/LanguageContextState';
 import EmptyState from '../components/ui/EmptyState';
 import ErrorState from '../components/ui/ErrorState';
 import PageSkeleton from '../components/ui/PageSkeleton';
 import RouteTransition from '../components/ui/RouteTransition';
+import MailboxChats from '../components/MailboxChats';
 import {
   clearNotifications,
   clearNotificationsByCategory,
@@ -13,7 +15,9 @@ import {
   getUnreadSummary,
   markNotificationRead,
 } from '@shared/api/notifications';
+import { listMyChatThreads } from '@shared/api/marketplace';
 import { getApiErrorMessage } from '@shared/utils/apiError';
+import { sumUnread } from '@shared/utils/marketplaceChat';
 import './Mailbox.css';
 
 function formatTime(createdAt) {
@@ -62,6 +66,11 @@ function buildMarketplaceText({ isZh, names, othersCount, contentTitle }) {
   return isZh ? `${prefix} 在二手市场就 ${titlePart} 发来新消息。` : `${prefix} sent a new message about ${titlePart}.`;
 }
 
+function buildDateMatchText({ isZh, names }) {
+  const who = names[0] || (isZh ? '有人' : 'Someone');
+  return isZh ? `你和 ${who} 在交友里互相打了招呼，现在可以看到对方的联系方式。` : `You and ${who} said hi to each other. You can now see each other's contact.`;
+}
+
 function buildAggregateText({ isZh, names, othersCount, likeCount, commentCount, isPost, contentTitle }) {
   const a = names[0] || (isZh ? '有人' : 'Someone');
   const b = names[1] || '';
@@ -87,29 +96,58 @@ function buildAggregateText({ isZh, names, othersCount, likeCount, commentCount,
 }
 
 function Mailbox() {
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, token } = useAuth();
   const { lang } = useLanguage();
   const isZh = lang !== 'en';
   const [data, setData] = useState({ list: [], hasMore: false });
   const [unreadCounts, setUnreadCounts] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [tab, setTab] = useState('all');
+  const [readError, setReadError] = useState(null);
+  const [moreError, setMoreError] = useState(null);
+  const [page, setPage] = useState(1);
+  const [retry, setRetry] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const activeRequest = useRef(null);
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => (searchParams.get('tab') === 'chats' ? 'chats' : 'all'));
+  const isChats = tab === 'chats';
+
+  // 「私信」Tab：二手市场里的全部对话；Tab 角标和列表共用这一份数据
+  const chatsQuery = useInfiniteQuery({
+    enabled: !!isLoggedIn,
+    queryKey: ['marketplace', 'chat', 'myThreads', token || ''],
+    queryFn: ({ pageParam }) => listMyChatThreads({ limit: 50, cursor: pageParam || undefined }),
+    initialPageParam: null,
+    getNextPageParam: (last) => (last?.hasMore && last?.nextCursor ? last.nextCursor : undefined),
+    staleTime: 5 * 1000,
+    refetchInterval: 20 * 1000,
+  });
+  const chatThreads = useMemo(
+    () => (chatsQuery.data?.pages || []).flatMap((page) => page?.list || []),
+    [chatsQuery.data],
+  );
+  const chatUnread = sumUnread(chatThreads);
 
   const CATEGORY_TABS = [
     { key: 'all', label: '全部', labelEn: 'All' },
+    { key: 'chats', label: '私信', labelEn: 'Chats' },
     { key: 'interaction', label: '互动', labelEn: 'Interaction' },
     { key: 'transaction', label: '交易', labelEn: 'Transaction' },
     { key: 'system', label: '系统', labelEn: 'System' },
   ];
 
-  const requestKey = `${isLoggedIn}:${tab}`;
+  const requestKey = `${token || ''}:${tab}`;
   const [previousRequestKey, setPreviousRequestKey] = useState(requestKey);
   if (previousRequestKey !== requestKey) {
     setPreviousRequestKey(requestKey);
     setLoading(isLoggedIn);
     setError(null);
-    if (!(isLoggedIn)) { setData({ list: [], hasMore: false }); }
+    setPage(1);
+    setLoadingMore(false);
+    setMoreError(null);
+    setReadError(null);
+    setData({ list: [], hasMore: false });
   }
 
   useEffect(() => {
@@ -117,25 +155,32 @@ function Mailbox() {
       return;
     }
     let cancelled = false;
+    activeRequest.current = requestKey;
 
-    const opts = { page: 1, pageSize: 50 };
+    const opts = { page, pageSize: 50 };
     if (tab !== 'all') opts.category = tab;
 
-    Promise.all([getNotifications(opts), getUnreadSummary()])
+    // 私信 Tab 的列表走 chatsQuery，这里只刷新未读汇总
+    Promise.all([tab === 'chats' ? Promise.resolve(null) : getNotifications(opts), getUnreadSummary()])
       .then(([res, summary]) => {
         if (cancelled) return;
-        setData({ list: res?.list ?? [], hasMore: !!res?.hasMore });
+        if (res) setData(previous => ({
+          list: page === 1 ? (res?.list ?? []) : [...new Map([...previous.list, ...(res?.list ?? [])].map(item => [item.id, item])).values()],
+          hasMore: !!res?.hasMore,
+        }));
+        setMoreError(null);
         setUnreadCounts(summary?.byCategory || {});
       })
       .catch((err) => {
-        if (!cancelled) setError(getApiErrorMessage(err));
+        if (!cancelled) (page === 1 ? setError : setMoreError)(getApiErrorMessage(err));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
+        if (!cancelled) setLoadingMore(false);
       });
 
-    return () => { cancelled = true; };
-  }, [isLoggedIn, tab]);
+    return () => { cancelled = true; activeRequest.current = null; };
+  }, [isLoggedIn, token, tab, page, retry, requestKey]);
 
   const groups = useMemo(() => {
     const list = Array.isArray(data?.list) ? data.list : [];
@@ -201,7 +246,17 @@ function Mailbox() {
   const handleGroupClick = (g) => {
     const unread = (g?.sorted || []).filter((x) => !x.is_read);
     if (unread.length === 0) return;
-    Promise.allSettled(unread.map((x) => markNotificationRead(x.id))).catch(() => {});
+    if (g.latest?.type !== 'campus_news_publication') { Promise.allSettled(unread.map(x => markNotificationRead(x.id))).catch(() => {}); return; }
+    Promise.allSettled(unread.map(x => markNotificationRead(x.id))).then(async results => {
+      if (activeRequest.current !== requestKey) return;
+      const saved = new Set(unread.filter((_,i) => results[i].status === 'fulfilled').map(x => x.id));
+      setData(previous => ({ ...previous, list: previous.list.map(x => saved.has(x.id) ? { ...x, is_read: true } : x) }));
+      if (saved.size !== unread.length) setReadError(isZh ? '已读状态未全部保存，请重试。' : 'Read state was not fully saved. Please retry.');
+      else setReadError(null);
+      const summary = await getUnreadSummary();
+      if (activeRequest.current === requestKey) setUnreadCounts(summary.byCategory || {});
+    }).catch(() => { if (activeRequest.current === requestKey) setReadError(isZh ? '未读数量更新失败，请刷新重试。' : 'Unable to refresh unread count.'); });
+
   };
 
   const totalUnread = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
@@ -211,7 +266,7 @@ function Mailbox() {
       <RouteTransition className="mailbox-page">
         <EmptyState
           title="请先登录"
-          description="登录后查看信箱。Please log in to view mailbox."
+          description="登录后查看消息。Please log in to view messages."
           actionLabel="去登录"
           actionTo="/login"
           icon="✉"
@@ -231,7 +286,7 @@ function Mailbox() {
   if (error) {
     return (
       <RouteTransition className="mailbox-page">
-        <ErrorState title="信箱加载失败" description={error} onActionClick={() => window.location.reload()} />
+        <ErrorState title="消息加载失败" description={error} onActionClick={() => window.location.reload()} />
       </RouteTransition>
     );
   }
@@ -240,9 +295,10 @@ function Mailbox() {
     <RouteTransition className="mailbox-page">
       <section className="mailbox-hero">
         <div className="mailbox-hero__copy">
-          <p className="mailbox-hero__eyebrow">{isZh ? '我的工作台消息' : 'Workbench Mailbox'}</p>
+          <p className="mailbox-hero__eyebrow">{isZh ? '我的工作台消息' : 'Workbench Messages'}</p>
+          {readError && <p role="alert">{readError}</p>}
           <h1 className="mailbox-hero__title">
-            {isZh ? '信箱' : 'Mailbox'}
+            {isZh ? '消息' : 'Messages'}
           </h1>
         </div>
         <div className="mailbox-hero__stats" aria-label={isZh ? '未读概览' : 'Unread summary'}>
@@ -265,7 +321,7 @@ function Mailbox() {
         <div className="mailbox-topbar">
           <div className="mailbox-tabs" role="tablist" aria-label="notification tabs">
             {CATEGORY_TABS.map((mt) => {
-              const count = mt.key === 'all' ? totalUnread : (unreadCounts[mt.key] || 0);
+              const count = mt.key === 'all' ? totalUnread : mt.key === 'chats' ? chatUnread : (unreadCounts[mt.key] || 0);
               return (
                 <button
                   key={mt.key}
@@ -281,7 +337,7 @@ function Mailbox() {
               );
             })}
           </div>
-          <button
+          {!isChats && <button
             type="button"
             className="mailbox-clear-btn"
             onClick={async () => {
@@ -306,10 +362,12 @@ function Mailbox() {
             }}
           >
             {isZh ? '清空' : 'Clear'}
-          </button>
+          </button>}
         </div>
 
-        {groups.length === 0 ? (
+        {isChats ? (
+          <MailboxChats query={chatsQuery} threads={chatThreads} isZh={isZh} />
+        ) : groups.length === 0 ? (
           <EmptyState title="暂无通知" description="No notifications yet." icon="✉" />
         ) : (
           <ul className="social-stream">
@@ -318,7 +376,9 @@ function Mailbox() {
               const title = g.content_title || '';
               const linkTo = g.content_path || '#';
               const isAnnouncement = (g.target && g.target.type === 'announcement') || g.latest?.type === 'announcement' || g.latest?.type === 'system_announcement';
-              const aggregateText = g.isAffair
+              const isCampus = g.latest?.type === 'campus_news_publication';
+              const isDateMatch = g.latest?.type === 'date_match';
+              const aggregateText = isDateMatch ? buildDateMatchText({ isZh, names: g.names }) : isCampus ? (g.target?.available ? (isZh ? '校园快讯 · 学院通知' : 'Campus news · College update') : (isZh ? '该校园快讯暂不可查看' : 'This campus news is unavailable')) : g.isAffair
                 ? buildAffairsText({ isZh, latest: g.latest })
                 : g.category === 'transaction'
                   ? buildMarketplaceText({ isZh, names: g.names, othersCount: g.othersCount, contentTitle: title })
@@ -338,7 +398,7 @@ function Mailbox() {
                   className={`social-card ${isUnread ? 'is-unread' : ''}`}
                   style={{ animationDelay: `${idx * 70}ms` }}
                 >
-                  <Link to={linkTo} className="social-card-link" onClick={() => handleGroupClick(g)}>
+                  <Link to={linkTo} className="social-card-link" onClick={e => { if (isCampus && !g.target?.available) e.preventDefault(); handleGroupClick(g); }}>
                     {isAnnouncement ? (
                       <div className="mailbox-ann-only" aria-label={isZh ? '公告内容' : 'Announcement content'}>
                         {String(title || g.latest?.extra?.content || '').trim() || (isZh ? '（公告内容为空）' : '(Empty announcement)')}
@@ -358,7 +418,7 @@ function Mailbox() {
                         </div>
 
                         <div className="social-title" aria-label="title">
-                          {title || (isZh ? '（无标题）' : '(Untitled)')}
+                          {title || (isCampus ? (isZh ? '校园快讯暂不可查看' : 'Campus news unavailable') : (isZh ? '（无标题）' : '(Untitled)'))}
                         </div>
 
                         <div className="social-text" aria-label="text">
@@ -378,6 +438,12 @@ function Mailbox() {
             })}
           </ul>
         )}
+        {!isChats && moreError && <p role="alert">{moreError}</p>}
+        {!isChats && data.hasMore && <button type="button" className="mailbox-clear" disabled={loadingMore} onClick={() => {
+          setLoadingMore(true);
+          if (moreError) setRetry(value => value + 1);
+          else setPage(value => value + 1);
+        }}>{loadingMore ? (isZh ? '加载中…' : 'Loading…') : moreError ? (isZh ? '重试加载' : 'Retry') : (isZh ? '加载更多' : 'Load more')}</button>}
       </div>
     </RouteTransition>
   );

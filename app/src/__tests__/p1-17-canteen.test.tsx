@@ -259,13 +259,16 @@ describe('TC-P1-17-3A · S-07 食堂首页', () => {
     await waitFor(() => expect(view.getByTestId('canteen-empty')).toBeTruthy());
   });
 
-  it('「今天吃什么」抽到菜 → 跳详情', async () => {
+  it('「今天吃什么」抽到菜 → 先亮结果卡，点「就吃这个」才跳详情', async () => {
     api.getRegions.mockResolvedValue([]);
     api.pickRandomMeal.mockResolvedValue({ id: 7, name: '麻辣香锅' });
     const view = await renderApp(withProviders(<CanteenHome />));
     await waitFor(() => expect(view.getByTestId('canteen-pick')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('canteen-pick'));
+    await waitFor(() => expect(view.getByText('麻辣香锅')).toBeTruthy());
+    expect(routerState.pushed).toHaveLength(0);
+    await user.press(view.getByTestId('canteen-picked-open'));
     await waitFor(() =>
       expect(routerState.pushed).toContainEqual({
         pathname: '/canteen/product/[id]',
@@ -503,13 +506,14 @@ describe('TC-P1-17-6A · S-10 菜品详情', () => {
 });
 
 describe('TC-P1-17-7A · 入口与结构约束', () => {
-  it('`S-01` 服务入口能进食堂（出口门 E2：路由可进入）', async () => {
-    const SquareScreen = require('../app/(tabs)/index').default as () => React.ReactElement;
-    const view = await renderApp(<SquareScreen />);
-    await waitFor(() => expect(view.getByTestId('square-services')).toBeTruthy());
-    const user = require('@testing-library/react-native').userEvent.setup();
-    await user.press(view.getByTestId('square-services-canteen'));
-    expect(routerState.pushed[0]).toBe('/canteen');
+  it('`S-01` 服务入口能进食堂（出口门 E2：入口已收进广场同页模块）', () => {
+    // 所有者 2026-10-12 裁决：食堂由"独立路由 push"改为"广场首页同页模块"。
+    // 入口判据因此变成"首页接线正确"（点击行为由 p3a5-square-integration 的模块用例覆盖）。
+    const screen = stripComments(readApp('(tabs)/index.tsx'));
+    expect(screen).toContain('SquareHome');
+    const home = stripComments(readSquare('SquareHome.tsx'));
+    expect(home).toContain('SQUARE_TABS');
+    expect(home).toContain("case 'canteen': return <CanteenHome embedded />");
   });
 
   it('四个路由文件都在', () => {
@@ -542,7 +546,7 @@ describe('TC-P1-17-7A · 入口与结构约束', () => {
 
   it('⛔ 分类走 `filterChips` 槽位，⛔ 不塞进 `tabs`（导航 Tab ≠ 筛选 Chips）', () => {
     const src = readSquare('ShopMenu.tsx');
-    expect(src).toContain('filterChips');
+    expect(src).toContain('shop-categories');
     expect(src).not.toMatch(/\btabs=\{/);
   });
 

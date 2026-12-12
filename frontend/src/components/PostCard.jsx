@@ -9,6 +9,7 @@ import { useExpFeedback } from '../context/ExpFeedbackContextState';
 import UserLevelBadge from './UserLevelBadge';
 import ImagePreview from './ImagePreview';
 import Tag from './ui/Tag';
+import PostAttribution from './PostAttribution';
 import './PostCard.css';
 
 /** 兼容 API 与 Mock：author 为对象时用 nickname/username、avatar（需补全 URL） */
@@ -17,6 +18,7 @@ function useAuthor(post, isZh) {
     const a = post.author;
     const avatar = a.avatar ? (a.avatar.startsWith('http') ? a.avatar : `${API_BASE_URL}${a.avatar}`) : null;
     return {
+      id: a.id,
       username: a.nickname ?? a.username ?? (isZh ? '匿名' : 'Anonymous'),
       avatar,
       level: a.level,
@@ -62,6 +64,10 @@ function PostCard({ post, variant = 'list' }) {
   const { id, title, content, like_count, comment_count, likeCount, commentCount } = post;
   const isZh = lang !== 'en';
   const author = useAuthor(post, isZh);
+  const AuthorWrapper = author.id ? Link : 'div';
+  const authorProfileProps = author.id
+    ? { to: `/user/${author.id}`, 'aria-label': isZh ? `查看 ${author.username} 的主页` : `View ${author.username}'s profile` }
+    : {};
   const initialLike = like_count ?? likeCount ?? 0;
   const commentNum = comment_count ?? commentCount ?? 0;
   const preview = (content || '').length > 50 ? (content || '').slice(0, 50) + '…' : (content || '');
@@ -108,6 +114,7 @@ function PostCard({ post, variant = 'list' }) {
   return (
     <>
       <div className={`post-card ${showWaterfall ? 'post-card--waterfall' : ''} ${showWaterfall && hasImages ? 'post-card--waterfall-image' : ''}`}>
+        <PostAttribution post={post} compact />
         {!showWaterfall && (
           <div className="post-card-tags" aria-label={isZh ? '标签' : 'Tags'}>
             {tags.map((t) =>
@@ -189,7 +196,7 @@ function PostCard({ post, variant = 'list' }) {
           )}
         </Link>
         <div className="post-card-footer" aria-label={isZh ? '作者与点赞' : 'Author and likes'}>
-          <div className="post-card-footer-author">
+          <AuthorWrapper className={`post-card-footer-author${author.id ? ' post-card-footer-author-link' : ''}`} {...authorProfileProps}>
             <div className="post-card-avatar-wrap">
               {author.avatar ? (
                 <img src={author.avatar} alt="" className="post-card-avatar" />
@@ -201,7 +208,7 @@ function PostCard({ post, variant = 'list' }) {
             {author.level ? (
               <UserLevelBadge level={author.level} badgeEmoji={author.badgeEmoji} size="sm" isZh={isZh} />
             ) : null}
-          </div>
+          </AuthorWrapper>
           <button
             type="button"
             className={`post-card-like-btn ${liked ? 'post-card-like-btn--active' : ''}`}

@@ -8,29 +8,25 @@
  *
  * ⚠️ **评分不是星星**（README §7-13）：评论的 `rating` 是**五档中文枚举**
  *    （`RATING_ENUM`，`routes/canteen.js:37`），权重 `10/7/4/1/−1` 由服务端算综合分。
- *    → 页面**画档位标签**（`C12 Chip` + `canteen.rating.*` 词条），⛔ 不用 `StarRating`
+ *    → 页面**画档位标签**（`Text` + `canteen.rating.*` 词条），⛔ 不用 `StarRating`
  *      （1–5 星在这里没有对应字段，画星星等于**编一个不存在的数据**）。
  *
  * ⚠️ **评论是匿名的**（宪法 4.1.1 匿名投影）：服务端只对**商家回复**回填昵称/头像，
  *    普通评论两者恒为 `null` → 界面显示"匿名"，⛔ 不编昵称、不显示灰头像。
  *
- * ⛔ 本轮不做：发评论（要先选五档之一，而档位选择器是已暂缓的 `O07 PickerSheet`）、
- *    `ActionSheet`（举报/删除等动作）、收藏（写路径；读接口虽公开，但一个"只读不写"的
- *    星标会误导用户 —— 见 P1-17 §6 风险）。
  */
 
 import * as React from 'react';
-import { View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { ScrollView, View } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { Button } from '@/components/ui/Button';
-import { Chip } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingState } from '@/components/ui/LoadingState';
-import { MediaGrid } from '@/components/ui/MediaGrid';
+import { mediaGridColumns } from '@/components/ui/MediaGrid';
 import { Screen } from '@/components/ui/Screen';
 import { useMailboxBadge } from '@/features/mailbox/useUnread';
 import { SectionHeader } from '@/components/ui/SectionHeader';
@@ -42,7 +38,6 @@ import {
   mergeCommentPages,
   normalizeCommentPage,
   normalizeProductDetail,
-  ratingTierLabelKey,
   type CanteenComment,
   type CanteenProductDetail,
 } from './canteen';
@@ -51,6 +46,11 @@ import type { AppError } from '@/i18n/errors';
 import { canteenCacheKey } from './canteen';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { canteenRevision } from './canteenCache';
+import { CanteenMedia } from './CanteenMedia';
+import { ReviewScreen } from './ReviewScreen';
+import { DishCommentThread } from './DishCommentThread';
+import { useSession } from '@/features/auth/session';
+import { timetableIdentity } from '@/features/tools/cacheIdentity';
 import { DishActions } from './DishActions';
 
 /** 翻页追加的评论（首屏那一页由详情接口给） */
@@ -63,8 +63,30 @@ type ExtraComments = {
 
 const NO_EXTRA: ExtraComments = { list: [], page: 0, hasMore: false };
 
+function DishImages({ images, name }: { images: readonly string[]; name: string }): React.ReactElement {
+  const theme = useTheme();
+  if (images.length === 0) return <CanteenMedia testID="dish-images" uri={null} name={name}
+    style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} />;
+  const columns = mediaGridColumns(images.length);
+  const rows = Math.ceil(images.length / columns);
+  return <View testID="dish-images" style={{ gap: theme.space('space_1') }}>
+    {Array.from({ length: rows }, (_, row) => <View key={row} style={{ flexDirection: 'row', gap: theme.space('space_1') }}>
+      {Array.from({ length: columns }, (_, column) => {
+        const index = row * columns + column;
+        return index < images.length ? <CanteenMedia key={index} uri={images[index]} name={name}
+          testID={`dish-images-${index}`} style={{ flex: 1, width: undefined, height: undefined, aspectRatio: 1 }} />
+          : <View key={index} style={{ flex: 1 }} />;
+      })}
+    </View>)}
+  </View>;
+}
+
 export function DishDetail(): React.ReactElement {
   const badge = useMailboxBadge();
+  const router = useRouter();
+  const session = useSession();
+  const owner = timetableIdentity().epoch;
+  const [reply, setReply] = React.useState<{ productId: number; parentId: number; owner: number } | null>(null);
   const params = useLocalSearchParams<{ id?: string }>();
   const { t } = useI18n();
   const theme = useTheme();
@@ -129,9 +151,21 @@ export function DishDetail(): React.ReactElement {
     }
   };
 
+  if (reply && reply.productId === productId && reply.owner === owner && comments.some((comment) => comment.id === reply.parentId && comment.parentId === null)) return <ReviewScreen productId={productId} parentId={reply.parentId} titleKey="screen.campus.read.reply" onCancel={() => setReply(null)} onSettled={() => setReply(null)} />;
+
   return (
-    <Screen testID="screen-dish" titleKey="canteen.dishTitle" bottomMode="own" scroll {...badge}>
-      <View style={{ flex: 1, padding: theme.space('space_4'), gap: theme.space('space_4') }}>
+    <Screen
+      testID="screen-dish"
+      titleKey="canteen.dishTitle"
+      bottomMode="own"
+      {...badge}
+      footer={detail.data ? (
+        <View testID="dish-actions-footer" style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+          <Surface rounded="radius_medium" bordered="subtle" padding="space_2"><DishActions productId={productId} /></Surface>
+        </View>
+      ) : undefined}
+    >
+      <ScrollView testID="dish-scroll" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
         {detail.stale ? <OfflineBanner testID="dish-stale" variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={detail.reload} /> : null}
         {detail.loading && detail.data === null ? (
           <LoadingState testID="dish-loading" />
@@ -147,12 +181,7 @@ export function DishDetail(): React.ReactElement {
           />
         ) : (
           <>
-            {/* 图片（0 张时 `MediaGrid` 自己整块不渲染） */}
-            <MediaGrid
-              testID="dish-images"
-              uris={detail.data.product.images}
-              alt={detail.data.product.images.map(() => detail.data?.product.name ?? '')}
-            />
+            <DishImages images={detail.data.product.images} name={detail.data.product.name} />
 
             <View style={{ gap: theme.space('space_2') }}>
               <Text role="title" emphasis="strong" colorToken="text-primary">
@@ -207,57 +236,15 @@ export function DishDetail(): React.ReactElement {
             </Surface>
 
             <SectionHeader title={t('canteen.comments')} />
-            <DishActions productId={productId} />
             {comments.length === 0 ? (
               <Text role="caption" colorToken="text-muted" testID="dish-no-comments">
                 {t('canteen.noComments')}
               </Text>
             ) : (
-              <View style={{ gap: theme.space('space_3') }}>
-                {comments.map((comment) => {
-                  const tierKey = ratingTierLabelKey(comment.rating);
-                  return (
-                    <Surface
-                      key={comment.id}
-                      testID={`dish-comment-${comment.id}`}
-                      rounded="radius_medium"
-                      bordered="subtle"
-                      padding="space_3"
-                    >
-                      <View style={{ gap: theme.space('space_1') }}>
-                        {/* 匿名投影：普通评论没有昵称/头像（宪法 4.1.1） */}
-                        <Text role="caption" colorToken="text-muted">
-                          {comment.isMerchantReply
-                            ? (comment.authorNickname ?? t('canteen.merchant'))
-                            : t('canteen.anonymous')}
-                        </Text>
-                        {/* 档位标签（⛔ 不是星星） */}
-                        {tierKey ? (
-                          <View style={{ flexDirection: 'row' }}>
-                            <Chip
-                              testID={`dish-comment-${comment.id}-tier`}
-                              label={t(tierKey)}
-                              variant="static"
-                            />
-                          </View>
-                        ) : null}
-                        {/* 商家回复用**引用块**区分（⛔ 不只靠缩进或颜色） */}
-                        {comment.isMerchantReply ? (
-                          <Surface rounded="radius_small" bordered="subtle" padding="space_2">
-                            <Text role="body" colorToken="text-secondary">
-                              {comment.content}
-                            </Text>
-                          </Surface>
-                        ) : (
-                          <Text role="body" colorToken="text-secondary">
-                            {comment.content}
-                          </Text>
-                        )}
-                      </View>
-                    </Surface>
-                  );
-                })}
-              </View>
+              <DishCommentThread comments={comments} onReply={(parentId) => {
+                if (session.status !== 'signedIn') { router.push('/login'); return; }
+                if (comments.some((comment) => comment.id === parentId && comment.parentId === null)) setReply({ productId, parentId, owner });
+              }} />
             )}
 
             {moreError ? <ErrorState testID="dish-comments-error" error={moreError} onAction={() => void loadMore()} /> : null}
@@ -274,7 +261,7 @@ export function DishDetail(): React.ReactElement {
             ) : null}
           </>
         )}
-      </View>
+      </ScrollView>
     </Screen>
   );
 }

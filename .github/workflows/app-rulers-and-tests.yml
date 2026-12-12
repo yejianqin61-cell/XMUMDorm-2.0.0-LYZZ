@@ -1,7 +1,7 @@
 name: app-rulers-and-tests
 
 # 宪法 14.1：四把脚本必须接入 CI，作为**合并门**。
-# 本工作流只跑"不需要账号"的门：四把尺子 + 类型检查 + App 单测。
+# 本工作流只跑“不需要账号”的门：四把尺子、App 检查与 Web 质量门。
 # ⛔ 刻意**不**依赖 EXPO_TOKEN / EAS（把"能跑测试"与"能发构建"解耦）。
 
 on:
@@ -9,16 +9,36 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'frontend/**'
       - 'shared/**'
+      - '__tests__/frontend/**'
       - 'tokens/**'
       - 'scripts/**'
+      - 'routes/**'
+      - 'server.js'
+      - 'database.js'
+      - 'middleware/**'
+      - 'services/**'
+      - 'utils/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/app-rulers-and-tests.yml'
   pull_request:
     paths:
       - 'app/**'
+      - 'frontend/**'
       - 'shared/**'
+      - '__tests__/frontend/**'
       - 'tokens/**'
       - 'scripts/**'
+      - 'routes/**'
+      - 'server.js'
+      - 'database.js'
+      - 'middleware/**'
+      - 'services/**'
+      - 'utils/**'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/app-rulers-and-tests.yml'
 
 jobs:
@@ -64,6 +84,32 @@ jobs:
         working-directory: app
         run: npm run test:ci
 
+  web-quality:
+    name: Web lint、构建与源码守卫
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - name: 安装 Web 依赖（npm ci，锁文件生效）
+        working-directory: frontend
+        run: npm ci
+      - name: Web lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Web 生产构建
+        working-directory: frontend
+        run: npm run build
+      - name: 安装根目录测试依赖
+        run: npm ci
+      - name: Web 源码 no-undef 守卫
+        run: npm test -- --runInBand __tests__/frontend/frontendSourceLint.test.js --silent
+
   shared-tests:
     name: 共享层单测（Web 与 App 共用）
     runs-on: ubuntu-latest
@@ -82,3 +128,31 @@ jobs:
       #   App 侧的 `MessageKey`/类型检查管不到这里，所以单列一个 job。
       - name: 共享层单测
         run: npx jest __tests__/shared --ci
+
+  backend-route-gate:
+    name: 后端 CommonJS 路由与加载门禁
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # ⚠️ 必须 ≥ 24.9（不能停在 22）：
+          #   2026-12-04 依赖漏洞清零那一轮把 `sanitize-html` 升到 2.18.2，它依赖的
+          #   `htmlparser2@12` / `domhandler` / `domutils` / `entities` / `dom-serializer` /
+          #   `domelementtype` **只发 ESM**。生产运行时 Node ≥ 22.12 的 `require(esm)` 能直接加载
+          #   （所以 `check:server-load` 是绿的），但 **Jest 的 `require(ESM)` 需要 Node ≥ 24.9**
+          #   的同步 vm module API —— 在 Node 22 上 `__tests__/routes` 下 18 个套件会直接
+          #   「无法启动」（`Must use import to load ES Module … requires Node v24.9+`）。
+          #   ⛔ 不要用「babel 把这些包转成 CJS」来绕：根 `test` 脚本带 `--experimental-vm-modules`，
+          #   那种情况下 Jest 会把它们当 ESM 加载，转成 CJS 反而报 `exports is not defined`。
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - name: 安装依赖（npm ci，锁文件生效）
+        run: npm ci
+      - name: 路由必须按 CommonJS 解析
+        run: npm run check:routes-cjs
+      - name: 加载真实 server 路由图（不监听端口）
+        run: npm run check:server-load
+      - name: 路由测试
+        run: npm test -- --runInBand __tests__/routes

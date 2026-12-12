@@ -27,6 +27,7 @@ import { useRouter } from 'expo-router';
 
 import { useI18n } from '@/i18n';
 import { useToast } from '@/components/ui/Toast';
+import { tapFeedback } from '@/shared/haptics';
 import { useForm, type FormLabels, type FormSectionDescriptor, type PostSubmitPlan, type SubmitSemantic, type UseFormReturn } from '@/components/ui/Form';
 import type { AppError } from '@/i18n/errors';
 import { resolveSubmitGate, type SubmitGate } from './complianceGate';
@@ -41,6 +42,13 @@ import type { Viewer } from './registry';
 import { useViewer } from './useViewer';
 import {useSession} from '@/features/auth/session';
 import {classifyAuthFailure,isSessionInvalid} from '@/features/auth/authFailure';
+
+export function toPublishSubmitError(error: unknown): AppError | null {
+  if (error && typeof error === 'object' && 'kind' in error) return error as AppError;
+  const body = (error as { body?: { code?: unknown } } | null)?.body;
+  if (body?.code === 'TERMS_NOT_ACCEPTED') return { kind: 'terms' };
+  return null;
+}
 
 export type PublishFormHost = {
   descriptor: PublishFormDescriptor;
@@ -98,19 +106,23 @@ export function usePublishFormCore(
         throw { kind: 'permission' } as AppError;
       }
       try {resultRef.current = await descriptor.submit(values);}
-      catch(error){if(onAuthFailure && isSessionInvalid(classifyAuthFailure(error))) await onAuthFailure(error);throw error;}
+      catch(error){
+        if(onAuthFailure && isSessionInvalid(classifyAuthFailure(error))) await onAuthFailure(error);
+        throw toPublishSubmitError(error) ?? error;
+      }
     },
   });
 
   const onSettled = React.useCallback(
     (plan: PostSubmitPlan) => {
       if (plan.navigate === 'stay') return;
+      tapFeedback('success');
       const destination = resolvePublishDestination(descriptor, resultRef.current);
       if (plan.navigate === 'replace' && destination) {
         // 创建后表单必须从栈中移除。详情改为回执动作显式打开，
         // 这样系统返回始终稳定落在列表，避免回到已提交表单。
         if(descriptor.listAfterSubmit){
-          router.replace(descriptor.listAfterSubmit as never);
+          router.replace(descriptor.listAfterSubmit);
           if (plan.announce === 'toast') toast.show({
             message: t(descriptor.successKey ?? 'publish.submitted'), tone: 'success',
             actionLabel: t('publish.viewDetail'), onAction: () => router.push(destination),

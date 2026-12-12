@@ -28,6 +28,7 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+.trae/
 
 # 临时文件
 *.tmp
@@ -36,6 +37,16 @@ Thumbs.db
 # 本地浏览器调试配置与页面截图
 frontend/.chrome-debug/
 frontend/canteen-production.png
+.playwright-cli/
+club-profile-error.png
+# 模拟器验证截图（Me 模块四 Tab）
+me_tab_*.png
+
+# 本地素材/数据文件（个人收集，不入库）
+厦马选课推荐.xlsx
+
+# 本地 AI 协作数据（仅本机使用，不入库）
+.workbuddy/
 
 # 上传文件目录（2.0.0）
 uploads/
@@ -52,3 +63,16 @@ coverage/
 
 # 学习资料（M10）运行时索引快照：服务端写入时生成，含全部资料元数据，不应提交
 data/materials-index.cache.json
+
+# Local shop runtime and generated credentials
+.local/
+
+# Web 桌宠（铃湾 Cornie）
+# AI 生成的绿幕源片母带（~30MB，仅本机保留）：重制 webm 走 scripts/pet/pet_pipeline.py
+frontend/public/pet/video/*
+!frontend/public/pet/video/README.md
+# 素材链临时目录
+frontend/public/pet/main-animation/webm/.pipeline-tmp/
+
+# 本地下载的测试 APK（构建产物，不入库）
+dist-apk/

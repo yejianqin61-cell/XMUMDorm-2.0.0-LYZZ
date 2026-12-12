@@ -23,9 +23,9 @@ L2 原子      12 个 ← Surface / Text / Stack / Spacer / Divider / Icon / Ava
 L3 控件      18 个 ← Button / IconButton / Fab / Input / TextArea / SearchField / Select / MultiSelect / Checkbox /
                      Switch / SegmentedControl / DatePicker / TimePicker / MonthPicker / Stepper / OtpInput /
                      MediaPicker / TagPicker
-L4 组合      20 个 ← Form / FormSection / FormField / ErrorSummary / ListScreen / ListItem / SectionHeader / Card /
+L4 组合      21 个 ← Form / FormSection / FormField / ErrorSummary / ListScreen / ListItem / SectionHeader / Card /
                      StatTile / MetricRow / QuickActionGrid / RankingRow / AuthorRow / AnonAuthorLabel / LevelBadge /
-                     ExpBar / EntityCard / MediaGrid / FilterChips / SegmentedTabs
+                     ExpBar / EntityCard / MediaGrid / FilterChips / SegmentedTabs / GridCard
 L5 状态四态   6 个 ← EmptyState / ErrorState / LoadingState / OfflineBanner / ListFooter / PullToRefresh
 L6 覆盖层    11 个 ← Toast / InlineNotice / AlertDialog / ActionSheet / BottomSheet / PickerSheet /
                      InputSheet（文本底框）/ FullScreenModal / FullScreenNotice（全屏通知）/ PermissionPrompt / ReportSheet
@@ -33,7 +33,7 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
                      ChecklistItem / StarRating / RatingScale / CalendarHeatmap / MarkdownReader / ImageViewer /
                      BannerSlot / CountdownButton / SchoolSystemCard
                     ────────────────
-                     ＋ 原型骨架 15（14 使用 + 1 建议新增：P18 内嵌网页容器）
+                     ＋ 原型骨架 15（全部使用；P18 内嵌网页容器已实现）
                      ＋ 系统契约 5（推送载荷 / 通知渠道 / 深链 / 触感 / insets —— 不是组件但必须定义）
 ```
 ### 0.2 关键数字（**v2.0 是收敛，不是扩张**）
@@ -44,7 +44,7 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 | **移除/降级登记条目** | **21**（20 条移除/降级 + 1 条移至原型层 `D15`）；其中 **19 条是「0 或 1 处使用」**，1 条移出组件层 |
 | 核心必做（与域无关） | **67**（12 + 18 + 20 + 6 + 11） |
 | 域专用（随模块逐个交付） | **15** |
-| 原型骨架 | **15**（14 使用 + **1 建议新增待评审**：P18）；本轮未用 P8 / P12 / P17 |
+| 原型骨架 | **15**（全部使用；P18 已实现）；本轮未用 P8 / P12 / P17 |
 | 系统契约 | **5**（不变） |
 | 必须买、不许自研 | 平台原语（导航壳／手势／动效／虚拟化／图片／触感／安全区／**`react-native-webview`**） |
 | 不允许做基座 | 完整设计系统 / UI kit（`react-native-paper`、`@ui-kitten`、`react-native-ui-lib`、`@rneui` 等） |
@@ -72,7 +72,7 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 | 原子（约 12）：`Surface` `Text` `Stack` `Pressable` `Icon` `Badge` `Divider` `Avatar` `Skeleton` `Input` `Sheet` `Toast` | `A01`–`A12` | **层归属被修正**：`Input` → `C04`、`Sheet` → `O06`、`Toast` → `O01`、`Pressable` → `A12`。**原清单把三种不同层的东西装进了一个桶** |
 | 组合（约 20）：`Button` `ListItem` `Card` `SectionHeader` `EmptyState` `ErrorState` `FormField` `SearchField` `TabSegment` `Chip` `ActionSheet` `Dialog` `Banner` `ConfirmDialog` `ProgressBar` `PaginationFooter` `Refreshable` `TermsGate` `CommentItem` `MailboxRow` | `C01` `K06` `K08` `K07` `T01` `T02` `K03` `C06` `C14` `A09` `O05` `O03` `O02` `C09`+`O05` `A11` `T05` `T06` **`O12`** `D02` **`K06` 的域变体** | **同样被拆层**：`Button` 是控件；`TermsGate` 是 `O12` 的**触发场景**（§3.4.3）；**`ConfirmDialog` 已并入 `O03` 的 `danger` 变体**；`MailboxRow` 是 `K06` 的域变体；`PaginationFooter`／`Refreshable` 归四态层 |
 | 原型层：8 核心 + 9 扩展 = **17** | §2.7 的 **15** | P17 已废除（宪法 9.4）、P8 随管理后台出局、P12 地图本轮不做 → 14 使用 + 1 建议新增 |
-> **"不得预留"在本文件里是一条可核对的门**：82 个组件**每一个都有确定的消费者**——要么被页面直接消费（`引用` 列），要么被本文件内其它组件消费（如 `A01 Surface` 被全部组件消费、`C01 Button` 被 `K01 Form` 消费）。
+> **"不得预留"在本文件里是一条可核对的门**：83 个组件**每一个都有确定的消费者**——要么被页面直接消费（`引用` 列），要么被本文件内其它组件消费（如 `A01 Surface` 被全部组件消费、`C01 Button` 被 `K01 Form` 消费）。
 ### 0.6 宪法 9.14 套壳审计（**21 条移除/降级逐条登记 —— v2.0 的审计证据**）
 **判据（一句话，宪法 9.14）**：*删掉这个组件、把它的内容上提一层，是否丢失任何行为？* 不丢失就是壳，**必须删**。
 | # | 条目（v1.0） | 判定 | 处置去向 |
@@ -175,7 +175,7 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 | **A09** | `Chip` | 可点/可删的小标签 | `static` `selectable` `removable` `filter` | 自研 | **6** | `C-01` `C-04` `S-14` `S-22` `T-09` `P-05` |
 | **A10** | `Skeleton` | 骨架占位（**加载先给东西看**） | `text` `card` `list` `media` `grid` | 自研 | **全部列表/详情** | `S-01` `S-02` `C-01` `C-02` `T-02` `T-06` `M-01` `M-04` `F-01` 等 |
 | **A11** | `Progress` | 确定性进度 | `bar` `ring` `segmented` | 自研 | **4** | `M-01` `M-17` `S-12` `T-03` |
-| **A12** | `Pressable` | 唯一可点原语；**统一命中区补足与按压反馈** | `opacity` `scale` `none` | 自研（包 RN `Pressable` + `gesture-handler`） | **全部（组件）** | 全部可点组件 |
+| **A12** | `Pressable` | 唯一可点原语；**统一命中区补足与按压反馈**。两种职责：**图标命中区**（默认，`contentAlign="center"`，子元素居中）与**内容块**（`contentAlign="stretch"`，撑满父宽、子元素左排）—— 2026-10-18 实测：把标题/正文/媒体塞进默认居中容器会让文字居中、`aspectRatio` 媒体框塌成 0 宽（图片不可见）。**手势是唯一视觉入口时**透传 `accessibilityActions` / `onAccessibilityAction` 补读屏通道（2026-10-18：树洞详情删掉箭头后的切图） | `opacity` `scale` `none` | 自研（包 RN `Pressable` + `gesture-handler`） | **全部（组件）** | 全部可点组件 |
 #### 2.1.1 `A06 Icon` —— **宪法 §16 两层图标体系的唯一实现处**（v2.0 重写）
 | 层 | 归属 | 由谁实现 | 落点 |
 |---|---|---|---|
@@ -199,6 +199,8 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 | Tab 栏由系统绘制（宪法 4.3 禁自绘） | Tab 图标**不能是 Lucide 组件** | Tab 图标以**平台图标名**传给原生 API（§6.1） |
 > **第 1 层图标清单**（不重抄，按[图标方案调研 §3.3–§3.6](../research/App图标方案-Lucide与平台图标.md) 的 kebab-case 引用）：食堂 `utensils` · 社团 `users` · 二手 `shopping-bag` · 跑腿 `bike`（备选 `package`）· 新生指南 `compass`（备选 `book-open`）· 课程表 `calendar-days` · 待办 `list-checks` · 放假日 `calendar-heart`（备选 `party-popper`）· AC 系统 `app-window` · Moodle `graduation-cap` · 签到 `qr-code` · 信箱 `mail` · 发布 `square-pen` · 搜索 `search` · 筛选 `list-filter` · 更多 `ellipsis` · 分享 `share` · 举报 `flag` · 屏蔽用户 `user-x` · 设置 `settings` · 通知 `bell` · 收藏 `star` · 点赞 `thumbs-up` · 评论 `message-circle` · 图片 `image` · 上传 `upload` · 空态 `package-open` · 错误 `circle-alert` · 加载 `loader-circle` · 树洞 `tree-pine` · 万能墙 `brick-wall`。三处备选二选一与屏蔽语义分叉仍属待决（§8.3）。
 **原子层的三条硬规则**：① **`A02 Text` 是唯一文字出口**（业务代码不得直接用 RN `Text`，否则字阶被绕过）；② **`A01 Surface` 是唯一底色出口**（不得写 `backgroundColor`）；③ **命中区在 `A12 Pressable` 内统一补足**（iOS ≥44×44pt / Android ≥48×48dp，宪法 7.1），视觉尺寸可更小——**四类元素最易违规**：`C02 IconButton`、`A09 Chip` 的删除叉、`A08 Badge`（若可点）、列表行尾部动作。
+> **消费补记（2026-10-20，Moodle 工作台）**：`T-05` 的 Moodle 原生页与本轮新增的详情页现在直接消费 `A01 Surface`（经 `K08 Card`）、`A02 Text`、`A09 Chip`（筛选与类型标签，`selectable` / `static`）、`K06 ListItem`（课程行、章节行、公告行）、`K07 SectionHeader`（四个分区与章节卡头）、`T01 EmptyState`、`O02 InlineNotice`（错误与无网）、`T03 LoadingState`（内容段骨架）、`C02 IconButton`（页头返回与原页、行内原页）。这九项**没有新增组件**，全部走既有注册表；截止段"分桶与措辞在宿主、排版在屏幕"的分工见 `docs/app/task/Moodle审计整改/G-Phase3小结.md`。
+
 ### 2.2 L3 控件（22 行 / **18 active**）
 | ID | 名称 | 类型 | 关键变体 / 形态 | 双端实现 | 引用 | 消费页 |
 |---|---|---|---|---|---|---|
@@ -243,7 +245,13 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 | **K18** | `MediaGrid` | 图片网格（1/2/3/4/9 宫格） | `grid` `hero`（头图） | **11** | `C-02` `S-04` `S-06` `S-10` `S-20` `S-21` `S-23` `S-32` `M-03` `P-02` `F-01` |
 | **K20** | `FilterChips` | 可横滑筛选 chips（标签/分类/年份） | `single` `multi` `withCount` | **6** | `S-22` `S-26` `T-09` `C-03` `C-04` `C-06` |
 | **K22** | `SegmentedTabs` | 页内**数据切换**（`tab` 角色 + 指示器）—— **⛔ 本轮不建**（与 `C14` 的分工见本节末的 P2B-05 裁决） | `text` `textWithCount` | **0（本轮）** | P2B-05 裁决 |
+| **K23** | `GridCard` | **网格卡片**（半屏宽）：图在上、标题最多 2 行（固定两行高）、底部一行「左元信息 / **右主信息（价格）**」 | `meta` `highlight`（可选角标 `badge`；画幅 `mediaAspect`，默认 4:3） | **1** | `S-22`（二手双列瀑布；2026-10-18 所有者裁决） |
 **已移除**：`K19 ImageCarousel`（轮播由 `D24 BannerSlot` 承担；帖内多图由 `K18` + `D21` 承担 → **0 消费者**）、`K21 Tabs`（**>5 项 underline tab 本轮无消费者**，所有剩余 tab 集合 ≤3，改用页内段控 —— 本轮即 `C14 SegmentedControl`，见下方裁决）。
+
+> ### ⚠️ `K23 GridCard` 与 `K17 EntityCard` 的分工（**2026-10-18 裁决**）
+> **问题**：二手列表要"一页 6–8 个商品"，`EntityCard` 的整行卡（16:9 大图 + 描述 + 作者 + 指标）在 411dp 宽下约 300dp/张 —— 一屏 1–2 张。把 `EntityCard` 压小/加"紧凑模式"会让其他 12 个域变体跟着变形（宪法 9.14 一改全改的反面）。
+> **裁决**：**版式不同 → 两个组件，不是套壳**。`EntityCard` 仍是"整行卡"（图在上、多行文字纵向排开）；`GridCard` 是"半屏卡"（固定两行标题 + 底部一行左右分置）。两者都是卡片语义，⛔ 不互相包裹；`GridCard` 只由二手瀑布消费，等第二个网格场景（食堂菜品、指南）出现再扩变体。
+> **配套用例**：`app/src/__tests__/p2x-bing-market-errand-market-ui.test.tsx`（列表 `numColumns=2`、卖家/描述不进列表、价格在卡内）。
 
 > ### ⚠️ `K22 SegmentedTabs` 与 `C14 SegmentedControl` 的分工（**P2B-05 裁决**，2026-10-06）
 > **问题**：`C14` 已经具备 `withCount`（`app/src/components/ui/SegmentedControl.tsx:29-36`），与 `K22` 声明的 `text`/`textWithCount` 形态**重叠** —— 再建一个 `K22` 就是 **9.14-① 同语义多层**（本表第 1–15 行删掉的那些组件，一半是这么来的）。
@@ -272,7 +280,7 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 | **O02** | `InlineNotice` | 低 | 页内常驻状态说明 | 否 | **10** | `A-02` `A-07` `T-03` `T-04` `T-08` `T-10` `P-04` `P-06` `P-09` `M-16`；**含"校方系统会话已过期"**（§3.4） |
 | **O03** | `AlertDialog` | 中 | **需要决策**（不可逆/高风险）；**own `danger` 变体（含二次输入确认）** | 是 | **8** | `S-25` `T-03` `P-02` `M-04` `M-05` `M-15` `M-16` `F-01`；`O04` 已并入 |
 | **O05** | `ActionSheet` | 中 | **多个平级动作选一** | 是 | **7** | `S-10` `S-18` `S-23` `S-25` `M-03` `M-10` `P-01` |
-| **O06** | `BottomSheet` | 中 | **就地展开内容**（不离开上下文） | 半模态 | **4** | `C-05`（版式）`C-01`（筛选）`S-22`（筛选）`M-13` |
+| **O06** | `BottomSheet` | 中 | **就地展开内容**（不离开上下文） | 半模态（`heightRatio`，默认 `0.5`）；关闭 = 遮罩 / 关闭键 / 系统返回 | **5** | `C-05`（版式）`C-01`（筛选）`S-22`（筛选）`M-13` `T-02`（**2026-10-18 首个落地消费者：课表课程详情**） |
 | **O07** | `PickerSheet` | 中 | **`C07`／`C09`／`C17` 三类 sheet 选择器的唯一容器** | 半模态 | **3（组件）+ 4 页** | `C07` `C09` `C17`；页面：`S-19` `P-04` `P-05` `P-09`；键盘、insets、搜索位、已选回显**只在这里做一次** |
 | **O08** | `InputSheet` | 中 | **文本底框**：底部输入条 / 底部输入 Sheet + 键盘避让 | 半模态 | **5** | `C-02` `S-04` `S-06` `S-27` `M-12`；**跑腿详情永不出现**（§3.3.3） |
 | **O11** | `FullScreenModal` | 高 | **单一任务表单 / 沉浸式查看** | 是 | **13** | `A-01` `S-11` `S-19` `T-03` `M-02` `M-16` `P-02`–`P-09` |
@@ -336,10 +344,22 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 | **P11 课表网格** | 星期 × 节次 + 周切换 | 周切换、今天高亮、课程卡点击、导入入口 | `T-02`（**`D15` 已降为本骨架的渲染器**） | **1**（豁免 9.14-③） |
 | **P13 日历/时间轴** | 月历 + 当日详情 | 日期选择、有内容日期标记、跳转今天 | `T-07` `T-08` | **2** |
 | **P14 检索** | 搜索框 + 历史/建议 + 结果列表 | 防抖、结果分组、**空结果引导**、关键词高亮 | `S-14` `C-03` | **2** |
-| **P15 鉴权** | 品牌头 + 表单卡 + 次要动作 | 字段校验、验证码倒计时、错误提示、条款链接 | `A-02` `A-03` `A-04` | **3** |
+| **P15 鉴权** | `A-02` 双层曲面；`A-03/A-04` 品牌头 + 表单卡 + 次要动作 | 字段校验、验证码倒计时、错误提示、条款链接 | `A-02` `A-03` `A-04` | **3** |
 | **P16 静态说明** | 标题 + 富文本 | 无交互（仅滚动与链接） | `A-05` `A-07` `M-17`–`M-23` | **9** |
-| **P18 内嵌网页容器【建议·待评审】** | **原生导航栏 + 平台 WebView + 页面级动作** | 见 §3.5：会话记忆、导航拦截、「读取本页课表」注入、失败降级 | `T-05` | **1** |
+| **P18 内嵌网页容器【已实现】** | **原生导航栏 + 平台 WebView + 页面级动作** | 见 §3.5：会话记忆、导航拦截、「读取本页课表」注入、失败降级 | `T-05` | **1** |
 **本轮未用原型**：`P8 后台表格`（管理后台整体出局，宪法 4.2.2-2）· `P12 地图`（**本轮不做地图**）· `P17 纯转发`（**已废除，禁止新增**，宪法 9.4）。
+
+`A-02` 登录页所有者裁决（2026-10-20）：采用上方留白、下方对称圆拱表单的双层结构；
+2026-10-21 用户确认品牌设计稿后，背景层接入本地女孩和纯白微笑小羊插画，浅绿花卉底。
+同日用户要求深色独立重做：采用夜蓝花园与烟灰蓝玻璃素材、细冷光拱边，
+两侧用独立的窄幅反光及内侧烟灰层；浅色保留原稿，不通过给浅色插画叠黑底生成深色。
+登录页按同日用户要求局部固定英文，账号字段为 School email，采用邮箱键盘；
+共享控件的必填和错误读屏文案由页面注入英文，App 外层语言设置保持。
+仅卡片边缘使用静态折射装饰与主题渐变，中心 canvas 实色；不引入 Plasma UI 的浏览器 WebGL 运行时。
+复用下划线 Input 与纵向 Button，登录主按钮仅本页取消硬偏移。
+按同日用户预览反馈修正：不放大标题；登录字段改用同行常驻标签，输入后标签仍可见，保留无障碍命名。
+共享 Input 默认仍为外置标签；不添加品牌头或独立表单卡。`A-03/A-04` 不随本轮改动。
+依据：`docs/app/task/login-curve-ui/10-修正计划.md` 与用户确认草图。
 **P18 的处理纪律（宪法 9.1）**：一个页面**不命中任何现有原型**时，**触发的是"是否新增原型"的评审，不是新写一个页面** → `T-05` 因此**不新增页面 ID**，它属于 `P18`。
 
 **⭐ 原型落点（2026-10-02 Phase 1 收尾回写，宪法 15.4-3 / 任务包 README §5-3）**
@@ -369,7 +389,7 @@ L7 域专用    15 个 ← CommentThread / CommentItem / CommentComposer / Reply
 ---
 
 ## 3. 逐类定义（重点类型）
-> 全量 82 个组件的七项声明在实现时按 §1.1 模板逐个补齐。本节只对**契约复杂、最容易做错**的类型给出完整定义。
+> 全量 83 个组件的七项声明在实现时按 §1.1 模板逐个补齐。本节只对**契约复杂、最容易做错**的类型给出完整定义。
 ### 3.1 选择器类型学（**"下拉列表"不是一个组件**）
 | 场景特征 | 正确组件 | 呈现形态 | 反例（禁止） |
 |---|---|---|---|
@@ -848,9 +868,9 @@ Android 有一个**系统级**的 "full-screen intent"（可在锁屏上全屏�
 | 批 | 内容 | 组件数 | 出口门 |
 |---|---|---|---|
 | **第 0 批**（脚手架期） | L1 令牌与主题；`A01–A12`（**12**）；`C01 C04 C05 C12`（**4**）；`K01–K08`（**8**）；`T01–T04`（**4**）；`O01–O03` + `O11`（**4**）；导航壳（原生容器） | **32** | **首个纵向切片在真机跑通，且真正消费令牌与组件库**（`design-debt-report.js`：自有 UI 组件引用 ≥1） |
-| **第 1 批**（内容模块） | 其余**全部核心组件**：`C` 剩余 14 + `K` 剩余 12（含 `K17` 与 13 个域变体）+ `T05 T06` + `O` 剩余 7（含 `O05`–`O08` `O12` `O13` `O14`）；原型骨架 `P1 P2 P3 P4 P7`（**5 个**） | **35** | 广场 + 校园里 + 详情 + 发布 + 仪表盘 五个原型可用 |
+| **第 1 批**（内容模块） | 其余**全部核心组件**：`C` 剩余 14 + `K` 剩余 13（含 `K17` 与 13 个域变体、`K23 GridCard`）+ `T05 T06` + `O` 剩余 7（含 `O05`–`O08` `O12` `O13` `O14`）；原型骨架 `P1 P2 P3 P4 P7`（**5 个**） | **36** | 广场 + 校园里 + 详情 + 发布 + 仪表盘 五个原型可用 |
 | **第 2 批**（域专用，随模块交付） | `D01`–`D06` `D09`–`D11` `D16` `D18` `D21` `D24` `D25` `D27`（**15**）；原型骨架 `P5` `P6` `P9`–`P16` `P18`（**10 个**） | **15** | 每个模块过宪法第 13 条逐屏验收 |
-> **合计核对**：32 + 35 + 15 = **82 个组件**；原型 5 + 10 = **15 个骨架**。**第 0 批刻意压到 32 个**：宪法 9.5 的门是"**第一个纵向切片必须真正消费组件库**"。一次性铺开 82 个，第一个切片只能验证其中几个——**旧 App 的"组件库写了 7 个、引用 0 次"正是这样发生的**。
+> **合计核对**：32 + 36 + 15 = **83 个组件**；原型 5 + 10 = **15 个骨架**。**第 0 批刻意压到 32 个**：宪法 9.5 的门是"**第一个纵向切片必须真正消费组件库**"。一次性铺开 83 个，第一个切片只能验证其中几个——**旧 App 的"组件库写了 7 个、引用 0 次"正是这样发生的**。
 ### 8.2 验证方式（**全部可执行**）
 | 门 | 方式 | 门槛 |
 |---|---|---|
@@ -867,7 +887,7 @@ Android 有一个**系统级**的 "full-screen intent"（可在锁屏上全屏�
 ### 8.3 待决事项
 | # | 事项 | 建议 | 阻塞 |
 |---|---|---|---|
-| 1 | **`P18 内嵌网页容器` 是否批准为第 18 个原型** | **批准**（`T-05` 不命中任何现有原型，宪法 9.1 要求先评审原型） | **阻塞 `T-05` 的实现**（不阻塞 `T-03`/`T-04`） |
+| 1 | ✅ **`P18 内嵌网页容器` 已批准并实现**（P0-08/P1-14；2026-10-19 按实现回填） | — | 已关闭 |
 | 2 | **校方系统清单与各系统登录/会话机制**（AC / Moodle / 签到的 URL 与登录方式） | 所有者提供 + 首周真机 spike（宪法 §15.1-12） | **阻塞工具 Tab 设计** |
 | 3 | **`react-native-webview` 的依赖准入五项** + OTA 台账登记（§3.5.5） | 引入前补齐，缺一不可 | 阻塞 `P18` |
 | 4 | ~~`D25 CountdownButton` 的 `引用 = 1`~~ | ✅ **已核实为 2**：`A-03` 注册（`POST /api/auth/send-verification-code`）与 `A-04` 找回密码（`POST /api/auth/send-reset-code`）**各需一次 60s 倒计时重发** → 满足 §8.2 的引用门 | 已关闭 |

@@ -1,7 +1,10 @@
 const express = require('express');
 const supertest = require('supertest');
 
-jest.mock('../../database', () => ({ query: jest.fn() }));
+jest.mock('../../database', () => ({
+  query: jest.fn(),
+  pool: { execute: jest.fn(), getConnection: jest.fn() },
+}));
 jest.mock('../../middleware/auth', () => (req, _res, next) => {
   req.user = { id: 5, role: 'student' };
   next();
@@ -38,7 +41,7 @@ jest.mock('jsonwebtoken', () => ({
   verify: jest.fn(() => ({ id: 12, role: 'student' })),
 }));
 
-const { query } = require('../../database');
+const { query, pool } = require('../../database');
 const { simpleCache } = require('../../utils/simpleCache');
 const usersRoutes = require('../../routes/users');
 
@@ -57,10 +60,49 @@ function app() {
 describe('Users Routes', () => {
   beforeEach(() => {
     query.mockReset();
+    pool.execute.mockReset();
+    pool.getConnection.mockReset();
     simpleCache.get.mockReset();
     simpleCache.set.mockReset();
     simpleCache.delete.mockReset();
     simpleCache.getOrSet.mockReset();
+  });
+
+  describe('versioned terms acceptance', () => {
+    it('returns false when the current version has no acceptance record', async () => {
+      query.mockResolvedValueOnce([]);
+
+      const res = await supertest(app()).get('/api/users/me/terms');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({
+        version: '2026-10-09',
+        accepted: false,
+        accepted_at: null,
+      });
+    });
+
+    it('accepts the current version idempotently and returns the persisted timestamp', async () => {
+      query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ accepted_at: '2026-10-09 12:00:00' }]);
+
+      const res = await supertest(app()).post('/api/users/me/terms/accept').send({ version: '2026-10-09' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({
+        version: '2026-10-09',
+        accepted: true,
+        accepted_at: '2026-10-09 12:00:00',
+      });
+      expect(query.mock.calls[0][0]).toContain('ON DUPLICATE KEY UPDATE');
+    });
+
+    it('rejects a stale or unknown version before writing', async () => {
+      const res = await supertest(app()).post('/api/users/me/terms/accept').send({ version: 'old-version' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.data.version).toBe('2026-10-09');
+      expect(query).not.toHaveBeenCalled();
+    });
   });
 
   describe('GET /api/users/me', () => {
@@ -89,11 +131,12 @@ describe('Users Routes', () => {
         },
       ]);
 
+      pool.execute.mockResolvedValueOnce([[{ id: 5, college: 'FCSIT', major: 'SE' }]]);
       const res = await supertest(app()).get('/api/users/me');
 
       expect(res.status).toBe(200);
       expect(simpleCache.getOrSet).toHaveBeenCalledWith(
-        'users:me:v1:5',
+        'users:me:v2:5',
         expect.any(Number),
         expect.any(Function)
       );
@@ -108,6 +151,9 @@ describe('Users Routes', () => {
         show_college: true,
         show_grade: true,
         show_major: false,
+        collegeId: null,
+        programmeId: null,
+        academicIdentity: { available: false, needsSelection: true, legacy: { college: 'FCSIT', major: 'SE' } },
       });
     });
   });
@@ -124,7 +170,16 @@ describe('Users Routes', () => {
     });
 
     it('updates extended profile fields and invalidates the me cache', async () => {
-      query.mockResolvedValueOnce({ affectedRows: 1 });
+      const connection = {
+        beginTransaction: jest.fn(), commit: jest.fn(), rollback: jest.fn(), release: jest.fn(),
+        execute: jest.fn()
+          .mockResolvedValueOnce([[{
+            id: 5, status: 'active', nickname: 'Alice', college: 'FCSIT', major: 'SE',
+            grade: 'Year 2', show_college: 1, show_grade: 1, show_major: 0,
+          }]])
+          .mockResolvedValueOnce([{ affectedRows: 1 }]),
+      };
+      pool.getConnection.mockResolvedValueOnce(connection);
 
       const res = await supertest(app())
         .patch('/api/users/me')
@@ -139,11 +194,14 @@ describe('Users Routes', () => {
         });
 
       expect(res.status).toBe(200);
-      expect(query).toHaveBeenCalledWith(
-        expect.stringContaining('SET nickname = ?, college = ?, grade = ?, major = ?, show_college = ?, show_grade = ?, show_major = ?'),
-        ['New Name', 'Business', 'Year 1', 'Finance', 0, 1, 1, 5]
+      expect(connection.execute).toHaveBeenCalledWith(
+        'UPDATE users SET `nickname`=?,`college`=?,`major`=?,`grade`=?,`show_college`=?,`show_grade`=?,`show_major`=? WHERE id=?',
+        ['New Name', 'Business', 'Finance', 'Year 1', 0, 1, 1, 5]
       );
-      expect(simpleCache.delete).toHaveBeenCalledWith('users:me:v1:5');
+      expect(connection.commit).toHaveBeenCalledTimes(1);
+      expect(connection.rollback).not.toHaveBeenCalled();
+      expect(connection.release).toHaveBeenCalledTimes(1);
+      expect(simpleCache.delete).toHaveBeenCalledWith('users:me:v2:5');
       expect(res.body.data).toEqual({
         nickname: 'New Name',
         college: 'Business',
@@ -152,6 +210,9 @@ describe('Users Routes', () => {
         show_college: false,
         show_grade: true,
         show_major: true,
+        collegeId: null,
+        programmeId: null,
+        academicIdentity: { available: false, college: null, programme: null, needsSelection: true, legacy: { college: 'Business', major: 'Finance' } },
       });
     });
   });
@@ -182,7 +243,7 @@ describe('Users Routes', () => {
 
       expect(res.status).toBe(200);
       expect(res.headers['cache-control']).toBe('private, no-store');
-      expect(simpleCache.get).toHaveBeenCalledWith('user_profile_v6:12:viewer:12:p:1:s:10');
+      expect(simpleCache.get).toHaveBeenCalledWith('user_profile_v8:12:viewer:12:p:1:s:10');
       expect(query).not.toHaveBeenCalled();
       expect(res.body.data).toEqual(cached);
     });

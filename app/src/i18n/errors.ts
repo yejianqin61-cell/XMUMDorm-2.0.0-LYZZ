@@ -18,10 +18,16 @@ export type AppErrorKind =
   | 'offline'
   | 'unreachable'
   | 'timeout'
+  /** 对方证书不被本机信任（过期 / 链不全 / 系统根库太旧）—— 用户能做的是换浏览器，不是重试 */
+  | 'certificate'
   | 'validation'
   | 'permission'
+  /** 游客（没登录）——不是「出错」：给一个去登录的主行动，⛔ 不用红色 */
+  | 'signin'
+  | 'terms'
   | 'content'
   | 'conflict'
+  | 'service'
   | 'unknown';
 
 /** 业务侧抛出的结构化错误（⛔ 不携带技术细节到 UI） */
@@ -49,7 +55,7 @@ export type ErrorCopy = {
   understand: string;
   fix: string;
   /** 主行动的类型（⛔ 一个错误只给一个主行动） */
-  actionKind: 'retry' | 'edit' | 'refresh' | 'reopen' | 'switchAccount';
+  actionKind: 'retry' | 'edit' | 'refresh' | 'reopen' | 'switchAccount' | 'openExternal' | 'login';
 };
 
 export type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
@@ -70,6 +76,11 @@ const COPY_KEY: Record<AppErrorKind, { perceive: MessageKey; understand: Message
     understand: 'error.net.timeout.understand',
     fix: 'error.net.timeout.fix',
   },
+  certificate: {
+    perceive: 'error.net.certificate.perceive',
+    understand: 'error.net.certificate.understand',
+    fix: 'error.net.certificate.fix',
+  },
   validation: {
     perceive: 'error.validation.perceive',
     understand: 'error.validation.understand',
@@ -80,6 +91,16 @@ const COPY_KEY: Record<AppErrorKind, { perceive: MessageKey; understand: Message
     understand: 'error.permission.understand',
     fix: 'error.permission.fix',
   },
+  signin: {
+    perceive: 'error.signin.perceive',
+    understand: 'error.signin.understand',
+    fix: 'error.signin.fix',
+  },
+  terms: {
+    perceive: 'error.terms.perceive',
+    understand: 'error.terms.understand',
+    fix: 'error.terms.fix',
+  },
   content: {
     perceive: 'error.content.perceive',
     understand: 'error.content.understand',
@@ -89,6 +110,11 @@ const COPY_KEY: Record<AppErrorKind, { perceive: MessageKey; understand: Message
     perceive: 'error.conflict.perceive',
     understand: 'error.conflict.understand',
     fix: 'error.conflict.fix',
+  },
+  service: {
+    perceive: 'error.service.perceive',
+    understand: 'error.service.understand',
+    fix: 'error.service.fix',
   },
   unknown: {
     perceive: 'error.unknown.perceive',
@@ -101,10 +127,14 @@ const ACTION_KIND: Record<AppErrorKind, ErrorCopy['actionKind']> = {
   offline: 'retry',
   unreachable: 'retry',
   timeout: 'retry',
+  certificate: 'openExternal',
   validation: 'edit',
   permission: 'switchAccount',
+  signin: 'login',
+  terms: 'reopen',
   content: 'edit',
   conflict: 'refresh',
+  service: 'retry',
   unknown: 'reopen',
 };
 

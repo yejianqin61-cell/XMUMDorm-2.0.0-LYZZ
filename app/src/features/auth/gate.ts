@@ -15,14 +15,26 @@ import type { SessionStatus } from './session';
 
 /** 需要身份的路径前缀（⛔ 加路径要同时想一想：匿名用户能不能看） */
 export const PROTECTED_ROUTE_PREFIXES: readonly string[] = [
+  '/agent',
   '/me',
   '/mailbox',
   '/publish',
-  '/publish-center',
+];
+
+const PUBLIC_ME_PATHS: readonly string[] = [
+  '/me',
+  '/me/settings',
+  '/me/legal',
+  '/me/legal/terms',
+  '/me/legal/privacy',
 ];
 
 /** 这个路径需要身份吗？ */
 export function routeRequiresAuth(pathname: string): boolean {
+  // 登录页上的两份静态法务文档必须匿名可读；其余 /me 路径仍受保护。
+  // 「我的」是游客也要能进的一级 Tab：游客看到的是登录入口 + 设置 + 关于（不再先白屏再跳登录）。
+  // 其余 /me/* 子路径（资料编辑、私信）仍要身份。
+  if (PUBLIC_ME_PATHS.includes(pathname)) return false;
   return PROTECTED_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );

@@ -203,6 +203,26 @@
   --color-bg-warning-soft:#2e2118;   /* [usage=surface] 警告浅底【提案】*/
   --color-bg-danger-soft: #2d1d22;   /* [usage=surface] 危险浅底【提案】*/
 
+  /* ---- 2.1' 万能墙内容色（wall content）—— 六色盘，只用于墙卡片/详情，不作状态语义 ---- */
+  --color-wall-mist-bg:       #263647; /* [usage=surface] 雾蓝底 */
+  --color-wall-mist-accent:   #7394AE; /* [usage=fill] 雾蓝强调 */
+  --color-wall-slate-bg:      #293B47; /* [usage=surface] 灰蓝底 */
+  --color-wall-slate-accent:  #819CAC; /* [usage=fill] 灰蓝强调 */
+  --color-wall-oat-bg:        #3B352C; /* [usage=surface] 燕麦黄底 */
+  --color-wall-oat-accent:    #AA966C; /* [usage=fill] 燕麦黄强调 */
+  --color-wall-khaki-bg:      #38352C; /* [usage=surface] 浅卡其底 */
+  --color-wall-khaki-accent:  #A69A77; /* [usage=fill] 浅卡其强调 */
+  --color-wall-sage-bg:       #2C3C37; /* [usage=surface] 鼠尾草绿底 */
+  --color-wall-sage-accent:   #829C88; /* [usage=fill] 鼠尾草绿强调 */
+  --color-wall-teal-bg:       #293A39; /* [usage=surface] 浅青绿底 */
+  --color-wall-teal-accent:   #749D96; /* [usage=fill] 浅青绿强调 */
+  --color-wall-ink:           #E8EBEE; /* [usage=text] 墙内容主文字（6 底色上实测见 p2a 对比度用例）*/
+  --color-wall-muted:         #BBC7CE; /* [usage=text] 墙内容次级文字 */
+  --color-wall-recruit-open-bg:  #31463B; /* [usage=surface] 招募中徽标底 */
+  --color-wall-recruit-open-ink: #C4E5D0; /* [usage=text] 招募中徽标字 */
+  --color-wall-recruit-full-bg:  #494238; /* [usage=surface] 已满徽标底 */
+  --color-wall-recruit-full-ink: #E6DED3; /* [usage=text] 已满徽标字 */
+
   /* ---- 2.2 文字（text）--------------------------------------------------- */
   --color-text-primary:   #f2f4f9;   /* [usage=text][textSafe] 标题与正文（canvas 16.73 / surface 15.14）*/
   --color-text-secondary: #aab2c5;   /* [usage=text][textSafe] 次要信息（surface 7.84）*/
@@ -225,6 +245,22 @@
   --color-state-success:          #39c58d; /* [usage=fill] */
   --color-state-warning:          #bb6a29; /* [usage=fill] 警告不得仅靠色块，必须配图标（H=55°）*/
   --color-state-danger:           #f36d6d; /* [usage=fill] */
+
+  /* ---- 2.3' 课程色（course）—— 色弱友好（CUD/Okabe-Ito 取向，2026-10-18 所有者要求）----
+   * 只给课表用：同一门课同色、不同课异色；**色相之间差得开**，且每个填充自带承载文字色。
+   * ⛔ 不得拿来表达状态语义（状态仍用 state-*）。 */
+  --color-course-1-fill:  #4da7ff;   /* [usage=fill] 蓝 */
+  --color-course-1-on:    #0e1520;   /* [usage=text][textSafe][contrastOn=--color-course-1-fill] */
+  --color-course-2-fill:  #f2b64c;   /* [usage=fill] 橙 */
+  --color-course-2-on:    #191307;   /* [usage=text][textSafe][contrastOn=--color-course-2-fill] */
+  --color-course-3-fill:  #3dd9a6;   /* [usage=fill] 青绿 */
+  --color-course-3-on:    #0b1a14;   /* [usage=text][textSafe][contrastOn=--color-course-3-fill] */
+  --color-course-4-fill:  #f0a6c8;   /* [usage=fill] 品红 */
+  --color-course-4-on:    #1a0f15;   /* [usage=text][textSafe][contrastOn=--color-course-4-fill] */
+  --color-course-5-fill:  #7ccdf2;   /* [usage=fill] 天蓝 */
+  --color-course-5-on:    #0c1a22;   /* [usage=text][textSafe][contrastOn=--color-course-5-fill] */
+  --color-course-6-fill:  #f5e97a;   /* [usage=fill] 黄 */
+  --color-course-6-on:    #1a1a07;   /* [usage=text][textSafe][contrastOn=--color-course-6-fill] */
 
   /* ---- 2.4 图标（icon）--------------------------------------------------- */
   --color-icon-primary:   #f2f4f9;   /* [usage=icon] 非文本 UI 构件，阈值 ≥3:1 */
@@ -266,6 +302,26 @@
   --color-bg-warning-soft:#fdf6ee;   /* [usage=surface]【提案】同上 */
   --color-bg-danger-soft: #fdf2f2;   /* [usage=surface]【提案】同上 */
 
+  /* ---- 2.1' 万能墙内容色（wall content）—— 与暗色同名、不同取值 ---- */
+  --color-wall-mist-bg:       #E8F0F6; /* [usage=surface] 雾蓝底 */
+  --color-wall-mist-accent:   #A9BDCC; /* [usage=fill] 雾蓝强调 */
+  --color-wall-slate-bg:      #E4EBF2; /* [usage=surface] 灰蓝底 */
+  --color-wall-slate-accent:  #A7B7C8; /* [usage=fill] 灰蓝强调 */
+  --color-wall-oat-bg:        #F3EDE0; /* [usage=surface] 燕麦黄底 */
+  --color-wall-oat-accent:    #CBB990; /* [usage=fill] 燕麦黄强调 */
+  --color-wall-khaki-bg:      #EEE8DA; /* [usage=surface] 浅卡其底 */
+  --color-wall-khaki-accent:  #C5B38D; /* [usage=fill] 浅卡其强调 */
+  --color-wall-sage-bg:       #E9F0E9; /* [usage=surface] 鼠尾草绿底 */
+  --color-wall-sage-accent:   #A8BDA7; /* [usage=fill] 鼠尾草绿强调 */
+  --color-wall-teal-bg:       #E3EEEB; /* [usage=surface] 浅青绿底 */
+  --color-wall-teal-accent:   #A0BAB4; /* [usage=fill] 浅青绿强调 */
+  --color-wall-ink:           #25323D; /* [usage=text] 墙内容主文字 */
+  --color-wall-muted:         #4A5966; /* [usage=text] 墙内容次级文字 */
+  --color-wall-recruit-open-bg:  #eff8f4; /* [usage=surface] 招募中徽标底（亮色走 Badge 语义，保留同名令牌）*/
+  --color-wall-recruit-open-ink: #277e5a; /* [usage=text] 招募中徽标字 */
+  --color-wall-recruit-full-bg:  #f4f5f8; /* [usage=surface] 已满徽标底 */
+  --color-wall-recruit-full-ink: #4a5163; /* [usage=text] 已满徽标字 */
+
   /* ---- 2.2 文字 ---------------------------------------------------------- */
   --color-text-primary:   #1b1f2c;   /* [usage=text][textSafe] 标题与正文（on 白 16.42）*/
   --color-text-secondary: #4a5163;   /* [usage=text][textSafe] 次要信息（on 白 7.93）*/
@@ -288,6 +344,21 @@
   --color-state-success:          #29845e; /* [usage=fill] */
   --color-state-warning:          #af6226; /* [usage=fill] 警告不得仅靠色块，必须配图标（H=55°）*/
   --color-state-danger:           #c35253; /* [usage=fill] */
+
+  /* ---- 2.3' 课程色（course）—— 色弱友好（CUD/Okabe-Ito 取向，2026-10-18 所有者要求）----
+   * 与暗色同一语义名、不同取值：亮色用更深的填充 + 白字，保证与页面底有足够色差。 */
+  --color-course-1-fill:  #0072b2;   /* [usage=fill] 蓝 */
+  --color-course-1-on:    #ffffff;   /* [usage=text][textSafe][contrastOn=--color-course-1-fill] */
+  --color-course-2-fill:  #e69f00;   /* [usage=fill] 橙 */
+  --color-course-2-on:    #12141a;   /* [usage=text][textSafe][contrastOn=--color-course-2-fill] */
+  --color-course-3-fill:  #007a5a;   /* [usage=fill] 青绿 */
+  --color-course-3-on:    #ffffff;   /* [usage=text][textSafe][contrastOn=--color-course-3-fill] */
+  --color-course-4-fill:  #cc79a7;   /* [usage=fill] 品红 */
+  --color-course-4-on:    #12141a;   /* [usage=text][textSafe][contrastOn=--color-course-4-fill] */
+  --color-course-5-fill:  #56b4e9;   /* [usage=fill] 天蓝 */
+  --color-course-5-on:    #12141a;   /* [usage=text][textSafe][contrastOn=--color-course-5-fill] */
+  --color-course-6-fill:  #f0e442;   /* [usage=fill] 黄 */
+  --color-course-6-on:    #12141a;   /* [usage=text][textSafe][contrastOn=--color-course-6-fill] */
 
   /* ---- 2.4 图标 ---------------------------------------------------------- */
   --color-icon-primary:   #1b1f2c;   /* [usage=icon] */

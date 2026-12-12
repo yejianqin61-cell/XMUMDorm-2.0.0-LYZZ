@@ -17,6 +17,7 @@ const { assetUrl } = require('../utils/assets');
 const { simpleCache } = require('../utils/simpleCache');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
 const { prepareImageUpload } = require('../services/imageProcessing');
+const { requireCurrentTerms } = require('../services/termsAcceptance');
 
 const multer = require('multer');
 const path = require('path');
@@ -28,9 +29,11 @@ const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const extMap = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 // ponytail: Keep this CommonJS route self-contained until shared enums expose a CommonJS entrypoint.
+// ponytail: Keep this CommonJS route self-contained; sync these values if shared enums change, until they expose a CommonJS entrypoint.
 const DORM_AREAS = new Set(['LY1', 'LY2', 'LY4', 'LY5', 'LY6', 'LY7', 'LY8', 'LY9', 'D1', 'D2', 'D3', 'D4', 'D5']);
 const DELIVERY_METHODS = new Set(['pickup', 'delivery']);
 const MARKETPLACE_CHAT_MAX_LEN = 1200;
+const MARKETPLACE_CHAT_PAGE_SIZE = 100;
 
 function isValidDormArea(x) {
   return !!x && DORM_AREAS.has(String(x).toUpperCase());
@@ -70,6 +73,37 @@ function cleanText(input, maxLen) {
   const cleaned = sanitizeHtml(raw, { allowedTags: [], allowedAttributes: {} }).trim();
   if (!maxLen) return cleaned;
   return cleaned.length > maxLen ? cleaned.slice(0, maxLen) : cleaned;
+}
+
+function encodeChatCursor(row) {
+  return Buffer.from(JSON.stringify({ createdAt: row.created_at, id: Number(row.id) })).toString('base64url');
+}
+
+function decodeChatCursor(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    if (typeof value.createdAt !== 'string' || !Number.isInteger(Number(value.id)) || Number(value.id) <= 0) return null;
+    return { createdAt: value.createdAt, id: Number(value.id) };
+  } catch (_) {
+    return null;
+  }
+}
+
+function encodeThreadCursor(row) {
+  return Buffer.from(JSON.stringify({ lastMessageAt: row.last_message_at, id: Number(row.id) })).toString('base64url');
+}
+
+function decodeThreadCursor(raw) {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const value = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    if (value.lastMessageAt !== null && typeof value.lastMessageAt !== 'string') return null;
+    if (!Number.isInteger(Number(value.id)) || Number(value.id) <= 0) return null;
+    return { lastMessageAt: value.lastMessageAt, id: Number(value.id) };
+  } catch (_) {
+    return null;
+  }
 }
 
 function ensureUploadsDir(relDir) {
@@ -308,6 +342,85 @@ router.get('/items', async (req, res) => {
 });
 
 // ============================================
+// 我的发布（登录，只读归属列表）
+// GET /api/marketplace/me/items?page=1&pageSize=20
+// ============================================
+router.get('/me/items', authenticateToken, async (req, res) => {
+  try {
+    const page = clamp(toInt(req.query.page, 1), 1, 2000);
+    const pageSize = clamp(toInt(req.query.pageSize, 20), 1, 50);
+    const offset = (page - 1) * pageSize;
+    const rows = await query(
+      `SELECT
+         i.id, i.title, i.description, i.price, i.status,
+         i.delivery_method, i.dorm_area, i.tags_json, i.wants_count,
+         i.views_count, i.created_at,
+         c.slug AS category,
+         COALESCE(NULLIF(u.nickname, ''), u.username) AS sellerName,
+         u.avatar AS sellerAvatar,
+         img.file_path AS cover_path
+       FROM marketplace_items i
+       JOIN marketplace_categories c ON c.id = i.category_id
+       JOIN users u ON u.id = i.seller_user_id
+       LEFT JOIN (
+         SELECT ii.item_id, ii.file_path
+         FROM marketplace_item_images ii
+         JOIN (
+           SELECT item_id, MIN(sort_order) AS min_sort
+           FROM marketplace_item_images
+           GROUP BY item_id
+         ) x ON x.item_id = ii.item_id AND x.min_sort = ii.sort_order
+       ) img ON img.item_id = i.id
+       WHERE i.seller_user_id = ? AND i.deleted_at IS NULL
+       ORDER BY i.created_at DESC, i.id DESC
+       LIMIT ${pageSize + 1} OFFSET ${offset}`,
+      [req.user.id]
+    );
+
+    const list = (rows || []).slice(0, pageSize).map((row) => {
+      let tags = [];
+      if (row.tags_json) {
+        try {
+          const parsed = typeof row.tags_json === 'string' ? JSON.parse(row.tags_json) : row.tags_json;
+          tags = Array.isArray(parsed) ? parsed : [];
+        } catch (_) {
+          tags = [];
+        }
+      }
+      return {
+        id: row.id,
+        title: row.title,
+        description: row.description || '',
+        price: Number(row.price),
+        status: row.status,
+        delivery_method: row.delivery_method || 'pickup',
+        dorm_area: row.dorm_area || null,
+        tags,
+        category: row.category,
+        sellerName: row.sellerName,
+        sellerAvatar: assetUrl(row.sellerAvatar),
+        cover: assetUrl(row.cover_path),
+        wants_count: Number(row.wants_count) || 0,
+        views_count: Number(row.views_count) || 0,
+        created_at: row.created_at,
+      };
+    });
+
+    res.status(200).json({
+      status: 0,
+      message: 'ok',
+      data: { list, hasMore: (rows || []).length > pageSize, page, pageSize },
+    });
+  } catch (e) {
+    if (e.code === 'ER_NO_SUCH_TABLE') {
+      return res.status(503).json({ status: -1, message: '数据库缺少 marketplace 表，请先执行 migrations/026_marketplace.sql' });
+    }
+    console.error('marketplace my items error:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
+// ============================================
 // 详情（公开读 + 可选登录态）
 // ============================================
 router.get('/items/:id', async (req, res) => {
@@ -403,7 +516,7 @@ router.get('/items/:id', async (req, res) => {
 // ============================================
 // 发布（登录，multipart/form-data）
 // ============================================
-router.post('/items', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/items', authenticateToken, requireCurrentTerms, checkSanction, sensitiveWordFilter, (req, res, next) => {
   itemImagesUpload(req, res, (err) => {
     if (err) return res.status(400).json({ status: -1, message: err.message || '图片上传失败' });
     next();
@@ -848,6 +961,18 @@ router.get('/chat/threads', authenticateToken, async (req, res) => {
   try {
     const userId = Number(req.user.id);
     const limitNum = clamp(toInt(req.query.limit, 50), 1, 100);
+    const cursor = req.query.cursor == null ? null : decodeThreadCursor(req.query.cursor);
+    if (req.query.cursor != null && !cursor) return res.status(400).json({ status: -1, message: 'cursor 不合法' });
+    const cursorSql = cursor
+      ? cursor.lastMessageAt === null
+        ? ' AND t.last_message_at IS NULL AND t.id < ?'
+        : ' AND (t.last_message_at < ? OR (t.last_message_at = ? AND t.id < ?) OR t.last_message_at IS NULL)'
+      : '';
+    const params = cursor
+      ? cursor.lastMessageAt === null
+        ? [userId, userId, userId, userId, cursor.id]
+        : [userId, userId, userId, userId, cursor.lastMessageAt, cursor.lastMessageAt, cursor.id]
+      : [userId, userId, userId, userId];
 
     const rows = await query(
       `SELECT t.id, t.item_id, t.seller_user_id, t.buyer_user_id, t.last_message_at,
@@ -870,13 +995,16 @@ router.get('/chat/threads', authenticateToken, async (req, res) => {
          JOIN marketplace_items i ON i.id = t.item_id
          LEFT JOIN users sb ON sb.id = t.seller_user_id
          LEFT JOIN users bb ON bb.id = t.buyer_user_id
-        WHERE t.seller_user_id = ? OR t.buyer_user_id = ?
+        WHERE (t.seller_user_id = ? OR t.buyer_user_id = ?)${cursorSql}
         ORDER BY t.last_message_at DESC, t.id DESC
-        LIMIT ${limitNum}`,
-      [userId, userId, userId, userId]
+        LIMIT ${limitNum + 1}`,
+      params
     );
 
-    const list = (rows || []).map((r) => {
+    const pageRows = rows || [];
+    const hasMore = pageRows.length > limitNum;
+    const visibleRows = pageRows.slice(0, limitNum);
+    const list = visibleRows.map((r) => {
       const iAmSeller = Number(r.seller_user_id) === userId;
       const peer = iAmSeller
         ? { id: r.buyer_user_id, username: r.buyer_username, nickname: r.buyer_nickname, avatar: r.buyer_avatar }
@@ -896,7 +1024,11 @@ router.get('/chat/threads', authenticateToken, async (req, res) => {
       };
     });
 
-    res.status(200).json({ status: 0, message: 'ok', data: { list } });
+    res.status(200).json({
+      status: 0,
+      message: 'ok',
+      data: { list, hasMore, nextCursor: hasMore ? encodeThreadCursor(pageRows[limitNum - 1]) : null },
+    });
   } catch (e) {
     console.error('marketplace my chat threads error:', e);
     res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
@@ -908,12 +1040,20 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
   try {
     const threadId = toInt(req.params.threadId, 0);
     if (!threadId) return res.status(400).json({ status: -1, message: 'threadId 不合法' });
+    const cursor = req.query.cursor == null ? null : decodeChatCursor(req.query.cursor);
+    if (req.query.cursor != null && !cursor) return res.status(400).json({ status: -1, message: 'cursor 不合法' });
 
     const thRows = await query(
       `SELECT t.id, t.item_id, t.seller_user_id, t.buyer_user_id, t.seller_last_read_at, t.buyer_last_read_at,
-        i.title AS item_title
+        i.title AS item_title, i.price AS item_price, i.status AS item_status, i.deleted_at AS item_deleted_at,
+        (SELECT ii.file_path FROM marketplace_item_images ii
+          WHERE ii.item_id = i.id ORDER BY ii.sort_order ASC, ii.id ASC LIMIT 1) AS item_cover_path,
+        su.username AS seller_username, su.nickname AS seller_nickname, su.avatar AS seller_avatar,
+        bu.username AS buyer_username, bu.nickname AS buyer_nickname, bu.avatar AS buyer_avatar
        FROM marketplace_chat_threads t
        JOIN marketplace_items i ON i.id = t.item_id
+       LEFT JOIN users su ON su.id = t.seller_user_id
+       LEFT JOIN users bu ON bu.id = t.buyer_user_id
        WHERE t.id = ? LIMIT 1`,
       [threadId]
     );
@@ -922,17 +1062,25 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
     const isParticipant = Number(req.user.id) === Number(t.seller_user_id) || Number(req.user.id) === Number(t.buyer_user_id) || isAdmin(req);
     if (!isParticipant) return res.status(403).json({ status: -1, message: '无权限' });
 
+    const messageParams = [threadId];
+    const cursorWhere = cursor
+      ? ' AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))'
+      : '';
+    if (cursor) messageParams.push(cursor.createdAt, cursor.createdAt, cursor.id);
     const rows = await query(
       `SELECT m.id, m.thread_id, m.sender_user_id, m.content, m.created_at,
         u.username, u.nickname, u.avatar
        FROM marketplace_chat_messages m
        LEFT JOIN users u ON u.id = m.sender_user_id
-       WHERE m.thread_id = ?
-       ORDER BY m.created_at ASC, m.id ASC
-       LIMIT 500`,
-      [threadId]
+       WHERE m.thread_id = ?${cursorWhere}
+       ORDER BY m.created_at DESC, m.id DESC
+       LIMIT ${MARKETPLACE_CHAT_PAGE_SIZE + 1}`,
+      messageParams
     );
-    const list = (rows || []).map((r) => ({
+    const pageRows = rows || [];
+    const hasMore = pageRows.length > MARKETPLACE_CHAT_PAGE_SIZE;
+    const visibleRows = pageRows.slice(0, MARKETPLACE_CHAT_PAGE_SIZE).reverse();
+    const list = visibleRows.map((r) => ({
       id: r.id,
       sender_user_id: r.sender_user_id,
       sender: {
@@ -943,6 +1091,17 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
       content: r.content,
       created_at: r.created_at,
     }));
+
+    // 聊天页顶部要显示"在和谁聊、聊的是哪件商品"，以及对方读到哪里（显示"已读"）
+    const viewerIsSeller = Number(req.user.id) === Number(t.seller_user_id);
+    const viewerIsBuyer = Number(req.user.id) === Number(t.buyer_user_id);
+    const peerSide = viewerIsSeller ? 'buyer' : 'seller';
+    const peerId = peerSide === 'buyer' ? t.buyer_user_id : t.seller_user_id;
+    const peerUser = {
+      nickname: t[`${peerSide}_nickname`],
+      username: t[`${peerSide}_username`],
+    };
+    const peerAvatar = t[`${peerSide}_avatar`];
 
     res.status(200).json({
       status: 0,
@@ -956,8 +1115,25 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
           buyer_user_id: t.buyer_user_id,
           seller_last_read_at: t.seller_last_read_at,
           buyer_last_read_at: t.buyer_last_read_at,
+          role: viewerIsSeller ? 'seller' : viewerIsBuyer ? 'buyer' : null,
+          peer: {
+            id: peerId,
+            name: formatUserDisplayName(peerUser) || (peerSide === 'buyer' ? 'Buyer' : 'Seller'),
+            avatar: peerAvatar ? assetUrl(peerAvatar) : null,
+          },
+          peer_last_read_at: (peerSide === 'buyer' ? t.buyer_last_read_at : t.seller_last_read_at) || null,
+          item: {
+            id: t.item_id,
+            title: t.item_title || null,
+            price: t.item_price == null ? null : Number(t.item_price),
+            status: t.item_status || null,
+            cover: t.item_cover_path ? assetUrl(t.item_cover_path) : null,
+            available: !t.item_deleted_at,
+          },
         },
         list,
+        hasMore,
+        nextCursor: hasMore ? encodeChatCursor(pageRows[MARKETPLACE_CHAT_PAGE_SIZE - 1]) : null,
       },
     });
   } catch (e) {
@@ -1025,7 +1201,21 @@ router.post('/chat/threads/:threadId/read', authenticateToken, async (req, res) 
     } else {
       await query('UPDATE marketplace_chat_threads SET buyer_last_read_at = CURRENT_TIMESTAMP WHERE id = ?', [threadId]);
     }
-    res.status(200).json({ status: 0, message: 'ok', data: { thread_id: threadId } });
+    // 信箱联动：读了这个对话，信箱里这条对话的私信通知也算读了（只动自己的通知）。
+    // 尽力而为：失败不影响已读边界，信箱里点一下仍可手动消掉。
+    let notificationsRead = 0;
+    try {
+      const r = await query(
+        `UPDATE notifications SET is_read = 1
+          WHERE user_id = ? AND type = 'marketplace_chat' AND is_read = 0
+            AND JSON_EXTRACT(extra, '$.targetId') = ?`,
+        [req.user.id, threadId]
+      );
+      notificationsRead = Number((r && r.affectedRows) || 0);
+    } catch (err) {
+      console.warn('[marketplace chat read] notifications not updated:', err && (err.code || err.message || err));
+    }
+    res.status(200).json({ status: 0, message: 'ok', data: { thread_id: threadId, notifications_read: notificationsRead } });
   } catch (e) {
     console.error('marketplace chat read error:', e);
     res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });

@@ -15,11 +15,21 @@
       "expo-router",
       "expo-secure-store",
       "expo-localization",
+      "expo-notifications",
       "expo-font",
       "expo-image",
       "expo-asset",
-      ["expo-image-picker", { "photosPermission": "Allow photo selection for dish reviews", "cameraPermission": false, "microphonePermission": false }],
-      "@react-native-community/datetimepicker"
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow photo selection for dish reviews",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-sharing",
+      "./plugins/withSchoolNetworkSecurity"
     ],
     "ios": {
       "supportsTablet": true,

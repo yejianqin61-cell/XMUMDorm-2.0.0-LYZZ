@@ -47,6 +47,7 @@ jest.mock('../../../shared/api/auth', () => ({
 }));
 // 路由打桩（登录页成功后会 back/replace）
 jest.mock('expo-router', () => ({
+  usePathname: () => '/login',
   router: { canGoBack: jest.fn(() => false), back: jest.fn(), replace: jest.fn() },
 }));
 
@@ -163,9 +164,9 @@ describe('TC-P1-13-4A · 哪些失败算"会话不能用了"', () => {
     expect(isSessionInvalid('other')).toBe(false);
   });
 
-  it('映射到统一错误模型：会话类走 `permission`，凭据错走 `validation`', () => {
-    expect(authFailureToAppError('noToken').kind).toBe('permission');
-    expect(authFailureToAppError('expiredToken').kind).toBe('permission');
+  it('映射到统一错误模型：未登录走 `signin`，无权限走 `permission`，凭据错走 `validation`', () => {
+    expect(authFailureToAppError('noToken').kind).toBe('signin');
+    expect(authFailureToAppError('expiredToken').kind).toBe('signin');
     expect(authFailureToAppError('sanctioned').kind).toBe('permission');
     // 凭据错是"这一项填错了"，不是权限问题（否则文案会变成"切换账号"）
     expect(authFailureToAppError('badCredentials').kind).toBe('validation');
@@ -248,7 +249,7 @@ describe('TC-P1-13-6A · 集成：水合 / 登录 / 失效 / 登出', () => {
   });
 
   it('登录失败（后端 200 + 无 token）→ 保持 signedOut，⛔ 不写令牌', async () => {
-    loginApi.mockResolvedValue({ success: false, message: '密码错误' });
+    loginApi.mockResolvedValue({ success: false, httpStatus: 401, message: '密码错误' });
     const view = await renderApp(
       <SessionProvider>
         <Probe />
@@ -378,7 +379,7 @@ describe('TC-P1-13-7A · 登录页（最小链路）', () => {
     expect(view.getByTestId('login-password')).toBeTruthy();
   });
 
-  it('学号为空 → **不调接口**，就近报错', async () => {
+  it('学校邮箱为空 → 不调接口，以英文就近报错', async () => {
     const view = await renderApp(
       <SessionProvider>
         <LoginScreen />
@@ -387,7 +388,7 @@ describe('TC-P1-13-7A · 登录页（最小链路）', () => {
     await waitFor(() => expect(view.getByTestId('login-submit')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('login-submit'));
-    await waitFor(() => expect(view.getByText('这一项不能为空')).toBeTruthy());
+    await waitFor(() => expect(view.getByText('This field is required')).toBeTruthy());
     expect(loginApi).not.toHaveBeenCalled();
   });
 
@@ -406,8 +407,20 @@ describe('TC-P1-13-7A · 登录页（最小链路）', () => {
     expect(router.replace).toHaveBeenCalled();
   });
 
+  it('登录 HTTP 500 显示服务异常并记录状态，不提示密码错误', async () => {
+    loginApi.mockResolvedValue({ success: false, httpStatus: 500, message: '服务器错误' });
+    const view = await renderApp(<SessionProvider><LoginScreen /></SessionProvider>);
+    const user = require('@testing-library/react-native').userEvent.setup();
+    await user.type(view.getByTestId('login-identifier'), 'a@b.c');
+    await user.type(view.getByTestId('login-password'), 'pw');
+    await user.press(view.getByTestId('login-submit'));
+    expect(await view.findByText('The server could not complete your sign-in request')).toBeTruthy();
+    expect(view.queryByText('must satisfy: match')).toBeNull();
+    expect(readTokenSync()).toBeNull();
+  });
+
   it('提交失败 → 摘要区出现三段文案（走 `toErrorCopy`，⛔ 页面不写文案）', async () => {
-    loginApi.mockResolvedValue({ success: false, message: '密码错误' });
+    loginApi.mockResolvedValue({ success: false, httpStatus: 401, message: '密码错误' });
     const view = await renderApp(
       <SessionProvider>
         <LoginScreen />
@@ -417,6 +430,8 @@ describe('TC-P1-13-7A · 登录页（最小链路）', () => {
     await user.type(view.getByTestId('login-identifier'), 'a@b.c');
     await user.press(view.getByTestId('login-submit'));
     await waitFor(() => expect(view.getByTestId('login-summary')).toBeTruthy());
+    expect(view.getByText('Sign-in failed')).toBeTruthy();
+    expect(view.queryByText('登录失败')).toBeNull();
     expect(loginApi).toHaveBeenCalled();
   });
 });

@@ -19,6 +19,10 @@ const { simpleCache } = require('../utils/simpleCache');
 const { grantExp, revokeByRef, checkAndGrantPostPopularRewards, formatAuthorLevel } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
 const { isPostContentEligible, isCommentEligible } = require('../utils/expEligibility');
+const { requireCurrentTerms } = require('../services/termsAcceptance');
+const { inlineLimit } = require('../utils/sqlLimit');
+const { parseOptionalUser } = require('../utils/parseOptionalUser');
+const { POST_CONTENT_ORIGINS, normalizePostRepostSource } = require('../shared/constants/postAttribution');
 
 // 统一的文本清洗，防止 XSS 注入（去掉所有 HTML 标签，只保留纯文本）
 function cleanText(input) {
@@ -33,19 +37,6 @@ function cleanText(input) {
 // 辅助：当前用户是否为 admin
 function isAdmin(req) {
   return req.user && req.user.role === 'admin';
-}
-
-/** 从 Authorization 解析用户（可选，不抛错） */
-function parseOptionalUser(req) {
-  if (!req.headers.authorization) return null;
-  try {
-    const jwt = require('jsonwebtoken');
-    const token = (req.headers.authorization || '').split(' ')[1];
-    if (!token) return null;
-    return jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
-  } catch (_) {
-    return null;
-  }
 }
 
 /** 生成 URL slug（拉丁字母与数字） */
@@ -124,6 +115,8 @@ function attachPostExtra(rows, req) {
       title: row.title ?? null,
       content: row.content,
       type: row.type,
+      content_origin: row.content_origin ?? null,
+      repost_source: row.repost_source ?? null,
       created_at: row.created_at,
       updated_at: row.updated_at,
       hidden_by_admin: !!row.hidden_by_admin,
@@ -171,6 +164,8 @@ function mergePostRows(rows, req) {
         title: row.title ?? null,
         content: row.content,
         type: row.type,
+        content_origin: row.content_origin ?? null,
+        repost_source: row.repost_source ?? null,
         created_at: row.created_at,
         updated_at: row.updated_at,
         hidden_by_admin: !!row.hidden_by_admin,
@@ -201,7 +196,7 @@ function mergePostRows(rows, req) {
 // ============================================
 // 发布帖子（登录 + 可选图片，最多 3 张）
 // ============================================
-router.post('/', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiveWordFilter, (req, res, next) => {
   postImagesUpload(req, res, (err) => {
     if (err) {
       return res.status(400).json({
@@ -233,11 +228,23 @@ router.post('/', authenticateToken, checkSanction, sensitiveWordFilter, (req, re
       return res.status(400).json({ status: -1, message: '标题不能为空' });
     }
 
+    // Older clients omit the declaration; preserve unknown authorship instead of inventing it.
+    const contentOrigin = type === 'normal' ? req.body?.content_origin ?? null : null;
+    const rawSource = req.body?.repost_source;
+    const repostSource = contentOrigin === 'repost' ? normalizePostRepostSource(rawSource) : null;
+    if (type === 'normal' && (
+      (contentOrigin !== null && !POST_CONTENT_ORIGINS.includes(contentOrigin)) ||
+      (contentOrigin === null && rawSource != null) ||
+      (contentOrigin === 'repost' && repostSource === null)
+    )) {
+      return res.status(400).json({ status: -1, message: '请选择原创或转载，转载需填写有效来源' });
+    }
+
     let result;
     try {
       result = await query(
-        'INSERT INTO posts (user_id, title, content, type) VALUES (?, ?, ?, ?)',
-        [req.user.id, type === 'normal' ? title : null, content, type]
+        'INSERT INTO posts (user_id, title, content, type, content_origin, repost_source) VALUES (?, ?, ?, ?, ?, ?)',
+        [req.user.id, type === 'normal' ? title : null, content, type, contentOrigin, repostSource]
       );
     } catch (e) {
       // 数据库尚未迁移 title 字段时，给出明确提示（避免 500 迷惑）
@@ -246,6 +253,9 @@ router.post('/', authenticateToken, checkSanction, sensitiveWordFilter, (req, re
           status: -1,
           message: '数据库缺少 posts.title，请先执行迁移 migrations/013_posts_title.sql',
         });
+      }
+      if (e?.code === 'ER_BAD_FIELD_ERROR' && /content_origin|repost_source/.test(e.sqlMessage || '')) {
+        return res.status(503).json({ status: -1, message: '请先执行迁移 migrations/076_post_attribution.sql' });
       }
       throw e;
     }
@@ -329,7 +339,7 @@ router.post('/', authenticateToken, checkSanction, sensitiveWordFilter, (req, re
     const posterUid = req.user && req.user.id != null ? parseInt(req.user.id, 10) : 0;
     const likeUserParam = Number.isFinite(posterUid) && posterUid > 0 ? posterUid : 0;
     const rows = await query(
-      `SELECT p.id, p.user_id, p.title, p.content, p.type, p.created_at, p.updated_at, p.hidden_by_admin,
+      `SELECT p.id, p.user_id, p.title, p.content, p.type, p.content_origin, p.repost_source, p.created_at, p.updated_at, p.hidden_by_admin,
         u.id AS author_id, u.username AS author_username, u.nickname AS author_nickname, u.avatar AS author_avatar,
           u.level AS author_level, u.badge AS author_badge,
         u.level AS author_level, u.badge AS author_badge,
@@ -349,7 +359,7 @@ router.post('/', authenticateToken, checkSanction, sensitiveWordFilter, (req, re
       return res.status(200).json({
         status: 0,
         message: '发布成功！',
-        data: { id: postId, content, type, created_at: new Date().toISOString(), images: [] }
+        data: { id: postId, content, type, content_origin: contentOrigin, repost_source: repostSource, created_at: new Date().toISOString(), images: [] }
       });
     }
     const [withTags] = await enrichPostsWithTags([post]);
@@ -440,7 +450,7 @@ router.get('/', async (req, res) => {
       const detailParams = [likeUserParam, ...postIds];
       try {
         rows = await query(
-          `SELECT p.id, p.user_id, p.title, p.content, p.type, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
+          `SELECT p.id, p.user_id, p.title, p.content, p.type, p.content_origin, p.repost_source, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
           u.id AS author_id, u.username AS author_username, u.nickname AS author_nickname, u.avatar AS author_avatar,
           u.level AS author_level, u.badge AS author_badge,
           pi.file_path AS image_path, pi.sort_order,
@@ -458,7 +468,7 @@ router.get('/', async (req, res) => {
         // 兼容未执行 013 迁移：降级不查询 title，避免列表直接 500
         if (e && e.code === 'ER_BAD_FIELD_ERROR' && String(e.sqlMessage || '').includes("p.title")) {
           rows = await query(
-            `SELECT p.id, p.user_id, p.content, p.type, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
+            `SELECT p.id, p.user_id, p.content, p.type, p.content_origin, p.repost_source, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
             u.id AS author_id, u.username AS author_username, u.nickname AS author_nickname, u.avatar AS author_avatar,
           u.level AS author_level, u.badge AS author_badge,
             pi.file_path AS image_path, pi.sort_order,
@@ -496,6 +506,20 @@ router.get('/', async (req, res) => {
 // ============================================
 router.get('/tags', async (req, res) => {
   try {
+    const term = cleanText(req.query && req.query.q).slice(0, 100);
+    if (term) {
+      const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+      const like = `%${term}%`;
+      const rows = await query(
+        `SELECT id, slug, name_zh, name_en, created_at
+           FROM tags
+          WHERE name_zh LIKE ? OR name_en LIKE ? OR slug LIKE ?
+          ORDER BY created_at ASC, id ASC
+          LIMIT ${inlineLimit(limit, { fallback: 20, max: 50 })}`,
+        [like, like, like]
+      );
+      return res.status(200).json({ status: 0, message: 'ok', data: rows || [] });
+    }
     const ttlMs = Number(process.env.CACHE_TAGS_TTL_MS || 60 * 60 * 1000); // 60min
     const rows = await simpleCache.getOrSet('posts:tags:v1', ttlMs, async () => {
       return await query('SELECT id, slug, name_zh, name_en, created_at FROM tags ORDER BY created_at ASC, id ASC');
@@ -544,13 +568,10 @@ router.get('/hot-tags', async (req, res) => {
 });
 
 // ============================================
-// 创建标签（仅管理员）
+// 创建标签（登录用户；创建后立即公开）
 // ============================================
 router.post('/tags', authenticateToken, async (req, res) => {
   try {
-    if (!isAdmin(req)) {
-      return res.status(403).json({ status: -1, message: '仅管理员可创建标签 Admins only' });
-    }
     const nameZh = cleanText(req.body && req.body.name_zh).slice(0, 100);
     const nameEn = cleanText(req.body && req.body.name_en).slice(0, 100);
     if (!nameZh || !nameEn) {
@@ -563,6 +584,7 @@ router.post('/tags', authenticateToken, async (req, res) => {
       'INSERT INTO tags (slug, name_zh, name_en, created_by) VALUES (?, ?, ?, ?)',
       [slug, nameZh, nameEn, req.user.id]
     );
+    simpleCache.delete('posts:tags:v1');
     res.status(200).json({
       status: 0,
       message: '创建成功 Created',
@@ -688,7 +710,7 @@ router.get('/:id', async (req, res) => {
     let rows;
     try {
       rows = await query(
-        `SELECT p.id, p.user_id, p.title, p.content, p.type, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
+        `SELECT p.id, p.user_id, p.title, p.content, p.type, p.content_origin, p.repost_source, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
           u.id AS author_id, u.username AS author_username, u.nickname AS author_nickname, u.avatar AS author_avatar,
           u.level AS author_level, u.badge AS author_badge,
           pi.file_path AS image_path, pi.sort_order,
@@ -723,7 +745,7 @@ router.get('/:id', async (req, res) => {
     } catch (e) {
       if (e && e.code === 'ER_BAD_FIELD_ERROR' && String(e.sqlMessage || '').includes("p.title")) {
         rows = await query(
-          `SELECT p.id, p.user_id, p.content, p.type, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
+          `SELECT p.id, p.user_id, p.content, p.type, p.content_origin, p.repost_source, p.deleted_at, p.hidden_by_admin, p.created_at, p.updated_at,
             u.id AS author_id, u.username AS author_username, u.nickname AS author_nickname, u.avatar AS author_avatar,
           u.level AS author_level, u.badge AS author_badge,
             pi.file_path AS image_path, pi.sort_order,

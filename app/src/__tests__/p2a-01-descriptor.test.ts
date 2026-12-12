@@ -40,29 +40,32 @@ function validDescriptor(): PublishFormDescriptor {
       },
     ],
     submit: async () => ({ id: 7 }),
-    routeAfterSubmit: (result) => `/post/${(result as { id?: number })?.id ?? ''}`,
+    routeAfterSubmit: (result) => `/campus/${(result as { id?: number })?.id ?? ''}`,
   };
 }
 
 describe('P2A-01 发布描述符契约与缺口账本', () => {
   describe('TC-P2A-01-1A · 缺口账本与发布注册表一致', () => {
-    it('实际缺的恰好是注册表里 5 条 ready（不多不少）', () => {
+    it('万能墙发布在阶段 1 撤下后，就绪类型只剩 5 个且账本记着 wall', () => {
       expect(readyPublishIds().slice().sort()).toEqual([
         'clubActivity',
+        'clubPost',
         'confession',
         'errand',
         'marketplace',
         'wall',
       ]);
-      expect(missingDescriptorIds()).toEqual(['clubActivity']);
+      // 阶段 1（2026-11-02）：旧六卡表单撤下，自由帖/招募帖的真实发布还没做
+      expect(missingDescriptorIds()).toEqual(['wall']);
     });
 
     it('账本与实现一致（断言不抛）', () => {
       expect(() => assertDescriptorLedger()).not.toThrow();
     });
 
-    it('丙交付的四类描述符已注册，剩余缺口仍被登记', () => {
-      expect(Object.keys(PUBLISH_DESCRIPTORS).sort()).toEqual(['confession', 'errand', 'marketplace', 'wall']);
+    it('已交付的 5 类描述符不含万能墙，缺口账本写明 wall', () => {
+      expect(Object.keys(PUBLISH_DESCRIPTORS).sort()).toEqual(['clubActivity', 'clubPost', 'confession', 'errand', 'marketplace']);
+      expect(KNOWN_MISSING_DESCRIPTORS).toEqual(['wall']);
       expect(publish_missingEqualsLedger()).toBe(true);
     });
   });
@@ -156,15 +159,19 @@ describe('P2A-01 发布描述符契约与缺口账本', () => {
 
     it('去向：结果里的 route 优先，否则走 routeAfterSubmit', () => {
       const descriptor = validDescriptor();
-      expect(resolvePublishDestination(descriptor, { route: '/x' })).toBe('/x');
-      expect(resolvePublishDestination(descriptor, { id: 3 })).toBe('/post/3');
-      expect(resolvePublishDestination(descriptor, undefined)).toBe('/post/');
+      expect(resolvePublishDestination(descriptor, { route: '/market' })).toBe('/market');
+      expect(resolvePublishDestination(descriptor, { id: 3 })).toBe('/campus/3');
+      expect(resolvePublishDestination(descriptor, undefined)).toBe('/campus/');
     });
   });
 
   describe('getPublishDescriptor', () => {
-    it('未交付的 id 返回 undefined（宿主据此走"暂未开放"分支）', () => {
-      expect(getPublishDescriptor('clubActivity')).toBeUndefined();
+    it('已交付的社团活动返回描述符（宿主不再走暂未开放分支）', () => {
+      expect(getPublishDescriptor('clubActivity')).toBeDefined();
+    });
+
+    it('已交付的社团帖子返回描述符（宿主不再走暂未开放分支）', () => {
+      expect(getPublishDescriptor('clubPost' as never)).toBeDefined();
     });
 
     it('字段展平工具按分节顺序返回全部字段', () => {

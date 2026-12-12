@@ -52,7 +52,8 @@ export type IconTint =
   | 'danger'
   | 'success'
   | 'warning'
-  | 'onFill';
+  | 'onFill'
+  | 'onAccent';
 
 const TINT_TOKEN: Record<IconTint, DarkColorTokenName> = {
   primary: 'icon-primary',
@@ -63,6 +64,8 @@ const TINT_TOKEN: Record<IconTint, DarkColorTokenName> = {
   success: 'text-success',
   warning: 'text-warning',
   onFill: 'text-on-fill',
+  // 2026-10-18：「美团黄」填充块上的图标 —— 白字在黄底不达标，只能用 text-on-accent
+  onAccent: 'text-on-accent',
 };
 
 export type IconProps = {
@@ -70,6 +73,7 @@ export type IconProps = {
   source: IconComponent;
   size?: IconSizeTier;
   tint?: IconTint;
+  colorOverride?: string;
   /** 传 → 进无障碍树并读这个标签；不传 → **隐藏出无障碍树**（16.5-4） */
   label?: string;
   testID?: string;
@@ -79,11 +83,12 @@ export function Icon({
   source: IconSource,
   size = 'default',
   tint = 'primary',
+  colorOverride,
   label,
   testID,
 }: IconProps): React.ReactElement {
   const theme = useTheme();
-  const color = theme.color[TINT_TOKEN[tint]].value;
+  const color = colorOverride ?? theme.color[TINT_TOKEN[tint]].value;
   const px = theme.iconSize(ICON_SIZE_TIER[size]);
   const decorative = label === undefined;
 

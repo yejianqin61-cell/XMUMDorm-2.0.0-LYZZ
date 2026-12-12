@@ -40,6 +40,10 @@ import {
 } from '@/features/tools/schoolSystems';
 import { useSchoolSessions } from '@/features/tools/schoolSession';
 import { useMailboxBadge } from '@/features/mailbox/useUnread';
+import { MoodleWorkspaceHost, type MoodleWorkspaceHostLabels } from '@/features/tools/moodle/WorkspaceHost';
+import { moodleStatusLabels } from '@/features/tools/moodle/statusLabels';
+import { safeMoodleReadUrl } from '@/features/tools/moodle/detail';
+import { clearMoodleReminders, replaceMoodleReminders } from '@/features/tools/reminders/native';
 
 export default function SchoolSystemScreen(): React.ReactElement {
   const params = useLocalSearchParams<{ id?: string }>();
@@ -55,6 +59,8 @@ export default function SchoolSystemScreen(): React.ReactElement {
 
   /** `null` = 还没读过；`rows` 为空 = 这一页没有表 */
   const [schedule, setSchedule] = React.useState<{ rowCount: number; text: string } | null>(null);
+  /** 自动读表在**每一页**都会跑（含登录页、错误页）→「没读到」只在用户亲手点了读表时才说，⛔ 不对自动读表报空 */
+  const manualRead = React.useRef(false);
 
   // 降级为系统浏览器：副作用放 effect 里，⛔ 不在渲染期调 Linking
   React.useEffect(() => {
@@ -62,6 +68,48 @@ export default function SchoolSystemScreen(): React.ReactElement {
       void Linking.openURL(system.startUrl);
     }
   }, [system, mode]);
+
+  const moodleLabels = React.useMemo<MoodleWorkspaceHostLabels>(() => {
+    const status = moodleStatusLabels(t);
+    return {
+      firstLogin: t('tools.moodle.firstLogin'), restoredNative: t('tools.moodle.restoredNative'),
+      nativeWorkspace: t('tools.moodle.nativeWorkspace'), login: t('tools.moodle.login'),
+      sync: t('tools.moodle.sync'), cancel: t('tools.moodle.cancel'),
+      confirmSelection: t('tools.moodle.confirmSelection'), chooseCourses: t('tools.moodle.chooseCourses'),
+      courses: t('tools.moodle.courses'), allTypes: t('tools.moodle.allTypes'),
+      switchCourse: t('tools.moodle.switchCourse'), empty: t('tools.moodle.empty'),
+      original: t('tools.moodle.original'), details: t('tools.moodle.details'), unknownSection: t('tools.moodle.unknownSection'),
+      maintenance: t('tools.moodle.maintenance'),
+      offline: t('tools.moodle.offline'),
+      phase: status.phase,
+      failure: status.failure,
+      moduleType: status.moduleType, back: t('action.back'),
+      clear: t('tools.moodle.clear'), backToNative: t('tools.moodle.backToNative'),
+      deadlines: t('tools.moodle.deadlines'), noDeadlines: t('tools.moodle.noDeadlines'),
+      otherEvents: t('tools.moodle.otherEvents'),
+      eventType: status.eventType,
+      actionableStatus: status.actionableStatus,
+      deadlineBucket: status.deadlineBucket,
+      detailStatus: status.detailStatus, reminderStatus: (value) => {
+        if (value === 'planned') return t('tools.moodle.reminders.planned');
+        if (value === 'partial') return t('tools.moodle.reminders.partial');
+        if (value === 'denied') return t('tools.moodle.reminders.denied');
+        if (value === 'stale') return t('tools.moodle.reminders.stale');
+        if (value === 'cleared') return t('tools.moodle.reminders.cleared');
+        if (value === 'failed') return t('tools.moodle.reminders.failed');
+        return t('tools.moodle.reminders.unavailable');
+      },
+      locked: t('tools.moodle.locked'), fileUnknown: t('tools.moodle.fileUnknown'),
+      fileMetadata: (file) => t('tools.moodle.fileMetadata', { mime: file.mimeType ?? '—', size: file.size ?? '—' }),
+      submissionStatus: status.submissionStatus, gradingStatus: status.gradingStatus,
+      formatTime: (value) => new Date(value).toLocaleString(),
+    };
+  }, [t]);
+
+  const openMoodleOriginal = React.useCallback((url: string) => {
+    const safe = safeMoodleReadUrl(url) ?? safeMoodleReadUrl(url, true);
+    if (safe) void Linking.openURL(safe);
+  }, []);
 
   if (!system) {
     return <Redirect href="/tools" />;
@@ -103,7 +151,7 @@ export default function SchoolSystemScreen(): React.ReactElement {
               label={t('tools.readSchedule')}
               variant="link"
               size="small"
-              onPress={() => webRef.current?.readSchedule()}
+              onPress={() => { manualRead.current = true; webRef.current?.readSchedule(); }}
             />
           ) : null}
           <IconButton
@@ -141,7 +189,16 @@ export default function SchoolSystemScreen(): React.ReactElement {
         </View>
       ) : null}
 
-      {mode === 'webview' ? (
+      {system.id === 'moodle' ? (
+        <View testID="webview-moodle" style={{ flex: 1 }}>
+          <MoodleWorkspaceHost labels={moodleLabels} onOpenOriginal={openMoodleOriginal}
+            onReminderPlan={async (plan) => replaceMoodleReminders(plan, {
+              title: t('tools.reminders.moodle.title'), body: t('tools.reminders.moodle.body'),
+            })}
+            onClearReminders={clearMoodleReminders}
+            onSessionProbe={(probe) => { void sessions.markProbe('moodle', probe); }} />
+        </View>
+      ) : mode === 'webview' ? (
         <SchoolSystemWebView
           ref={webRef}
           testID={`webview-${system.id}`}
@@ -153,6 +210,9 @@ export default function SchoolSystemScreen(): React.ReactElement {
           }}
           onScheduleMessage={(raw) => {
             const extracted = extractScheduleFromMessage(raw);
+            const found = !!extracted && extracted.rows.length > 1;
+            if (!found && !manualRead.current) return;
+            manualRead.current = false;
             // 行 → 制表符文本（给 `T-03` 的预览接口用；⛔ 不在本页解析课程）
             setSchedule(
               extracted && extracted.rows.length > 1

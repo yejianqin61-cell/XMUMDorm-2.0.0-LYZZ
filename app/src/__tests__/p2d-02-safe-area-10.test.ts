@@ -46,7 +46,7 @@ describe('P2D-02 安全区 10 条清单', () => {
   });
 
   it('第 2 条 · 底部留白归属唯一：`bottomMode:"tabbar"` 必须传 `tabBarHeight`（⛔ 不双倍）', () => {
-    for (const file of ['index.tsx', 'tools.tsx', 'campus.tsx', 'me.tsx']) {
+    for (const file of ['index.tsx', 'tools.tsx', 'mailbox.tsx', 'me.tsx']) {
       const code = stripComments(readApp(path.join('(tabs)', file)));
       // `me.tsx` 是一行转发壳 → 跟到页面组合再断言（同 P2B-01 的处理）
       const forwarded = code.match(/from '@\/([^']+)'/);
@@ -56,6 +56,12 @@ describe('P2D-02 安全区 10 条清单', () => {
     }
     // 原生 Tab 栏高度只在一处定义，四屏共用
     expect(stripComments(readApp(path.join('(tabs)', '_layout.tsx')))).toContain('TAB_BAR_CLEARANCE');
+  });
+
+  it('第 2 条 · 消息改为一级 Tab 后，列表复用唯一 Tab 栏净空（⛔ 沿用旧全屏模式）', () => {
+    const mailbox = stripComments(read(path.join('features', 'mailbox', 'MailboxScreen.tsx')));
+    expect(mailbox).toContain('bottomMode="tabbar"');
+    expect(mailbox).toContain('tabBarHeight={TAB_BAR_HEIGHT}');
   });
 
   it('第 4 条 · 键盘：走容器显式计算（⛔ 不用 `KeyboardAvoidingView` 的隐式行为）', () => {
@@ -85,7 +91,7 @@ describe('P2D-02 安全区 10 条清单', () => {
     expect(layout).toMatch(/scheme === 'dark' \? 'light' : 'dark'/);
   });
 
-  it('第 6 条 · 大屏（`sw≥600dp`）：**只有两处读宽度**，未见断点式布局 → 未验', () => {
+  it('第 6 条 · 大屏（`sw≥600dp`）：窗口尺寸读取已登记，平板断点仍未验', () => {
     const walk = (dir: string, out: string[] = []): string[] => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.name === '__tests__') continue;
@@ -95,15 +101,26 @@ describe('P2D-02 安全区 10 条清单', () => {
       }
       return out;
     };
-    const widthReaders = walk(SRC_ROOT)
+    const windowReaders = walk(SRC_ROOT)
       .filter((file) => /useWindowDimensions|Dimensions\.get/.test(fs.readFileSync(file, 'utf8')))
       .map((file) => path.relative(SRC_ROOT, file))
       .sort();
     // ⚠️ 这是**事实登记**而不是"合格判定"：读宽度 ≠ 做了大屏布局。
     //    台账里第 6 条标 `❌ 未验`；若将来真的做了断点布局，这里会红，逼着同步改台账。
-    expect(widthReaders).toEqual([
+    expect(windowReaders).toEqual([
       path.join('components', 'ui', 'BannerSlot.tsx'),
+      // 2026-10-18：O06 BottomSheet 读窗口**高度**算半屏高度，不参与宽度断点
+      path.join('components', 'ui', 'BottomSheet.tsx'),
+      // 第四轮：商品图全屏看图按窗口宽度分页（全屏弹层，不是大屏断点布局）
+      path.join('components', 'ui', 'ImageViewer.tsx'),
       path.join('components', 'ui', 'Screen.tsx'),
+      // LoginLayout 按窗口尺寸安排品牌画，不等于实现平板断点。
+      path.join('features', 'auth', 'LoginLayout.tsx'),
+      // 2026-10-31：树洞详情全屏看图器按窗口宽度分页/对齐（全屏弹层，不是大屏断点布局）
+      path.join('features', 'campus', 'TreeholeMedia.tsx'),
+      // 2026-11-09：阶段 2 文字海报按窗口宽度决定行宽 / 预览列数（不是平板断点布局）
+      path.join('features', 'campus', 'WallPosterBody.tsx'),
+      path.join('features', 'campus', 'WallPosterLab.tsx'),
     ]);
   });
 

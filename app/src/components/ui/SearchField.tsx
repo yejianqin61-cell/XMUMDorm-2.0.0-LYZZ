@@ -24,6 +24,8 @@ export type SearchFieldProps = {
   onChangeText?: (next: string) => void;
   placeholder?: string;
   appearance?: SearchFieldAppearance;
+  /** 展开即聚焦（"就地展开"搜索用） */
+  autoFocus?: boolean;
   /** 提交检索（键盘回车 / 点搜索图标） */
   onSubmit?: () => void;
   /** 清除按钮的读屏标签（默认"清除"） */
@@ -37,6 +39,7 @@ export function SearchField({
   onChangeText,
   placeholder,
   appearance = 'inline',
+  autoFocus = false,
   onSubmit,
   clearLabel = '清除',
   style,
@@ -55,7 +58,7 @@ export function SearchField({
           gap: theme.space('space_2'),
           paddingHorizontal: theme.space('space_3'),
           minHeight: theme.touchTarget,
-          backgroundColor: theme.color['bg-sunken'].value,
+          backgroundColor: theme.color['bg-sunken']['value'],
           borderRadius: theme.radius('radius_full'),
         },
         appearance === 'full' ? { alignSelf: 'stretch' } : null,
@@ -65,16 +68,18 @@ export function SearchField({
       {/* 装饰性图标：不给 label → 不进无障碍树（A06 的 a11y 二选一） */}
       <Icon source={Search} size="body" tint="secondary" />
       <TextInput
+        testID={testID ? `${testID}-input` : undefined}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={theme.color['text-muted'].value}
+        placeholderTextColor={theme.color['text-muted']['value']}
         onSubmitEditing={onSubmit}
         returnKeyType="search"
         allowFontScaling
+        autoFocus={autoFocus}
         accessibilityLabel={placeholder ?? '搜索'}
         accessibilityRole="search"
-        style={{ flex: 1, color: theme.color['text-primary'].value }}
+        style={{ flex: 1, color: theme.color['text-primary']['value'] }}
       />
       {hasText ? (
         <Pressable

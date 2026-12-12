@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import * as React from 'react';
-import { waitFor } from '@testing-library/react-native';
+import { fireEvent, waitFor } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
 import { zh } from '@/i18n';
@@ -35,9 +35,44 @@ import { unreadStore } from '@/features/mailbox/unread';
 import { secondaryTabStore } from '@/features/navigation/secondaryTabs';
 import { clearToken } from '@/features/auth/tokenStore';
 
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+  useRouter: () => ({ push: mockPush, replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
 }));
+
+/**
+ * pager 的**原生容器**替身（⛔ 不是业务替身）。
+ *
+ * 为什么要替：真机上翻页靠原生手势，Jest 里既没有手势也没有原生实例，
+ * 而 `setPage` 是 `PagerView` 类的**实例字段**（不在 prototype 上）→ 外部 spy 不到。
+ * 替身只替换"那个原生容器"：children 照常渲染，被测的**是我们接的线**
+ * （点 Tab 是否调用了翻页、翻页回调是否回写了选中态）。
+ */
+jest.mock('@/features/auth/session', () => ({ useSession: () => ({ isSignedIn: true, status: 'signedIn' }) }));
+jest.mock('react-native-pager-view', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  const setPage = jest.fn();
+  const lastProps: { current: Record<string, unknown> } = { current: {} };
+  /**
+   * ⚠️ 必须是**函数组件 + forwardRef**，不能是 class：实测 class 形态的替身会让
+   * 同一文件里的**第二次**渲染查不到任何节点（P1-08 记的并发根污染，症状一样）。
+   */
+  const MockPagerView = React.forwardRef(function MockPagerView(
+    props: Record<string, unknown>,
+    ref: React.Ref<{ setPage: typeof setPage }>
+  ) {
+    React.useImperativeHandle(ref, () => ({ setPage }));
+    lastProps.current = props;
+    return React.createElement(View, { testID: 'me-content-pager' }, props.children as never);
+  });
+  return {
+    __esModule: true,
+    default: MockPagerView,
+    __setPage: setPage,
+    __lastProps: lastProps,
+  };
+});
 jest.mock('../../../shared/api/users', () => ({ getMe: jest.fn() }));
 jest.mock('../../../shared/api/todos', () => ({ getTodayTodos: jest.fn() }));
 jest.mock('../../../shared/api/schedule', () => ({ getScheduleWeek: jest.fn() }));
@@ -84,11 +119,12 @@ beforeEach(async () => {
   }
   api.users.getMe.mockResolvedValue(PROFILE);
   api.todos.getTodayTodos.mockResolvedValue({ total: 4, completed: 1, active: 3, topItems: [{ id: 9, title: '交作业' }] });
-  api.schedule.getScheduleWeek.mockResolvedValue(WEEK_PAYLOAD);
+  api.schedule.getScheduleWeek.mockImplementation(async (week: number) => ({ ...WEEK_PAYLOAD, week }));
   api.notifications.getUnreadSummary.mockResolvedValue({ total: 2, byType: {}, byModule: {}, byCategory: {} });
   await clearToken();
   unreadStore.reset();
   secondaryTabStore.clear();
+  mockPush.mockReset();
 });
 
 describe('P2C-03 M-01 我的仪表盘', () => {
@@ -193,32 +229,54 @@ describe('P2C-03 M-01 我的仪表盘', () => {
     });
   });
 
-  describe('TC-P2C-03-4A · 页面：四块内容都在', () => {
-    it('资料卡 + 等级 + 经验 + 三格指标 + 课程 + 待办', async () => {
+  describe('TC-P2C-03-4A · 页面：身份、内容与管理入口', () => {
+    it('资料卡 + 顶栏编辑/设置 + 四个内容 Tab；入口列表已撤下', async () => {
       const view = await renderApp(<MeScreen />);
 
       await waitFor(() => expect(view.getByTestId('me-profile')).toBeTruthy());
       expect(view.getByText('小明')).toBeTruthy();
       expect(view.getByTestId('me-level-level').props.children).toBe('3');
       expect(view.getByTestId('me-exp-text').props.children).toBe('20/500');
-      expect(view.getByTestId('me-stat-unread')).toBeTruthy();
-      expect(view.getByTestId('me-stat-todos')).toBeTruthy();
-      expect(view.getByTestId('me-stat-courses')).toBeTruthy();
-      await waitFor(() => expect(view.getByTestId('me-todo-9')).toBeTruthy());
-      expect(view.getByText('交作业')).toBeTruthy();
-    });
-  });
+      expect(view.queryByTestId('me-metrics')).toBeNull();
+      expect(view.queryByTestId('me-course-first')).toBeNull();
+      expect(view.queryByTestId('me-todo-9')).toBeNull();
+      fireEvent.press(view.getByTestId('me-edit-entry'));
+      expect(mockPush).toHaveBeenCalledWith('/me/edit');
+      fireEvent.press(view.getByTestId('me-settings-entry'));
+      expect(mockPush).toHaveBeenCalledWith('/me/settings');
+      // 四个内容 Tab 已提升到主页（C-05 拍板）
+      expect(view.getByTestId('me-content-tabs')).toBeTruthy();
+      expect(view.getByTestId('top-tab-posts')).toBeTruthy();
+      expect(view.getByTestId('top-tab-marketplace')).toBeTruthy();
+      expect(view.getByTestId('top-tab-errands')).toBeTruthy();
+      expect(view.getByTestId('top-tab-reviews')).toBeTruthy();
+      // 入口列表整体撤下，⛔ 不再有通往子页面的行
+      expect(view.queryByTestId('me-entry-posts')).toBeNull();
+      expect(view.queryByTestId('me-entry-settings')).toBeNull();
+      expect(view.queryByTestId('me-entry-about')).toBeNull();
 
-  describe('TC-P2C-03-5A · 分区降级：一块挂了不吞整页', () => {
-    it('待办接口失败 → 只有待办那格显示错误行，资料卡照常', async () => {
-      api.todos.getTodayTodos.mockRejectedValue({ kind: 'offline' });
-      const view = await renderApp(<MeScreen />);
+      /**
+       * 双向同步 —— **复用上面那次渲染**，⛔ 不新开一个 it 再渲染一次：
+       * 实测本文件里连续第二次 `renderApp` 会得到一棵**空树**（连最简 View 也空），
+       * 与 `helpers/renderApp` 头部记的并发根污染同源 —— 纪律是"一个 it 只渲染一次"。
+       */
+      const pager = require('react-native-pager-view') as {
+        __setPage: jest.Mock;
+        __lastProps: { current: { onPageSelected?: (e: { nativeEvent: { position: number } }) => void } };
+      };
 
-      await waitFor(() => expect(view.getByTestId('me-todos-failed')).toBeTruthy());
-      expect(view.getByText(zh['me.section.failed'])).toBeTruthy();
-      // 资料卡与课程**不受影响**
-      expect(view.getByTestId('me-profile')).toBeTruthy();
-      expect(view.getByText('小明')).toBeTruthy();
+      // 正向：点「二手」（第 1 页）
+      fireEvent.press(view.getByTestId('top-tab-marketplace'));
+      expect(pager.__setPage).toHaveBeenCalledWith(1);
+
+      // 反向：pager 滑到第 2 页 → Tab 条选中「跑腿」，其余落选
+      const onPageSelected = pager.__lastProps.current.onPageSelected;
+      expect(typeof onPageSelected).toBe('function');
+      onPageSelected?.({ nativeEvent: { position: 2 } });
+      await waitFor(() =>
+        expect(view.getByTestId('top-tab-errands').props.accessibilityState).toEqual({ selected: true })
+      );
+      expect(view.getByTestId('top-tab-posts').props.accessibilityState).toEqual({ selected: false });
     });
   });
 

@@ -29,6 +29,7 @@ const { assetUrl } = require('../utils/assets');
 const { uploadBuffer } = require('../services/objectStorage');
 const { prepareImageUpload } = require('../services/imageProcessing');
 const { simpleCache } = require('../utils/simpleCache');
+const { parseOptionalUser } = require('../utils/parseOptionalUser');
 const { grantExp } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
 const { isQualityReview } = require('../utils/expEligibility');
@@ -214,18 +215,8 @@ function isAdmin(req) {
 
 /** 可选登录：若有 Authorization 则解析出 req.user，否则 req.user 为 null */
 function optionalAuth(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  if (!token) {
-    req.user = null;
-    return next();
-  }
-  const jwt = require('jsonwebtoken');
-  const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    req.user = err ? null : decoded;
-    next();
-  });
+  req.user = parseOptionalUser(req);
+  next();
 }
 
 /** 校验当前用户是否为某店铺的店主 */
@@ -1656,7 +1647,7 @@ router.get('/my-reviews', authenticateToken, async (req, res) => {
     const offset = (page - 1) * pageSize;
     const limitNum = Number(pageSize) + 1;
     const offsetNum = Number(offset);
-    if (!Number.isInteger(limitNum) || limitNum < 1 || !Number.isInteger(offsetNum) || offsetNum < 0) {
+    if (!Number.isInteger(limitNum) || limitNum < 1 || !Number.isSafeInteger(offsetNum) || offsetNum < 0) {
       return res.status(400).json({ status: -1, message: '分页参数无效' });
     }
     const [rows, totalRows] = await Promise.all([
@@ -1668,7 +1659,7 @@ router.get('/my-reviews', authenticateToken, async (req, res) => {
        INNER JOIN products p ON p.id = pc.product_id AND p.deleted_at IS NULL
        INNER JOIN shops s ON s.id = p.shop_id AND s.deleted_at IS NULL
        WHERE pc.user_id = ? AND pc.parent_id IS NULL AND pc.deleted_at IS NULL
-       ORDER BY pc.created_at DESC
+       ORDER BY pc.created_at DESC, pc.id DESC
        LIMIT ${limitNum} OFFSET ${offsetNum}`,
       [req.user.id]),
       query(
@@ -1785,12 +1776,13 @@ router.delete('/products/:productId/favorite', authenticateToken, async (req, re
 /** 我的收藏列表（用于个人主页收藏栏，缩略卡片：商品图+名称+店铺） */
 router.get('/my-favorites', authenticateToken, async (req, res) => {
   try {
+    res.set('Cache-Control', 'private, no-store');
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize, 10) || 20));
     const offset = (page - 1) * pageSize;
     const limitNum = Number(pageSize) + 1;
     const offsetNum = Number(offset);
-    if (!Number.isInteger(limitNum) || limitNum < 1 || offsetNum < 0) {
+    if (!Number.isInteger(limitNum) || limitNum < 1 || !Number.isSafeInteger(offsetNum) || offsetNum < 0) {
       return res.status(400).json({ status: -1, message: '分页参数无效' });
     }
     const [rows, totalRows] = await Promise.all([
@@ -1802,7 +1794,7 @@ router.get('/my-favorites', authenticateToken, async (req, res) => {
        INNER JOIN products p ON p.id = pf.product_id AND p.deleted_at IS NULL
        INNER JOIN shops s ON s.id = p.shop_id AND s.deleted_at IS NULL
        WHERE pf.user_id = ?
-       ORDER BY pf.created_at DESC
+       ORDER BY pf.created_at DESC, pf.product_id DESC
        LIMIT ${limitNum} OFFSET ${offsetNum}`,
       [req.user.id]),
       query(

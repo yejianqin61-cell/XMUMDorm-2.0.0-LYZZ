@@ -20,7 +20,7 @@ const authenticateToken = require('../middleware/auth');
 const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const { createNotification, createNotificationBatch } = require('../services/notificationService');
-const jwt = require('jsonwebtoken');
+const { parseOptionalUser } = require('../utils/parseOptionalUser');
 const { assetUrl } = require('../utils/assets');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
 const { prepareImageUpload } = require('../services/imageProcessing');
@@ -31,17 +31,6 @@ const ExcelJS = require('exceljs');
 
 const CLUB_CATEGORIES = new Set(['music', 'tech', 'culture', 'sport', 'art']);
 const ACTIVITY_STATUS = new Set(['upcoming', 'ongoing', 'ended']);
-
-function parseOptionalUser(req) {
-  if (!req.headers.authorization) return null;
-  try {
-    const token = (req.headers.authorization || '').split(' ')[1];
-    if (!token) return null;
-    return jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
-  } catch (_) {
-    return null;
-  }
-}
 
 function viewerIsSiteAdmin(viewer) {
   return !!(viewer && String(viewer.role || '') === 'admin');
@@ -283,6 +272,16 @@ async function getViewerLikedMap(userId, targetType, ids) {
     [userId, targetType, ...ids]
   );
   return new Map((rows || []).map((r) => [Number(r.target_id), true]));
+}
+
+
+/** Mutation acknowledgements use a fresh database count; clients never infer it locally. */
+async function getClubLikeCount(targetType, targetId) {
+  const rows = await query(
+    'SELECT COUNT(*) AS c FROM club_likes WHERE target_type = ? AND target_id = ?',
+    [targetType, targetId]
+  );
+  return Number(rows?.[0]?.c || 0);
 }
 
 async function userCanManageClub(userId, clubId) {
@@ -798,6 +797,45 @@ router.post('/:id/members', authenticateToken, async (req, res, next) => {
 });
 
 // =========================
+// Remove member (club admin or site admin)
+// DELETE /api/clubs/:id/members/:userId
+// =========================
+router.delete('/:id/members/:userId', authenticateToken, async (req, res, next) => {
+  try {
+    const clubId = toInt(req.params.id, 0);
+    const targetUserId = toInt(req.params.userId, 0);
+    const requesterId = Number(req.user?.id);
+    if (!clubId || !targetUserId || !requesterId) {
+      return res.status(400).json({ status: -1, message: '参数错误' });
+    }
+    const canManage = isSiteAdmin(req) || (await userCanManageClub(requesterId, clubId));
+    if (!canManage) return res.status(403).json({ status: -1, message: '无权限' });
+
+    const members = await query(
+      'SELECT user_id, role FROM club_members WHERE club_id = ? AND user_id = ? LIMIT 1',
+      [clubId, targetUserId]
+    );
+    const member = members && members[0];
+    if (!member) return res.status(404).json({ status: -1, message: '成员不存在' });
+
+    if (String(member.role) === 'admin') {
+      const adminRows = await query(
+        "SELECT COUNT(*) AS c FROM club_members WHERE club_id = ? AND role = 'admin'",
+        [clubId]
+      );
+      if (Number(adminRows?.[0]?.c || 0) <= 1) {
+        return res.status(400).json({ status: -1, message: '不能移除最后一个社团管理员' });
+      }
+    }
+
+    await query('DELETE FROM club_members WHERE club_id = ? AND user_id = ? LIMIT 1', [clubId, targetUserId]);
+    return res.json({ status: 0, data: { userId: targetUserId, removed: true } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// =========================
 // Create activity (club admin or site admin)
 // POST /api/clubs/:id/activities
 // JSON body 或 multipart/form-data（字段 + 最多 4 张 images）
@@ -955,9 +993,11 @@ router.post('/likes/toggle', authenticateToken, async (req, res, next) => {
     const liked = !!(rows && rows[0]);
     if (liked) {
       await query('DELETE FROM club_likes WHERE user_id = ? AND target_type = ? AND target_id = ? LIMIT 1', [userId, targetType, targetId]);
-      return res.json({ status: 0, data: { liked: false } });
+      const count = await getClubLikeCount(targetType, targetId);
+      return res.json({ status: 0, data: { targetType, targetId, liked: false, count } });
     }
     await query('INSERT INTO club_likes (user_id, target_type, target_id) VALUES (?, ?, ?)', [userId, targetType, targetId]);
+    const count = await getClubLikeCount(targetType, targetId);
     // 通知社团管理员
     try {
       let clubId = null;
@@ -976,7 +1016,7 @@ router.post('/likes/toggle', authenticateToken, async (req, res, next) => {
         }
       }
     } catch (_) {}
-    return res.json({ status: 0, data: { liked: true } });
+    return res.json({ status: 0, data: { targetType, targetId, liked: true, count } });
   } catch (e) {
     next(e);
   }
@@ -998,9 +1038,13 @@ router.post('/:id/follow', authenticateToken, async (req, res, next) => {
     const following = !!(rows && rows[0]);
     if (following) {
       await query('DELETE FROM club_follows WHERE user_id = ? AND club_id = ? LIMIT 1', [userId, clubId]);
-      return res.json({ status: 0, data: { following: false } });
+      const followerRows = await query('SELECT COUNT(*) AS c FROM club_follows WHERE club_id = ?', [clubId]);
+      const followers = Number(followerRows?.[0]?.c || 0);
+      return res.json({ status: 0, data: { clubId, following: false, followers } });
     }
     await query('INSERT INTO club_follows (user_id, club_id) VALUES (?, ?)', [userId, clubId]);
+    const followerRows = await query('SELECT COUNT(*) AS c FROM club_follows WHERE club_id = ?', [clubId]);
+    const followers = Number(followerRows?.[0]?.c || 0);
     // 通知社团管理员
     try {
       const admins = await query('SELECT user_id FROM club_members WHERE club_id = ? AND role = ?', [clubId, 'admin']);
@@ -1009,7 +1053,7 @@ router.post('/:id/follow', authenticateToken, async (req, res, next) => {
         createNotificationBatch(adminIds, { type: 'club_follow', fromUserId: userId, extra: { targetType: 'club', targetId: clubId, targetPath: `/about/club/${clubId}` } }).catch(() => {});
       }
     } catch (_) {}
-    return res.json({ status: 0, data: { following: true } });
+    return res.json({ status: 0, data: { clubId, following: true, followers } });
   } catch (e) {
     next(e);
   }
@@ -1069,17 +1113,29 @@ router.get('/feed', async (req, res, next) => {
     const page = Math.max(1, toInt(req.query.page, 1));
     const pageSize = Math.min(30, Math.max(5, toInt(req.query.pageSize, 10)));
     const offset = (page - 1) * pageSize;
+    // clubId 可选：社团主页的动态流只看本社团；不传则看全站动态。
+    const rawClubId = req.query.clubId;
+    const clubId = rawClubId === undefined || rawClubId === '' ? null : toInt(rawClubId, 0);
+    if (clubId !== null && clubId <= 0) {
+      return res.status(400).json({ status: -1, message: '无效社团ID' });
+    }
+    const clubFilter = (alias) => (clubId === null ? '' : `WHERE ${alias}.club_id = ?`);
+    const clubParams = clubId === null ? [] : [clubId];
+    // 每类各取 offset+pageSize 条前缀，合并后再切页：保证跨页顺序稳定，
+    // 不会像「两类各取一页再拼」那样在第 2 页漏掉或重复条目。
+    const prefixLimit = offset + pageSize;
 
-    // Simple strategy: take latest activities + latest posts then merge by created_at.
     const [actRows, postRows] = await Promise.all([
       query(
         `
       SELECT a.*, c.name AS club_name, c.category AS club_category
       FROM club_activities a
       JOIN clubs c ON c.id = a.club_id
-      ORDER BY a.created_at DESC
-      LIMIT ${pageSize} OFFSET ${offset};
-      `
+      ${clubFilter('a')}
+      ORDER BY a.created_at DESC, a.id DESC
+      LIMIT ${prefixLimit};
+      `,
+        clubParams
       ),
       query(
         `
@@ -1088,14 +1144,27 @@ router.get('/feed', async (req, res, next) => {
              p.images, p.created_at, p.club_id, c.name AS club_name, c.category AS club_category
       FROM club_posts p
       JOIN clubs c ON c.id = p.club_id
-      ORDER BY p.created_at DESC
-      LIMIT ${pageSize} OFFSET ${offset};
-      `
+      ${clubFilter('p')}
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT ${prefixLimit};
+      `,
+        clubParams
       ),
     ]);
 
-    const actIds = (actRows || []).map((r) => Number(r.id));
-    const postIds = (postRows || []).map((r) => Number(r.id));
+    const merged = [
+      ...(actRows || []).map((row) => ({ type: 'activity', row })),
+      ...(postRows || []).map((row) => ({ type: 'post', row })),
+    ].sort((left, right) => {
+      const byTime = new Date(right.row.created_at).getTime() - new Date(left.row.created_at).getTime();
+      if (byTime !== 0) return byTime;
+      // 同一时刻用类型和 id 兜底，保证同一页在两次请求里顺序一致。
+      if (left.type !== right.type) return left.type === 'activity' ? -1 : 1;
+      return Number(right.row.id) - Number(left.row.id);
+    });
+    const pageRows = merged.slice(offset, offset + pageSize);
+    const actIds = pageRows.filter((entry) => entry.type === 'activity').map((entry) => Number(entry.row.id));
+    const postIds = pageRows.filter((entry) => entry.type === 'post').map((entry) => Number(entry.row.id));
     // 分类型 IN 可走 (target_type,target_id) / 主键；大 OR 在部分 MySQL 版本上计划较差，故四路并行
     const [actStats, postStats, actLiked, postLiked] = await Promise.all([
       getStatsForTargets('activity', actIds),
@@ -1104,48 +1173,46 @@ router.get('/feed', async (req, res, next) => {
       getViewerLikedMap(viewerId, 'post', postIds),
     ]);
 
-    const items = [
-      ...(actRows || []).map((r) => {
-        const media = activityMediaForClient(r);
+    const items = pageRows.map(({ type, row }) => {
+      if (type === 'activity') {
+        const media = activityMediaForClient(row);
         return {
           type: 'activity',
-          id: r.id,
+          id: row.id,
           cover: media.cover,
           images: media.images,
-          title: r.title,
-          summary: r.summary || '',
-          clubId: r.club_id,
-          clubName: r.club_name,
-          clubCategory: r.club_category || null,
-          tag: r.tag || null,
-          status: computeActivityStatus2(r),
-          createdAt: r.created_at,
-          stats: actStats.get(Number(r.id)) || { likes: 0, views: 0 },
-          viewer: { liked: !!actLiked.get(Number(r.id)) },
+          title: row.title,
+          summary: row.summary || '',
+          clubId: row.club_id,
+          clubName: row.club_name,
+          clubCategory: row.club_category || null,
+          tag: row.tag || null,
+          status: computeActivityStatus2(row),
+          createdAt: row.created_at,
+          stats: actStats.get(Number(row.id)) || { likes: 0, views: 0 },
+          viewer: { liked: !!actLiked.get(Number(row.id)) },
         };
-      }),
-      ...(postRows || []).map((r) => ({
+      }
+      return {
         type: 'post',
-        id: r.id,
+        id: row.id,
         cover: (() => {
-          const keys = parseJsonImageArray(r.images, 4);
+          const keys = parseJsonImageArray(row.images, 4);
           const first = keys[0];
           return first ? assetUrl(String(first)) : null;
         })(),
-        title: r.title || cleanText(r.content, 40),
-        summary: cleanText(r.content, 90),
-        clubId: r.club_id,
-        clubName: r.club_name,
-        clubCategory: r.club_category || null,
-        createdAt: r.created_at,
-        stats: postStats.get(Number(r.id)) || { likes: 0, views: 0 },
-        viewer: { liked: !!postLiked.get(Number(r.id)) },
-      })),
-    ]
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, pageSize);
+        title: row.title || cleanText(row.content, 40),
+        summary: cleanText(row.content, 90),
+        clubId: row.club_id,
+        clubName: row.club_name,
+        clubCategory: row.club_category || null,
+        createdAt: row.created_at,
+        stats: postStats.get(Number(row.id)) || { likes: 0, views: 0 },
+        viewer: { liked: !!postLiked.get(Number(row.id)) },
+      };
+    });
 
-    res.json({ status: 0, data: { list: items, page, pageSize } });
+    res.json({ status: 0, data: { list: items, page, pageSize, hasMore: merged.length > offset + pageSize } });
   } catch (e) {
     next(e);
   }
@@ -1172,18 +1239,20 @@ router.get('/activities', async (req, res, next) => {
         CASE WHEN a.start_time IS NULL THEN 1 ELSE 0 END ASC,
         a.start_time DESC,
         a.created_at DESC
-      LIMIT ${pageSize} OFFSET ${offset};
+      LIMIT ${pageSize + 1} OFFSET ${offset};
       `
     );
 
-    const ids = (rows || []).map((r) => Number(r.id));
+    const hasMore = (rows || []).length > pageSize;
+    const pageRows = (rows || []).slice(0, pageSize);
+    const ids = pageRows.map((r) => Number(r.id));
     const stats = await getStatsForTargets('activity', ids);
     const liked = await getViewerLikedMap(viewerId, 'activity', ids);
 
     res.json({
       status: 0,
       data: {
-        list: (rows || []).map((r) => {
+        list: pageRows.map((r) => {
           const media = activityMediaForClient(r);
           return {
             id: r.id,
@@ -1204,6 +1273,7 @@ router.get('/activities', async (req, res, next) => {
         }),
         page,
         pageSize,
+        hasMore,
       },
     });
   } catch (e) {
@@ -1213,7 +1283,7 @@ router.get('/activities', async (req, res, next) => {
 
 // =========================
 // Clubs list
-// GET /api/clubs/list?page=&pageSize=
+// GET /api/clubs/list?page=&pageSize=&q=&category=
 // =========================
 router.get('/list', async (req, res, next) => {
   try {
@@ -1223,12 +1293,21 @@ router.get('/list', async (req, res, next) => {
     const pageSize = Math.min(50, Math.max(5, toInt(req.query.pageSize, 30)));
     const offset = (page - 1) * pageSize;
     const q = cleanText(req.query.q, 60);
+    const rawCategory = cleanText(req.query.category, 20).toLowerCase();
+    const category = rawCategory ? normalizeClubCategory(rawCategory) : null;
+    if (rawCategory && !category) {
+      return res.status(400).json({ status: -1, message: '社团分类无效' });
+    }
 
     const where = [];
     const params = [];
     if (q) {
       where.push('(c.name LIKE ? OR c.description LIKE ?)');
       params.push(`%${q}%`, `%${q}%`);
+    }
+    if (category) {
+      where.push('c.category = ?');
+      params.push(category);
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
@@ -1239,12 +1318,14 @@ router.get('/list', async (req, res, next) => {
       FROM clubs c
       ${whereSql}
       ORDER BY followers DESC, c.id DESC
-      LIMIT ${pageSize} OFFSET ${offset};
+      LIMIT ${pageSize + 1} OFFSET ${offset};
       `,
       params
     );
-    const ids = (rows || []).map((r) => Number(r.id));
-    const followingMap = viewerId
+    const hasMore = (rows || []).length > pageSize;
+    const pageRows = (rows || []).slice(0, pageSize);
+    const ids = pageRows.map((r) => Number(r.id));
+    const followingMap = viewerId && ids.length > 0
       ? new Map(
           (await query(
             `SELECT club_id FROM club_follows WHERE user_id = ? AND club_id IN (${ids.map(() => '?').join(',')})`,
@@ -1256,9 +1337,10 @@ router.get('/list', async (req, res, next) => {
     res.json({
       status: 0,
       data: {
-        list: (rows || []).map((r) => ({
+        list: pageRows.map((r) => ({
           id: r.id,
           name: r.name,
+          category: r.category || null,
           avatar: r.avatar ? assetUrl(r.avatar) : null,
           description: r.description || '',
           followers: Number(r.followers || 0),
@@ -1266,6 +1348,7 @@ router.get('/list', async (req, res, next) => {
         })),
         page,
         pageSize,
+        hasMore,
       },
     });
   } catch (e) {
@@ -1291,17 +1374,19 @@ router.get('/posts', async (req, res, next) => {
       FROM club_posts p
       JOIN clubs c ON c.id = p.club_id
       ORDER BY p.created_at DESC
-      LIMIT ${pageSize} OFFSET ${offset};
+      LIMIT ${pageSize + 1} OFFSET ${offset};
       `
     );
-    const ids = (rows || []).map((r) => Number(r.id));
+    const hasMore = (rows || []).length > pageSize;
+    const pageRows = (rows || []).slice(0, pageSize);
+    const ids = pageRows.map((r) => Number(r.id));
     const stats = await getStatsForTargets('post', ids);
     const liked = await getViewerLikedMap(viewerId, 'post', ids);
 
     res.json({
       status: 0,
       data: {
-        list: (rows || []).map((r) => {
+        list: pageRows.map((r) => {
           const imageKeys = parseJsonImageArray(r.images, 4);
           const images = imageKeys.map((k) => assetUrl(String(k))).filter(Boolean);
           return {
@@ -1318,6 +1403,7 @@ router.get('/posts', async (req, res, next) => {
         }),
         page,
         pageSize,
+        hasMore,
       },
     });
   } catch (e) {
