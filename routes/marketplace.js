@@ -28,6 +28,7 @@ const MAX_IMAGES_PER_ITEM = 4;
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
 const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const extMap = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+// ponytail: Keep this CommonJS route self-contained until shared enums expose a CommonJS entrypoint.
 // ponytail: Keep this CommonJS route self-contained; sync these values if shared enums change, until they expose a CommonJS entrypoint.
 const DORM_AREAS = new Set(['LY1', 'LY2', 'LY4', 'LY5', 'LY6', 'LY7', 'LY8', 'LY9', 'D1', 'D2', 'D3', 'D4', 'D5']);
 const DELIVERY_METHODS = new Set(['pickup', 'delivery']);
