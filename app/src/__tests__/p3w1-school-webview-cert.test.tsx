@@ -98,7 +98,7 @@ describe('W-2 · 自定义错误页', () => {
     act(async () => { setters.show!(webview.__lastProps.current.renderError(undefined, code, description)); });
 
   it('证书错：显示设计系统错误态，主行动交给系统浏览器', async () => {
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const view = await renderApp(<Harness />, { inScreen: true });
     await showError(3, 'SSL error: The certificate authority is not trusted');
     expect(view.getByTestId('school-system-error-certificate')).toBeTruthy();

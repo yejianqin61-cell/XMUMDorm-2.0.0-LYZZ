@@ -4,7 +4,7 @@
  * 替代 `react-native-webview` 的默认错误页（实测 Android 13 上显示
  * `Error loading page / Domain: undefined / Error Code: 3 / SSL error…` —— 技术细节外泄）。
  *
- * 错误码来源（`react-native-webview@13.16.1`）：
+ * 错误码来源（对 `react-native-webview@13.16.1` 实测；v1.6 升级后实际为 `14.0.1`，**下列结论须对 14.0.1 复核**）：
  *   - **Android 证书错**：`onReceivedSslError` 上报 `SslError.getPrimaryError()`（0–5），
  *     描述以 `SSL error:` 开头；握手失败走 `onReceivedError`，码 `-11`（ERROR_FAILED_SSL_HANDSHAKE）
  *   - **Android 其它**：`WebViewClient.ERROR_*`：`-8` 超时，其余（-2 域名解析 / -6 连接…）按"不可达"

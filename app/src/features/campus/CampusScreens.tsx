@@ -130,7 +130,7 @@ export function CampusDetailScreen({
   const [deleteCommentId, setDeleteCommentId] = React.useState<string | null>(null);
   const [commentReportReason, setCommentReportReason] = React.useState<string | null>(null);
   const [commentReportDetail, setCommentReportDetail] = React.useState('');
-  const scrollRef = React.useRef<ScrollView | null>(null);
+  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const generation = React.useRef(0);
   const readPending = React.useRef<number | null>(null);
   const loginRequired = React.useRef<string | null>(null);

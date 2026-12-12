@@ -3,7 +3,7 @@
  *
  * 背景（R1）：Android 上"返回键直接退出 App"的**真正危险组合**是
  *   **API 33–35 设备 + targetSdkVersion 36 + predictive back 被打开**。
- * Expo SDK 57 的模板默认已写 `android.predictiveBackGestureEnabled: false`
+ * Expo SDK 57 的模板默认已写 `android.predictiveBackGestureEnabled: false`（⚠️ v1.6 已升到 SDK 58，**该默认值须重新核对**）
  * （= `android:enableOnBackInvokedCallback="false"`），因此**默认是安全的**。
  *
  * 为什么不现在就挂这个插件：

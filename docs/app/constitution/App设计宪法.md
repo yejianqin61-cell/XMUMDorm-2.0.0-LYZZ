@@ -1,7 +1,7 @@
 # App 设计宪法
 
-**版本**：**v1.5 · 已批准**（所有者 2026-10-10 批准）
-**日期**：2026-09-30（v1.1 / v1.2：2026-10-01；v1.3 / v1.4：2026-10-02；**v1.5 定稿批准：2026-10-10**）
+**版本**：**v1.6 · 已批准**（所有者 2026-12-07 批准）
+**日期**：2026-09-30（v1.1 / v1.2：2026-10-01；v1.3 / v1.4：2026-10-02；v1.5 定稿批准：2026-10-10；**v1.6 定稿批准：2026-12-07**）
 **覆盖范围**：App 客户端的全部代码、设计、依赖与发布流程
 **上游**：[App 设计哲学提案](../design/App设计哲学提案.md)（方向与边界已由所有者拍定）、[App 前端风格体系](../design/App前端风格体系.md)（做什么样）、[App 页面骨架与布局规范](../design/App页面骨架与布局规范.md)（**骨架、二级导航与安全区的落地细则**）、[App品牌主色提案](../design/App品牌主色提案.md)（主色相与色阶的准入过程）
 **待确认事项的唯一入口**：[TO-CONFIRM.md](../TO-CONFIRM.md) —— 15.1 只登记编号引用，**不另维护一份问题清单**
@@ -40,6 +40,8 @@
 > ⑤ 校方系统 URL 已定并实测（校内 HTTP 200）；**内外双解析**→ **只写域名不写 IP**（4.1.2-6①）。
 >
 > **v1.5 定稿（2026-10-10，所有者批准）**：一级导航改为**广场 / 工具 / 发布 / 消息 / 我的**。树洞与万能墙归入广场，发布保留中央动作格，消息取代顶栏信箱并成为第四个导航目的地。细节见第 4 条；本变更取代 v1.4 中与一级格位、信箱入口冲突的内容。
+>
+> **v1.6 定稿（2026-12-07，所有者批准）**：**版本基线由 SDK 57 升到 SDK 58**（3.1 / 3.2 改写）。app 已按 `npx expo install` 完成升级，`app/package.json` 与 SDK 58 的 `bundledNativeModules.json` 逐项一致；升级后 typecheck 与四把尺子通过，全量单测 2157 条通过（209 套件），仅 4 条「钉版号」断言随基线同步。v1.1「锁 SDK 57 起步、SDK 58 列为后续任务」的裁决**到此作废**。
 >
 > 完整变更记录见文末。
 
@@ -147,18 +149,31 @@
 
 ## 第 3 条 技术栈（硬约束）
 
-**3.1 版本基线**
-- **Expo SDK 57**（`expo@57.0.26`）+ **React Native 0.86.3** + **React 19.2.3**（SDK 57 官方配对，GA 2026-06-30）。
-- **一律使用 `npx expo install`**，**禁止**手工指定原生库版本 —— 官方模板与 npm `latest` 已在 gesture-handler 等包上脱节（模板锁 `~2.32.0`，npm latest 3.3.0），且两者 peerDeps **无版本上界**，装错不会在安装期报错、只会在运行时炸。
-- **Node.js ≥ 22.13.x**；TypeScript 锁 SDK 模板版本（`~6.0.3`），**禁止**用 npm latest。
+**3.1 版本基线（v1.6：SDK 57 → SDK 58）**
+- **Expo SDK 58**（`expo@~58.1.1`）+ **React Native 0.88.1** + **React 19.3.0**（SDK 58 官方配对）。
+  依据：`app/node_modules/expo/bundledNativeModules.json` **实测 @2026-12-07** —— 该表把 `react-native` 钉在 `0.88.1`、`react` 钉在 `19.3.0`、`react-native-webview` 钉在 `14.0.1`、`expo-router` 钉在 `~58.0.34`、`jest-expo` 钉在 `~58.0.16`；`app/package.json` 与该表**逐项一致**。
+- **一律使用 `npx expo install`**，**禁止**手工指定原生库版本 —— 官方模板与 npm `latest` 会在 gesture-handler 等包上脱节（SDK 58 模板锁 `~3.3.0`），且两者 peerDeps **无版本上界**，装错不会在安装期报错、只会在运行时炸。
+- **Node.js**：`expo@58.1.1` 的 `engines` 实测为 `^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0`（`react-native@0.88.1` 为 `^22.13.0 || ^24.3.0 || >=26.0.0`）→ **本项目按 `>=22.13` 执行**；TypeScript 锁 SDK 模板版本（`~6.0.3`），**禁止**用 npm latest。
 
-**3.2 SDK 线（依据排期收敛为锁 57）**
-所有者 2026-10-01 给定排期口径：**无硬性上限，尽量 1 个月内**。据此 **SDK 58 起步方案不再成立**：
-- SDK 58 GA 预计 **2026-10-06 ~ 10-13**，等待会吃掉 1 个月预算的 **25%~45%**；
-- 现有**全部版本矩阵都是对 SDK 57 实测的**（expo 57.0.26 / RN 0.86.3 / React 19.2.3 / gesture-handler `~2.32.0` / expo-router 57.0.24 / `@expo/ui` 57.0.21），换 58 等于让这套核对作废重做；
-- 58 同时吃进三处迁移面：expo-router 核心重构（官方原文 "remove a large portion of the forked react-navigation API surface"）、iOS 27 scene lifecycle、RN Strict TypeScript API。
+**3.2 SDK 线（v1.6：SDK 58 升级已执行，原「锁 57」裁决作废）**
+v1.1 曾据排期口径（无硬性上限、尽量 1 个月内）裁决「锁 SDK 57 起步，SDK 58 列为独立、非阻塞的后续任务」，理由是 ① 等待 SDK 58 GA 会吃掉 25%~45% 预算 ② 全部版本矩阵都是对 57 实测的 ③ 58 带来三处迁移面（expo-router 核心重构、iOS 27 scene lifecycle、RN Strict TypeScript API）。
 
-→ **锁 SDK 57 起步；SDK 58 升级列为独立、非阻塞的后续任务。** 详见[设计阶段计划 §7.2](../task/设计阶段工作计划与验收门.md)。
+**2026-12-07 所有者批准：SDK 58 升级已执行完毕，上述裁决到此作废。** 事实记录：
+- 升级方式：`npx expo install`（3.1），`app/package.json` 与 SDK 58 的 `bundledNativeModules.json` **逐项一致**；
+- 迁移面已消化：Jest 侧为 `react-native-worklets` 0.13.0 的 15 个「web 才抛错」入口补官方 mock（`app/jest.setup.js`）、`react-native-gesture-handler` 3.3.0 改用官方 `jestSetup.js`、`@shopify/flash-list` 2.3.2 补进 `transformIgnorePatterns` 例外；
+- 升级后门禁（2026-12-07 实跑）：`npm run typecheck` **退出码 0**、`npm run rulers`（四把尺子）**退出码 0**、`npm run test:ci` **209 套件 / 2157 条通过**（另 2 套件 skipped；4 条钉版断言随本版基线同步）；
+- 依赖侧连带变化：SDK 58 的上游不再依赖 `uuid` 与 `decode-uri-component` → app 的这两条 `overrides` **已失效并删除**（见 `docs/08-Test/依赖overrides维护清单.md`）。
+
+→ **基线锁 SDK 58；下一次 SDK 升级同样按「独立、非阻塞任务」处理，且必须重跑 `npm run check:overrides` 与 app 的 `verify`。** 排期与验收门仍见[设计阶段计划 §7.2](../task/设计阶段工作计划与验收门.md)。
+
+**3.2.1 v1.6 待复核清单（本轮不改写：无实测就改写是本宪法明令禁止的）**
+以下表述仍以 SDK 57 的实测为依据，SDK 58 下是否仍成立**必须重新实测后再改**：
+- **4.3 / 5.4.2 / 15.1 第 11 项（原生 Tab 入口）**：实测 `expo-router@58.0.34` 的 `exports` **已同时提供稳定的 `./native-tabs` 与 `./unstable-native-tabs`**，而 app 与 p0-05 守卫**仍停在 unstable 入口** → 是否切到稳定入口属**导航壳改动**，须所有者拍板 + 真机复核（[TODO TD-31](../TODO.md)），**不得顺手改**；
+- **11.x 上架门槛表**：「Expo SDK 57 默认即 targetSdkVersion 36」→ **SDK 58 的默认 targetSdkVersion 未复核**；
+- **16.6-2**：实测 `expo-symbols@58.0.5` 的 `package.json` **已无 `platforms` 字段** → 原「SDK 57 front-matter 为 `platforms: ['android','ios','tvos','web','expo-go']`」**无法用同一手法核实**，须回源官方文档；
+- **9.9 钉版快照**：已按 SDK 58 实测更新（见该条），但[组件层调研 §4.6](../research/App组件层调研-现成组件库评估.md) 原文仍是 57 的数据；
+- **源码里对 `react-native-webview@13.16.1` 的核实结论**（`webViewError.ts` / `SchoolSystemWebView.tsx` / `injectedScripts.ts`）→ 实际已是 `14.0.1`，**结论须对 14.0.1 复核**；
+- `app/babel.config.js` 的存在理由（「SDK 57 模板没有这个文件」）、`app/plugins/withDisablePredictiveBack.js` 的「SDK 57 模板默认 `predictiveBackGestureEnabled: false`」→ **均须对 SDK 58 复核**。
 
 **3.3 禁止项**
 1. ❌ 使用 `expo@next` / `next` 标签 / `canary` 版本。
@@ -451,7 +466,7 @@ Android target API 36 上存在 **RN 返回事件失效、系统判定退出 Act
 
 **9.9 第①层采用清单（**不得重造**）**：系统容器（`react-native-screens` + 原生 Tab 实现〔4.3〕+ `expo-router`）、手势与动效（`gesture-handler` + `reanimated`/`worklets`）、**原生控件优先 `@expo/ui`**、列表虚拟化（`FlashList` **或** `LegendList`，二者择一）、`expo-image` / `expo-haptics` / `expo-symbols`、`safe-area-context` / `svg`。
 ⛔ **禁止重造**手势、动效、列表虚拟化与物理 —— 这是平台工程，不是设计工作。
-⚠️ **上列版本一律由 `npx expo install` 决定**（见 3.1）。**权威 pin 快照见[组件层调研 §4.6](../research/App组件层调研-现成组件库评估.md)** —— 实测 `expo@57.0.26` 的 `bundledNativeModules.json` 把 reanimated 钉在 **4.5.1**（npm latest 4.7.0）、worklets **0.10.1**（0.13.0）、gesture-handler **`~2.32.0`**（3.3.0，**差一个大版本**）、screens **`~4.26.0`**、flash-list **2.0.2**、svg **15.15.4**。**"数值取自 npm latest"是本项目最容易立刻出事的一类错误。**
+⚠️ **上列版本一律由 `npx expo install` 决定**（见 3.1）。**权威 pin 快照见[组件层调研 §4.6](../research/App组件层调研-现成组件库评估.md)** —— 实测 `expo@58.1.1` 的 `bundledNativeModules.json`（2026-12-07）把 reanimated 钉在 **4.7.1**、worklets **0.13.0**、gesture-handler **`~3.3.0`**、screens **`~4.30.1`**、safe-area-context **`~5.11.1`**、flash-list **`~2.3.2`**、svg **15.16.0**、webview **14.0.1**。**"数值取自 npm latest"是本项目最容易立刻出事的一类错误。**（v1.5 记的是 SDK 57 的钉版：reanimated 4.5.1 / worklets 0.10.1 / gesture-handler `~2.32.0` / screens `~4.26.0` / flash-list 2.0.2 / svg 15.15.4 —— **升级 SDK 后必须重新实测，不得沿用**。）
 
 **9.10 能换成官方实现的，优先换掉第三方原生依赖**：`@expo/ui` 自带 **8 个 drop-in 替代**（`@gorhom/bottom-sheet`、`@react-native-community/datetimepicker`、`@react-native-masked-view/masked-view`、`@react-native-menu/menu`、`react-native-pager-view`、`@react-native-picker/picker`、`@react-native-segmented-control/segmented-control`、`@react-native-community/slider`）→ 优先用官方实现替换社区库，以降低 11.4 的 OTA 负担。
 
@@ -770,6 +785,7 @@ Android target API 36 上存在 **RN 返回事件失效、系统判定退出 Act
 | **v1.3 草案** | **2026-10-02** | 所有者同日第三轮 7 项要求落库：① **底栏回到五格，发布收束到第 5 格（动作型 Tab）**，取代 v1.2 的发布 FAB（4.1 改写／**新增 4.9**，含第六格禁令与发布中心注册表）② **二级导航＝顶部 Tab 条**，禁止宫格入口页（**新增 4.8**，含六条硬规则）③ **安全区与屏幕适配升级为第 17 条**（八条铁律 + 四类 insets + 机型矩阵；S3 依据 RN 官方 `SafeAreaView` 已 Deprecated）④ 澄清**工具 Tab 里只有 AC/Moodle/签到 是网页**（4.1.2-1）⑤ **明确不做笔记功能**（4.2.2-5，边界待裁）⑥ **明细冻结纪律**：骨架现在定、每页布局开发期定（**新增 15.4**，7.2/4.2.1 相应调整）⑦ 发布格与 HIG 的**知情偏离**登记（5.4.2 由"禁止"改写为"知情偏离"）。另：4.2.1 八个待归位项由"逐项裁决"降为"机械落位"；14.1 由三把尺子改为**四把**；15.1 改为**只登记索引**（唯一入口 `TO-CONFIRM.md`）；6.3 因五格重新收紧 | 未批准（同日被 v1.4 取代） |
 | **v1.4 定稿** | **2026-10-02** | **所有者批准**（v1.3 草案 → 定稿）。同批落库 **4.1.2 的二次裁决**：校方系统打开方式＝**内嵌 WebView**（**推翻同日"用系统默认浏览器"的裁决**，所有者理由："读不到页面就没有意义"）；**AC 系统 = 学号登录** → **内嵌主链路成立**；Moodle / 签到 若走 Google SSO 则**单独降级为系统浏览器打开**（不影响 AC）。随之恢复：`react-native-webview` 需走 3.4 依赖准入、`P18` 重新有用者、App Store 4.2 风险回到"必须主动化解"。**开工前提已满足**。⚠️ **2026-10-02 追加确认**：**"学校的所有系统都是学号登陆，不会涉及 Google 登录"** → 本行末尾"若走 Google 则单独降级"的**前提已排除**（**三个系统全部内嵌**）；该规则**保留为防御**，见 4.1.2-1 | **所有者（2026-10-02）** |
 | **v1.5 定稿** | **2026-10-10** | **所有者批准**新五格：广场 / 工具 / 发布 / 消息 / 我的。树洞与万能墙归广场，发布移到中央第 3 格并保留动作语义，消息取代顶栏信箱并承接通知、交易和私信。 | **所有者（2026-10-10）** |
+| **v1.6 定稿** | **2026-12-07** | **所有者批准**版本基线由 SDK 57 升到 SDK 58（3.1 / 3.2 改写）：app 已按 `npx expo install` 完成升级，`package.json` 与 SDK 58 `bundledNativeModules.json` 逐项一致；升级后 typecheck 与四把尺子退出码 0，全量单测 209 套件 / 2157 条通过，4 条钉版断言随基线同步；app 的 `uuid` / `decode-uri-component` 两条失效 `overrides` 删除。文中其它仍以 SDK 57 实测为依据的表述列入 **3.2.1 待复核清单**（含原生 Tab 入口：SDK 58 已提供稳定 `./native-tabs`，是否切换须拍板）。 | **所有者（2026-12-07）** |
 
 ---
 

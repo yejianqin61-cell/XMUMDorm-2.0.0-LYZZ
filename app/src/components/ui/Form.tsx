@@ -275,7 +275,7 @@ export type UseFormReturn = {
   /** 字段级错误**已渲染成文案**（语言/词条变化会跟着变） */
   fieldErrors: readonly FieldErrorEntry[];
   /** 供 `K04` 的 "点条目 → 焦点移到该字段" */
-  registerFieldRef: (name: string, ref: View | null) => void;
+  registerFieldRef: (name: string, ref: React.ComponentRef<typeof View> | null) => void;
   focusField: (name: string) => void;
   /** 是否要显示离开确认 */
   shouldConfirmLeave: boolean;
@@ -294,7 +294,7 @@ export function useForm(options: UseFormOptions): UseFormReturn {
   );
   const [state, dispatch] = React.useReducer(formReducer, INITIAL_FORM_STATE);
   const [draftRestored, setDraftRestored] = React.useState(false);
-  const refs = React.useRef(new Map<string, View | null>());
+  const refs = React.useRef(new Map<string, React.ComponentRef<typeof View> | null>());
   const submittingRef = React.useRef(false);
 
   const draftAllowed = enableDraft && canPersistDraft(formId);
@@ -342,7 +342,7 @@ export function useForm(options: UseFormOptions): UseFormReturn {
     [state.fieldErrorKeys, fields, t]
   );
 
-  const registerFieldRef = React.useCallback((name: string, ref: View | null) => {
+  const registerFieldRef = React.useCallback((name: string, ref: React.ComponentRef<typeof View> | null) => {
     refs.current.set(name, ref);
   }, []);
 
