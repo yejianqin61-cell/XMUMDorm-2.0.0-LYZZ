@@ -35,6 +35,8 @@ jest.mock('expo-router', () => {
       },
       canGoBack: () => true,
     }),
+    // 阶段D-01 起会话列表在**聚焦**时重取（读完后回来行上未读要跟着变）；测试里等价为挂载时一次
+    useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
   };
 });
 jest.mock('../../../shared/api/marketplace', () => ({ listMyChatThreads: jest.fn() }));
@@ -142,6 +144,18 @@ describe('P2B-03 M-11 会话列表页', () => {
         expect(view.getByText(zh['mailbox.conversations.empty.title'])).toBeTruthy()
       );
       expect(view.queryByText(zh['error.unknown.perceive'])).toBeNull();
+    });
+
+    it('空态动作落到二手列表（文案是「去看二手」，⛔ 不再跳食堂）', async () => {
+      api.listMyChatThreads.mockResolvedValue({ list: [] });
+      const view = await renderApp(<ConversationsScreen />);
+
+      await waitFor(() =>
+        expect(view.getByText(zh['mailbox.conversations.empty.title'])).toBeTruthy()
+      );
+      fireEvent.press(view.getByText(zh['mailbox.conversations.empty.action']));
+
+      expect(routerState.pushed).toEqual(['/market']);
     });
 
     it('接口报错 → 错误态（不是空态）', async () => {

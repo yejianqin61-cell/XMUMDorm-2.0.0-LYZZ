@@ -62,6 +62,7 @@ export type SessionAction =
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     case 'hydrate':
+      if (state.status !== 'restoring') return state;
       // 水合只决定"有没有令牌"，**不校验有效性**（校验要靠第一次请求的 401/403）
       return {
         status: action.hasToken ? 'signedIn' : 'signedOut',
@@ -175,6 +176,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
         // 换账号：旧账号的 Moodle 快照不得进入新会话（审计 D-3）
         clearMoodleCache();
         await saveToken(result.token);
+        // 换账号：清掉上一账号的资料/列表缓存（与 logout 同口径；否则「我的」会先显示旧账号的资料）
+        getQueryClient().clear();
         // 游客期间建的待办补到账号（失败的留在本地，下次再试）
         void syncLocalTodosToAccount(createRemoteTodo).then(notifyTodosSynced).catch(() => undefined);
         dispatch({ type: 'login:success', identifier });
@@ -215,6 +218,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
         // 注册成功等同换账号，同样清旧 Moodle 快照（审计 D-3）
         clearMoodleCache();
         await saveToken(result.token);
+        // 注册成功等同换账号：同样清缓存（与 login/logout 同口径）
+        getQueryClient().clear();
         void syncLocalTodosToAccount(createRemoteTodo).then(notifyTodosSynced).catch(() => undefined);
         dispatch({ type: 'login:success', identifier: body.username });
         return { ok: true };
