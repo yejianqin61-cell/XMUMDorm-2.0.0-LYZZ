@@ -11,8 +11,8 @@ export function getMyPosts({ page = 1, pageSize = 10 } = {}) {
   return get(`/api/users/me/posts?${new URLSearchParams({ page: String(page), pageSize: String(pageSize) })}`);
 }
 
-export function getMyTermsStatus() {
-  return get('/api/users/me/terms');
+export function getMyTermsStatus(options = {}) {
+  return get('/api/users/me/terms', options);
 }
 
 export function acceptCurrentTerms(version) {
@@ -28,6 +28,21 @@ export function getProfile(userId, options = {}) {
   const { page = 1, pageSize = 30 } = options;
   const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   return get(`/api/users/${userId}/profile?${params.toString()}`);
+}
+
+export function followUser(userId) {
+  return post(`/api/users/${userId}/follow`);
+}
+
+export function unfollowUser(userId) {
+  return del(`/api/users/${userId}/follow`);
+}
+
+export function getUserRelations(userId, relation, options = {}) {
+  const { page = 1, pageSize = 30 } = options;
+  const type = relation === 'following' ? 'following' : 'followers';
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  return get(`/api/users/${userId}/${type}?${params.toString()}`);
 }
 
 /**

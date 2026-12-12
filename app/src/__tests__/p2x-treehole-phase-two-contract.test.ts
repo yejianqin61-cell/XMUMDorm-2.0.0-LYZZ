@@ -43,15 +43,16 @@ describe('P2X Treehole 视觉层契约（令牌组件层）', () => {
     expect(fs.existsSync(path.join(appRoot, 'src', 'features', 'campus', 'CampusSearchScreen.tsx'))).toBe(false);
   });
 
-  it('标签筛选是下拉列表（在列表头部，随内容滚走），不是一排常驻圆角 Tab', () => {
+  it('标签筛选是横滑标签条（在列表头部，随内容滚走），第四轮取代了下拉', () => {
     const feed = read('src', 'features', 'campus', 'TreeholeFeed.tsx');
     const filter = read('src', 'features', 'campus', 'TreeholeTagFilter.tsx');
     expect(feed).toContain('TreeholeTagFilter');
     expect(feed).toContain('listHeader=');
-    expect(feed).toContain('itemSeparator={Divider}');
-    // 2026-10-18 所有者裁决：换成下拉列表（Select），⛔ 不再用 FilterChips
-    expect(filter).toContain('Select');
-    expect(filter.includes('ui/FilterChips')).toBe(false);
+    // 第四轮视觉基线（所有者确认）：帖子卡之间靠间距分组，不画分割线
+    expect(feed).toContain('itemSeparator={TreeholeGap}');
+    // 第四轮原型（Treehole）与 R4-14：整行下拉要点三下才换一个标签 → 横滑标签条
+    expect(filter).toContain('FilterChips');
+    expect(filter.includes('ui/Select')).toBe(false);
   });
 
   it('详情走原生 Header + 粘性底栏，⛔ 不再在内容里画返回按钮', () => {
@@ -87,13 +88,24 @@ describe('P2X Treehole 视觉层契约（令牌组件层）', () => {
   it('万能墙继续走匿名投影与独立列表，不接实名帖子部件', () => {
     const wall = read('src', 'features', 'campus', 'WallFeed.tsx');
     expect(wall).toContain('WallPostRow');
+    // 阶段 2 起信息流只渲染真实投稿，示例带不再挂在 WallFeed（预览页仍保留）
+    expect(wall.includes('WallSampleBand')).toBe(false);
+    // 阶段 1：旧六卡版式组件已移除，真实行经适配层映射成自由帖卡片
     const wallRow = read('src', 'features', 'campus', 'WallPostRow.tsx');
-    expect(wallRow).toContain('WallTemplateBody');
-    expect(wallRow).toContain("t('screen.campus.read.anonymous')");
+    expect(wallRow).toContain('WallPostCard');
+    expect(wallRow).toContain('wallPostFromRow');
     expect(wallRow.includes('TreeholePostRow')).toBe(false);
     expect(wall.includes('TreeholePostRow')).toBe(false);
+    // 两卡共用外壳只有一份；首页不重复匿名行（匿名是社区属性，不是每张卡的头像位）
+    const card = read('src', 'features', 'campus', 'WallPostCard.tsx');
+    expect(card).toContain('WallCardShell');
+    expect(card).toContain('WallFreePostBody');
+    expect(card).toContain('WallRecruitPostBody');
+    const shell = read('src', 'features', 'campus', 'WallCardShell.tsx');
+    expect(shell).toContain('wall-row-time-');
+    expect(shell.includes('screen.campus.read.anonymous')).toBe(false);
     const screens = read('src', 'features', 'campus', 'CampusScreens.tsx');
-    expect(screens).toContain('WallTemplateBody');
+    expect(screens).toContain('WallFreePostText');
     expect(screens).toContain('anonymous={kind === \'wall\'}');
   });
 

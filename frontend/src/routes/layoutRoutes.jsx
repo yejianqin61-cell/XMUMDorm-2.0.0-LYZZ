@@ -26,6 +26,9 @@ const AboutAlgorithm = lazy(() => import('../pages/AboutAlgorithm'));
 const AboutLevelAlgorithm = lazy(() => import('../pages/AboutLevelAlgorithm'));
 const AboutProfile = lazy(() => import('../pages/AboutProfile'));
 const JoinUs = lazy(() => import('../pages/JoinUs'));
+const DatePage = lazy(() => import('../pages/DatePage'));
+const Contribute = lazy(() => import('../pages/Contribute'));
+const FriendlyLinks = lazy(() => import('../pages/FriendlyLinks'));
 const SquareClub = lazy(() => import('../pages/SquareClub'));
 const SquareSecondHand = lazy(() => import('../pages/SquareSecondHand'));
 const MarketplaceDetail = lazy(() => import('../pages/Marketplace/MarketplaceDetail'));
@@ -81,6 +84,7 @@ const MerchantShopEdit = lazy(() => import('../pages/MerchantShopEdit'));
 const Rankings = lazy(() => import('../pages/Rankings'));
 const ConfessionWall = lazy(() => import('../pages/ConfessionWall'));
 const ConfessionCompose = lazy(() => import('../pages/ConfessionCompose'));
+const MalayPage = lazy(() => import('../features/malay/MalayPage'));
 
 const Shop = lazy(() => import('../pages/Shop/Shop'));
 
@@ -152,7 +156,10 @@ export const layoutRoutes = (
     <Route path="about/errands" element={renderLazyRoute(SquareErrands)} />
     <Route path="about/errands/new" element={renderLazyRoute(PublishErrand)} />
     <Route path="about/errands/:id" element={renderLazyRoute(ErrandDetail)} />
+    <Route path="about/date" element={renderLazyRoute(DatePage)} />
+    <Route path="about/contribute" element={renderLazyRoute(Contribute)} />
     <Route path="about/join-us" element={renderLazyRoute(JoinUs)} />
+    <Route path="about/links" element={renderLazyRoute(FriendlyLinks)} />
     <Route path="myzone" element={<MyZone />} />
     <Route path="user/:id" element={renderLazyRoute(UserZone)} />
     <Route path="myzone/posts" element={renderLazyRoute(MyPosts)} />
@@ -186,6 +193,8 @@ export const layoutRoutes = (
     <Route path="merchant/shop/edit/:shopId" element={renderLazyRoute(MerchantShopEdit)} />
     <Route path="merchant/food/new" element={renderLazyRoute(FoodCreate)} />
     <Route path="merchant/food/:id" element={renderLazyRoute(MerchantFoodDetail)} />
+    {/* 马来语学习模块 */}
+    <Route path="malay" element={renderLazyRoute(MalayPage)} />
     {/* M09 万能墙 */}
     <Route path="confession" element={renderLazyRoute(ConfessionWall)} />
     <Route path="confession/new" element={renderLazyRoute(ConfessionCompose)} />
