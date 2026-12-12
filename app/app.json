@@ -49,6 +49,7 @@
           }
         }
       ]
+      "./plugins/withSchoolNetworkSecurity"
     ],
     "ios": {
       "supportsTablet": true,

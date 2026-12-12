@@ -8,7 +8,6 @@ import { CampusFeed } from '@/features/campus/CampusScreens';
 import { ErrandListScreen } from '@/features/errand/ErrandScreens';
 import { CanteenHome } from './CanteenHome';
 import { SquareBrandHeader } from './SquareBrandHeader';
-import { SquareModuleEntries } from './SquareModuleEntries';
 import { TodayPane } from './TodayPane';
 import { AgentEntry } from './AgentEntry';
 import { SquarePaneScrollScope, type SquarePaneScrollHandle } from './SquarePaneScroll';
@@ -218,6 +217,11 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
       bottomMode="tabbar"
       tabBarHeight={tabBarHeight}
     >
+      {/* 常驻入口（所有者 2026-10-18：所有 Tab 都可见，不属于任何一个 pane） */}
+      <TopTabStrip testID="square-module-tabs" tabs={TABS} selectedKey={selected} onSelect={key => {
+        dragging.current = false;
+        select(readTab(key));
+      }} />
       <View testID="square-module-viewport" style={{ flex: 1, minHeight: 0 }} onLayout={event => {
         const nextWidth = event.nativeEvent.layout.width;
         if (nextWidth > 0) {

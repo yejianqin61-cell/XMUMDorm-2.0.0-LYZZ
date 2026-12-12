@@ -31,7 +31,7 @@ import { Button } from '@/components/ui/Button';
 import { ListItem } from '@/components/ui/ListItem';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { Screen } from '@/components/ui/Screen';
-import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { UnderlineFilter } from '@/components/ui/UnderlineFilter';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { TAB_BAR_HEIGHT } from '@/features/navigation/tabConfig';
@@ -55,6 +55,7 @@ import {
 import { ConversationList } from './ConversationList';
 import { toMailboxError } from './conversations';
 import { resolveTarget } from './targets';
+import { readTokenSync, subscribeToken } from '@/features/auth/tokenStore';
 import { useUnread } from './useUnread';
 
 /**
@@ -65,6 +66,31 @@ export { resolveNotificationRoute } from './targets';
 
 /** 「交易」分类的会话列表状态归属（R2：滚动位置/游标按 `(一级格, 二级格)` 各存一份） */
 const TRADE_SCOPE = { primaryTab: 'mailbox', secondaryTab: 'conversations' } as const;
+ * 通知目标 → App 内路由。
+ * 按服务端 `target.type` 映射到**有稳定 App 路由**的目标；没有对应页面的类型返回 `null`（不可点）。
+ * `target.path` 是 Web 路径，⛔ 不能直接推给 Expo Router。
+ */
+/** 服务端目标类型 → App 路由前缀（后面接目标 id） */
+const NOTIFICATION_ROUTE_PREFIX: Readonly<Record<string, string>> = {
+  club: '/clubs',
+  club_activity: '/clubs/activity',
+  club_post: '/clubs/post',
+  post: '/campus',
+  announcement: '/campus',
+  confession: '/campus/wall',
+  marketplace_item: '/market',
+  marketplace_thread: '/me/chat',
+  product: '/canteen/product',
+  shop: '/canteen/shop',
+  handbook_article: '/guides',
+};
+
+export function resolveNotificationRoute(row: NotificationRow): StringHref | null {
+  const { target } = row;
+  if (!target.available || !Number.isSafeInteger(target.id) || target.id <= 0) return null;
+  const prefix = NOTIFICATION_ROUTE_PREFIX[target.type];
+  return prefix ? (`${prefix}/${target.id}` as StringHref) : null;
+}
 
 export function MailboxScreen(): React.ReactElement {
   const { t } = useI18n();
@@ -135,6 +161,13 @@ export function MailboxScreen(): React.ReactElement {
       void load('refresh', category);
     }, [load, loadCounts, category, isTrade])
   );
+  // 「消息」Tab 在启动时就挂载了（那时多半还没登录）：登录/换号后必须重新拉，否则一直停在旧的失败上
+  const [token, setToken] = React.useState<string | null>(() => readTokenSync());
+  React.useEffect(() => subscribeToken(setToken), []);
+
+  React.useEffect(() => {
+    void load('refresh', category);
+  }, [load, category, token]);
 
   /** 单条已读：乐观更新 + 重新拉汇总（⛔ 不本地递减角标） */
   const markOneRead = React.useCallback(
@@ -147,9 +180,11 @@ export function MailboxScreen(): React.ReactElement {
         await markNotificationsReadBatch([row.id]);
       } finally {
         refreshUnread();
+        // 分类 Tab 上的未读数来自列表接口：读掉一条后重新拉，否则一直停在旧数字
+        void load('refresh', category);
       }
     },
-    [refreshUnread]
+    [refreshUnread, load, category]
   );
 
   const onPressRow = React.useCallback(
@@ -188,11 +223,11 @@ export function MailboxScreen(): React.ReactElement {
   const categoryOptions = React.useMemo(
     () =>
       NOTIFICATION_CATEGORIES.map((key) => ({
-        value: key,
-        label: t(`mailbox.category.${key}` as Parameters<typeof t>[0]),
+        key,
+        labelKey: `mailbox.category.${key}` as Parameters<typeof t>[0],
         count: counts[key] ?? 0,
       })),
-    [counts, t]
+    [counts]
   );
 
   const canClear = rows.some((row) => isClearable(row.type));
@@ -213,12 +248,11 @@ export function MailboxScreen(): React.ReactElement {
           }}
         >
           {/* 分类 = **页内筛选**（P2B-05 裁决），所以不进 `tabs` 槽位（4.8.1-R4） */}
-          <SegmentedControl
+          <UnderlineFilter
             testID="mailbox-categories"
             options={categoryOptions}
-            value={category}
-            withCount
-            onChange={(next) => setCategory(next as NotificationCategory)}
+            selectedKey={category}
+            onSelect={(next) => setCategory(next as NotificationCategory)}
           />
           {/* 阶段D-01：交易分类只列会话 —— ⛔ 不给通知的批量动作（它们不能代替读会话） */}
           {isTrade ? null : (
@@ -243,53 +277,45 @@ export function MailboxScreen(): React.ReactElement {
           )}
         </View>
 
-        {isTrade ? (
-          <ConversationList scope={TRADE_SCOPE} />
-        ) : (
-          <ListScreen
-            testID="mailbox-list"
-            data={rows}
-            keyExtractor={(row) => String(row.id)}
-            pagination={pagination}
-            onRefresh={() => void load('refresh', category)}
-            onEndReached={() => void load('append', category)}
-            onRetryRefresh={() => void load('refresh', category)}
-            onRetryAppend={() => void load('append', category)}
-            restoredScrollOffset={restoredScrollOffset}
-            onScrollOffset={persistScrollOffset}
-            labels={{
-              empty: {
-                kind: 'firstRun',
-                title: t('mailbox.empty.title'),
-                description: t('mailbox.empty.description'),
-                actionLabel: t('action.refresh'),
-                onAction: () => void load('refresh', category),
-              },
-              errorActionLabel: t('action.retry'),
-              retryLabel: t('action.retry'),
-              endLabel: t('mailbox.conversations.end'),
-            }}
-            renderItem={(row) => {
-              // 阶段3-03/04：可点性、落点与说明都来自唯一映射函数
-              const resolution = resolveTarget(row.target);
-              const openable = resolution.kind === 'route';
-              // 摘要优先（被回复 > 来源），没有再退回作者名；⛔ 不留空白行
-              const subtitle = row.replyExcerpt ?? row.sourceExcerpt ?? row.fromName ?? undefined;
-              return (
-                <ListItem
-                  testID={`notification-${row.id}`}
-                  variant={openable ? 'nav' : 'action'}
-                  title={row.title ?? t(notificationKindKey(row.type))}
-                  subtitle={subtitle}
-                  meta={openable ? t(notificationKindKey(row.type)) : t('mailbox.targetUnavailable')}
-                  trailing={row.isRead ? undefined : <Badge text={t('mailbox.unread')} />}
-                  // 失效/待补目标：仍可标已读，但⛔ 不跳转（行内已给"内容不可查看"）
-                  onPress={openable ? () => onPressRow(row) : () => void markOneRead(row)}
-                />
-              );
-            }}
-          />
-        )}
+        <ListScreen
+          testID="mailbox-list"
+          data={rows}
+          keyExtractor={(row) => String(row.id)}
+          pagination={pagination}
+          onRefresh={() => void load('refresh', category)}
+          onEndReached={() => void load('append', category)}
+          onRetryRefresh={() => void load('refresh', category)}
+          onRetryAppend={() => void load('append', category)}
+          restoredScrollOffset={restoredScrollOffset}
+          onScrollOffset={persistScrollOffset}
+          labels={{
+            empty: {
+              kind: 'firstRun',
+              title: t('mailbox.empty.title'),
+              description: t('mailbox.empty.description'),
+              actionLabel: t('action.refresh'),
+              onAction: () => void load('refresh', category),
+            },
+            errorActionLabel: t('action.retry'),
+            retryLabel: t('action.retry'),
+            endLabel: t('screen.list.end'),
+          }}
+          renderItem={(row) => {
+            const openable = canOpenNotification(row);
+            return (
+              <ListItem
+                testID={`notification-${row.id}`}
+                variant={openable ? 'nav' : 'action'}
+                title={row.title ?? t(notificationKindKey(row.type))}
+                subtitle={row.fromName ?? undefined}
+                meta={t(notificationKindKey(row.type))}
+                trailing={row.isRead ? undefined : <Badge text={t('mailbox.unread')} />}
+                disabled={!openable}
+                onPress={openable ? () => onPressRow(row) : undefined}
+              />
+            );
+          }}
+        />
       </View>
 
       <AlertDialog
