@@ -438,6 +438,20 @@ function mapProxyRequest(req) {
       return { op: 'feedback', payload: pick(['cid', 'sid', 'sig', 'sentence', 'score', 'speed', 'rms', 'recognized', 'words', 'syncKey']) };
     case 'GET /entitlement':
       return { op: 'entitlement', payload: { cid: String(query.cid || body.cid || '').trim() } };
+    /* ---- 圣诞月 Phase 2（跨用户排行榜 / 邀请裂变 / AI 报告次数额度） ----
+       协议见 melayu-duolingo 仓库的 docs/XMAS-PHASE2.md。
+       这些 op 的**状态只在上游存**（XmasProgress / XmasCredits / XmasReferrals / XmasRewards），
+       所以代理模式只能转发，不能在本地实现 —— 否则会出现「两份数据」的问题。 */
+    case 'POST /xmas/sync':
+      return { op: 'xmas_sync', payload: pick(['cid', 'xp', 'gems', 'days', 'syncKey']) };
+    case 'POST /xmas/leaderboard':
+      return { op: 'xmas_leaderboard', payload: pick(['cid', 'syncKey']) };
+    case 'POST /xmas/referral':
+      return { op: 'xmas_referral', payload: pick(['cid', 'ref', 'syncKey']) };
+    case 'POST /xmas/credit/use':
+      return { op: 'xmas_credit_use', payload: pick(['cid', 'sid', 'syncKey']) };
+    case 'POST /xmas/state':
+      return { op: 'xmas_state', payload: pick(['cid', 'syncKey']) };
     case 'POST /dodo/webhook':
       // Dodo 的付款通知：整体转发，上游按 type 字段识别并自行复核。
       return { raw: true, body };
