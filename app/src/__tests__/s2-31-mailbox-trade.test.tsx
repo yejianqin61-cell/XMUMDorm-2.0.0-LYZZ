@@ -11,7 +11,7 @@
  *      `docs/app_stage2/requirements/Stage2统一口径与接口契约.md:68-87`。
  */
 import * as React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { fireEvent, waitFor, within } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
 import { zh } from '@/i18n';
@@ -180,9 +180,11 @@ describe('S2-31 信箱交易分类会话化', () => {
 
     fireEvent.press(view.getByTestId('mailbox-categories-transaction'));
 
-    // `withCount` 的标签形态：`<分类名> <数量>`；3 来自 summary，不是通知行数（通知只有 1 条）
-    await waitFor(() =>
-      expect(view.getByText(`${zh['mailbox.category.transaction']} 3`)).toBeTruthy()
-    );
+    // 分类名与角标分开渲染；3 来自 summary，不是通知行数（通知只有 1 条）。
+    await waitFor(() => {
+      const transactionCategory = view.getByTestId('mailbox-categories-transaction');
+      expect(within(transactionCategory).getByText(zh['mailbox.category.transaction'])).toBeTruthy();
+      expect(within(transactionCategory).getByText('3')).toBeTruthy();
+    });
   });
 });

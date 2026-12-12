@@ -66,31 +66,6 @@ export { resolveNotificationRoute } from './targets';
 
 /** 「交易」分类的会话列表状态归属（R2：滚动位置/游标按 `(一级格, 二级格)` 各存一份） */
 const TRADE_SCOPE = { primaryTab: 'mailbox', secondaryTab: 'conversations' } as const;
- * 通知目标 → App 内路由。
- * 按服务端 `target.type` 映射到**有稳定 App 路由**的目标；没有对应页面的类型返回 `null`（不可点）。
- * `target.path` 是 Web 路径，⛔ 不能直接推给 Expo Router。
- */
-/** 服务端目标类型 → App 路由前缀（后面接目标 id） */
-const NOTIFICATION_ROUTE_PREFIX: Readonly<Record<string, string>> = {
-  club: '/clubs',
-  club_activity: '/clubs/activity',
-  club_post: '/clubs/post',
-  post: '/campus',
-  announcement: '/campus',
-  confession: '/campus/wall',
-  marketplace_item: '/market',
-  marketplace_thread: '/me/chat',
-  product: '/canteen/product',
-  shop: '/canteen/shop',
-  handbook_article: '/guides',
-};
-
-export function resolveNotificationRoute(row: NotificationRow): StringHref | null {
-  const { target } = row;
-  if (!target.available || !Number.isSafeInteger(target.id) || target.id <= 0) return null;
-  const prefix = NOTIFICATION_ROUTE_PREFIX[target.type];
-  return prefix ? (`${prefix}/${target.id}` as StringHref) : null;
-}
 
 export function MailboxScreen(): React.ReactElement {
   const { t } = useI18n();
@@ -165,9 +140,16 @@ export function MailboxScreen(): React.ReactElement {
   const [token, setToken] = React.useState<string | null>(() => readTokenSync());
   React.useEffect(() => subscribeToken(setToken), []);
 
+  const previousToken = React.useRef(token);
   React.useEffect(() => {
+    if (previousToken.current === token) return;
+    previousToken.current = token;
+    if (isTrade) {
+      void loadCounts();
+      return;
+    }
     void load('refresh', category);
-  }, [load, category, token]);
+  }, [load, loadCounts, category, isTrade, token]);
 
   /** 单条已读：乐观更新 + 重新拉汇总（⛔ 不本地递减角标） */
   const markOneRead = React.useCallback(
@@ -277,45 +259,50 @@ export function MailboxScreen(): React.ReactElement {
           )}
         </View>
 
-        <ListScreen
-          testID="mailbox-list"
-          data={rows}
-          keyExtractor={(row) => String(row.id)}
-          pagination={pagination}
-          onRefresh={() => void load('refresh', category)}
-          onEndReached={() => void load('append', category)}
-          onRetryRefresh={() => void load('refresh', category)}
-          onRetryAppend={() => void load('append', category)}
-          restoredScrollOffset={restoredScrollOffset}
-          onScrollOffset={persistScrollOffset}
-          labels={{
-            empty: {
-              kind: 'firstRun',
-              title: t('mailbox.empty.title'),
-              description: t('mailbox.empty.description'),
-              actionLabel: t('action.refresh'),
-              onAction: () => void load('refresh', category),
-            },
-            errorActionLabel: t('action.retry'),
-            retryLabel: t('action.retry'),
-            endLabel: t('screen.list.end'),
-          }}
-          renderItem={(row) => {
-            const openable = canOpenNotification(row);
-            return (
-              <ListItem
-                testID={`notification-${row.id}`}
-                variant={openable ? 'nav' : 'action'}
-                title={row.title ?? t(notificationKindKey(row.type))}
-                subtitle={row.fromName ?? undefined}
-                meta={t(notificationKindKey(row.type))}
-                trailing={row.isRead ? undefined : <Badge text={t('mailbox.unread')} />}
-                disabled={!openable}
-                onPress={openable ? () => onPressRow(row) : undefined}
-              />
-            );
-          }}
-        />
+        {isTrade ? (
+          <ConversationList scope={TRADE_SCOPE} />
+        ) : (
+          <ListScreen
+            testID="mailbox-list"
+            data={rows}
+            keyExtractor={(row) => String(row.id)}
+            pagination={pagination}
+            onRefresh={() => void load('refresh', category)}
+            onEndReached={() => void load('append', category)}
+            onRetryRefresh={() => void load('refresh', category)}
+            onRetryAppend={() => void load('append', category)}
+            restoredScrollOffset={restoredScrollOffset}
+            onScrollOffset={persistScrollOffset}
+            labels={{
+              empty: {
+                kind: 'firstRun',
+                title: t('mailbox.empty.title'),
+                description: t('mailbox.empty.description'),
+                actionLabel: t('action.refresh'),
+                onAction: () => void load('refresh', category),
+              },
+              errorActionLabel: t('action.retry'),
+              retryLabel: t('action.retry'),
+              endLabel: t('mailbox.conversations.end'),
+            }}
+            renderItem={(row) => {
+              const resolution = resolveTarget(row.target);
+              const openable = resolution.kind === 'route';
+              const subtitle = row.replyExcerpt ?? row.sourceExcerpt ?? row.fromName ?? undefined;
+              return (
+                <ListItem
+                  testID={`notification-${row.id}`}
+                  variant={openable ? 'nav' : 'action'}
+                  title={row.title ?? t(notificationKindKey(row.type))}
+                  subtitle={subtitle}
+                  meta={openable ? t(notificationKindKey(row.type)) : t('mailbox.targetUnavailable')}
+                  trailing={row.isRead ? undefined : <Badge text={t('mailbox.unread')} />}
+                  onPress={openable ? () => onPressRow(row) : () => void markOneRead(row)}
+                />
+              );
+            }}
+          />
+        )}
       </View>
 
       <AlertDialog

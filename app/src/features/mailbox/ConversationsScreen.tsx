@@ -25,56 +25,6 @@ export function ConversationsScreen(): React.ReactElement {
   return (
     <Screen testID="screen-conversations" titleKey="mailbox.conversations.title" bottomMode="none">
       <ConversationList scope={SCOPE} />
-      <View style={{ flex: 1 }}>
-        <ListScreen
-          testID="conversations-list"
-          data={rows}
-          keyExtractor={(row) => String(row.thread_id)}
-          pagination={pagination}
-          onRefresh={() => void load('refresh')}
-          onEndReached={() => void load('append')}
-          onRetryRefresh={() => void load('refresh')}
-          onRetryAppend={() => void load('append')}
-          restoredScrollOffset={restoredScrollOffset}
-          onScrollOffset={persistScrollOffset}
-          labels={{
-            empty: {
-              kind: 'firstRun',
-              title: t('mailbox.conversations.empty.title'),
-              description: t('mailbox.conversations.empty.description'),
-              actionLabel: t('mailbox.conversations.empty.action'),
-              onAction: () => router.push('/canteen'),
-            },
-            errorActionLabel: t('action.retry'),
-            retryLabel: t('action.retry'),
-            endLabel: t('screen.list.end'),
-          }}
-          renderItem={(row) => {
-            const peerName = conversationPeerName(row, t('mailbox.conversations.peerFallback'));
-            return (
-              <ListItem
-                testID={`conversation-${row.thread_id}`}
-                variant="nav"
-                title={conversationTitle(row, t('mailbox.conversations.untitled'))}
-                subtitle={conversationSubtitle(row, t('mailbox.conversations.noMessage'))}
-                meta={
-                  row.role === 'seller'
-                    ? t('mailbox.conversations.roleSeller')
-                    : t('mailbox.conversations.roleBuyer')
-                }
-                leading={<Avatar size="space_8" fallbackText={peerName.slice(0, 1)} />}
-                trailing={hasUnread(row) ? <Badge count={row.unread_count} /> : undefined}
-                onPress={() =>
-                  router.push({
-                    pathname: '/me/chat/[threadId]',
-                    params: { threadId: String(row.thread_id) },
-                  })
-                }
-              />
-            );
-          }}
-        />
-      </View>
     </Screen>
   );
 }

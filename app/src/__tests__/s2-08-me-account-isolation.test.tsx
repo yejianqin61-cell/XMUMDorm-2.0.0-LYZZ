@@ -99,12 +99,16 @@ describe('S2-08 账号隔离与登出清理', () => {
   });
 
   it('会话过期：缓存清空', async () => {
-    seedCache();
     await renderApp(
       <SessionProvider>
         <Probe />
       </SessionProvider>
     );
+    await act(async () => {
+      await sessionRef?.login('alice', 'password');
+    });
+    await waitFor(() => expect(sessionRef?.status).toBe('signedIn'));
+    seedCache();
     await act(async () => {
       await sessionRef?.markExpired();
     });

@@ -48,7 +48,7 @@
             "backgroundColor": "#12141a"
           }
         }
-      ]
+      ],
       "./plugins/withSchoolNetworkSecurity"
     ],
     "ios": {

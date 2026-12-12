@@ -62,6 +62,7 @@ export type SessionAction =
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     case 'hydrate':
+      if (state.status !== 'restoring') return state;
       // 水合只决定"有没有令牌"，**不校验有效性**（校验要靠第一次请求的 401/403）
       return {
         status: action.hasToken ? 'signedIn' : 'signedOut',

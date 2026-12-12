@@ -575,6 +575,7 @@ export function Form({
 
   return (
     <Screen
+      topMode="topbar"
       bottomMode="own"
       footer={footer}
       testID={testID}
@@ -582,7 +583,6 @@ export function Form({
       unreadCount={unreadCount}
       onMailboxPress={onMailboxPress}
     >
-    <Screen topMode="topbar" bottomMode="own" testID={testID} titleKey={titleKey} unreadCount={unreadCount} onMailboxPress={onMailboxPress}>
       {guardNavigation ? <FormNavigationGuard prevent={leaveGuard.prevent} onBlocked={leaveGuard.requestLeave} /> : null}
       <ScrollView
         // ⛔ 提交中**不得**整屏变灰（§3.2.5-④）：表单保持可用，只有主按钮 loading

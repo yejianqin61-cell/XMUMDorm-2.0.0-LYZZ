@@ -6,7 +6,19 @@ import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
 import { MeScreen } from '@/features/me/MeScreen';
 
-jest.mock('@/features/auth/session', () => ({ useSession: () => ({ isSignedIn: true, status: 'signedIn' }) }));
+jest.mock('@/features/auth/session', () => ({
+  SessionProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSession: () => ({
+    status: 'signedIn',
+    identifier: 'tester',
+    isSignedIn: true,
+    login: jest.fn(),
+    register: jest.fn(),
+    logout: jest.fn(),
+    markExpired: jest.fn(),
+    handleAuthFailure: jest.fn(),
+  }),
+}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
 }));

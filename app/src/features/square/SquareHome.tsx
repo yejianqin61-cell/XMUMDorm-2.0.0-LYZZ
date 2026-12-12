@@ -9,7 +9,6 @@ import { ErrandListScreen } from '@/features/errand/ErrandScreens';
 import { CanteenHome } from './CanteenHome';
 import { SquareBrandHeader } from './SquareBrandHeader';
 import { TodayPane } from './TodayPane';
-import { AgentEntry } from './AgentEntry';
 import { SquarePaneScrollScope, type SquarePaneScrollHandle } from './SquarePaneScroll';
 import {
   collapseLayout,
@@ -25,7 +24,7 @@ import {
  * 2026-10-18 所有者裁决：Tab 集合收敛为「今日 / 树洞 / 万能墙 / 食堂 / 跑腿」；
  * 校园攻略 / 二手 / 社团改由品牌头下方的 4 个模块入口直达独立页面（不再占 Tab）。
  *
- * 2026-10-28 / 阶段4：上部（品牌头 + 四入口 + 校园助手）**随滚动收起**，Tab 条吸顶；
+ * 2026-10-28 / 阶段4：品牌头**随滚动收起**，Tab 条吸顶；
  * 只有回到内容顶部继续下拉才展开（A2-02a/b/c）。收起进度归本文件唯一持有，
  * 内容域只通过 `SquarePaneScroll` 上报数字（见该文件的三条硬规则）。
  */
@@ -203,8 +202,6 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
               style={measured ? { height: headerHeight, transform: [{ translateY: upperTranslateY }] } : undefined}
             >
               <SquareBrandHeader />
-              <SquareModuleEntries />
-              <AgentEntry />
             </View>
           </View>
           {/* 吸顶：容器（Screen header）已施加顶部 inset，Tab 条不越过安全区 */}
@@ -217,11 +214,6 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
       bottomMode="tabbar"
       tabBarHeight={tabBarHeight}
     >
-      {/* 常驻入口（所有者 2026-10-18：所有 Tab 都可见，不属于任何一个 pane） */}
-      <TopTabStrip testID="square-module-tabs" tabs={TABS} selectedKey={selected} onSelect={key => {
-        dragging.current = false;
-        select(readTab(key));
-      }} />
       <View testID="square-module-viewport" style={{ flex: 1, minHeight: 0 }} onLayout={event => {
         const nextWidth = event.nativeEvent.layout.width;
         if (nextWidth > 0) {
