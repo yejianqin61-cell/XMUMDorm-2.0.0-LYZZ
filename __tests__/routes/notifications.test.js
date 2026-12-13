@@ -74,6 +74,8 @@ describe('Notifications Routes', () => {
         title: 'Campus News',
         path: '/post/42',
         available: true,
+        // 阶段3-01 起 target 固定带评论定位（null 也带上，客户端不用猜）
+        comment_id: null,
       });
       expect(res.body.data.unreadSummary.byCategory).toEqual({
         interaction: 0,
@@ -82,7 +84,7 @@ describe('Notifications Routes', () => {
       });
     });
 
-    it('supports category filtering and exposes the derived category', async () => {
+    it('classifies affairs under the system category and exposes the derived category', async () => {
       query
         .mockResolvedValueOnce([{
           id: 5,
@@ -105,13 +107,47 @@ describe('Notifications Routes', () => {
         }])
         .mockResolvedValueOnce([{ type: 'activity_register_success', cnt: 1 }]);
 
-      const res = await supertest(app()).get('/api/notifications?category=transaction');
+      const res = await supertest(app()).get('/api/notifications?category=system');
 
       expect(res.status).toBe(200);
       expect(query.mock.calls[0][0]).toContain('n.type IN');
-      expect(query.mock.calls[0][1]).toContain('activity_register_success');
-      expect(res.body.data.list[0].category).toBe('transaction');
+      expect(query.mock.calls[0][1]).toEqual(
+        expect.arrayContaining(['activity_register_success'])
+      );
+      // D2-12：活动报名与提醒归系统，不再是交易
+      expect(res.body.data.list[0].category).toBe('system');
       expect(res.body.data.list[0].target.path).toBe('/about/club/activity/22');
+    });
+
+    it('keeps the transaction category to chat notifications only', async () => {
+      query
+        .mockResolvedValueOnce([{
+          id: 6,
+          type: 'marketplace_chat',
+          is_read: 0,
+          post_id: null,
+          comment_id: null,
+          from_user_id: 9,
+          extra: JSON.stringify({
+            targetType: 'marketplace_thread',
+            targetId: 44,
+            targetTitle: '二手键盘',
+            targetPath: '/about/second-hand/chat/44',
+          }),
+          created_at: '2026-06-03 10:00:00',
+          post_title: null,
+          from_username: 'buyer',
+          from_nickname: '买家',
+          from_avatar: null,
+        }])
+        .mockResolvedValueOnce([{ type: 'marketplace_chat', cnt: 1 }]);
+
+      const res = await supertest(app()).get('/api/notifications?category=transaction');
+
+      expect(res.status).toBe(200);
+      // 交易=私聊：想要与活动都不得出现在这个分类的类型列表里
+      expect(query.mock.calls[0][1]).toEqual([7, 'marketplace_chat']);
+      expect(res.body.data.list[0].category).toBe('transaction');
     });
 
     it('trims the lookahead row and uses stable ordering', async () => {
@@ -363,9 +399,12 @@ describe('Notifications Routes', () => {
   });
 
   describe('GET /api/notifications/unread-summary', () => {
-    it('returns unread counts grouped by category', async () => {
+    it('returns unread counts grouped by the decided categories', async () => {
       query.mockResolvedValueOnce([
         { type: 'treehole_like', cnt: 2 },
+        { type: 'marketplace_want', cnt: 1 },
+        { type: 'marketplace', cnt: 2 },
+        { type: 'marketplace_chat', cnt: 1 },
         { type: 'activity_register_success', cnt: 1 },
         { type: 'system_announcement', cnt: 3 },
       ]);
@@ -373,11 +412,62 @@ describe('Notifications Routes', () => {
       const res = await supertest(app()).get('/api/notifications/unread-summary');
 
       expect(res.status).toBe(200);
+      // D2-12：想要归互动；活动报名与提醒归系统；交易只剩私聊。
+      // 历史泛型 marketplace 全仓无写入方，按契约「不能仅凭名称算作聊天未读」暂落互动（D-6 待丁样例）
       expect(res.body.data.byCategory).toEqual({
-        interaction: 2,
-        transaction: 1,
-        system: 3,
+        interaction: 5, // treehole_like 2 + marketplace_want 1 + marketplace 2
+        transaction: 1, // marketplace_chat
+        system: 4, // activity_register_success 1 + system_announcement 3
       });
+      // byCategory 求和必须等于 total，否则就是契约说的「有角标但列表空」
+      expect(
+        res.body.data.byCategory.interaction +
+          res.body.data.byCategory.transaction +
+          res.body.data.byCategory.system
+      ).toBe(res.body.data.total);
+    });
+  });
+
+  describe('通知分类的不变量（合并后）', () => {
+    const notificationService = require('../../services/notificationService');
+
+    it('把快讯通知归到系统分类', () => {
+      // 合并后服务端会写 campus_news_publication；它必须显式归系统，
+      // 不能靠 getNotificationCategory 的「未知归互动」兜底。
+      expect(notificationService.getNotificationCategory('campus_news_publication')).toBe('system');
+    });
+
+    it('每个已登记的已知类型都显式落在某个分类里', () => {
+      const known = new Set(Object.values(notificationService.MODULE_TYPES).flat());
+      const classified = new Set(Object.values(notificationService.CATEGORY_TYPES).flat());
+      expect([...known].filter((type) => !classified.has(type))).toEqual([]);
+    });
+
+    it('活动注册与提醒仍在系统分类', () => {
+      expect(notificationService.getNotificationCategory('activity_register_success')).toBe('system');
+      expect(notificationService.getNotificationCategory('activity_start_reminder')).toBe('system');
+    });
+
+    it('未登记的类型仍兜底到互动', () => {
+      expect(notificationService.getNotificationCategory('some_unregistered_type')).toBe('interaction');
+    });
+
+    it('含快讯的未读汇总里分类求和仍等于总数', async () => {
+      query.mockResolvedValueOnce([
+        { type: 'campus_news_publication', cnt: 2 },
+        { type: 'treehole_like', cnt: 1 },
+        { type: 'marketplace_chat', cnt: 1 },
+      ]);
+
+      const res = await supertest(app()).get('/api/notifications/unread-summary');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.byCategory.system).toBe(2);
+      expect(
+        res.body.data.byCategory.interaction +
+          res.body.data.byCategory.transaction +
+          res.body.data.byCategory.system
+      ).toBe(res.body.data.total);
     });
   });
 
@@ -454,9 +544,10 @@ describe('Notifications Routes', () => {
       const res = await supertest(app()).delete('/api/notifications/clear?category=transaction');
 
       expect(res.status).toBe(200);
+      // 交易只剩私聊：清空交易不得带走活动或想要通知
       expect(query).toHaveBeenCalledWith(
         expect.stringContaining('DELETE FROM notifications WHERE user_id = ? AND type IN'),
-        expect.arrayContaining([7, 'activity_register_success'])
+        [7, 'marketplace_chat']
       );
     });
 
@@ -466,10 +557,14 @@ describe('Notifications Routes', () => {
       const res = await supertest(app()).delete('/api/notifications/clear?category=system');
 
       expect(res.status).toBe(200);
-      expect(query).toHaveBeenCalledWith(
-        expect.stringContaining('DELETE FROM notifications WHERE user_id = ? AND type IN'),
-        [7, 'system_ban']
-      );
+      const [sql, params] = query.mock.calls[0];
+      expect(sql).toContain('DELETE FROM notifications WHERE user_id = ? AND type IN');
+      expect(params).toContain('system_ban');
+      // 公告永不清空
+      expect(params).not.toContain('announcement');
+      expect(params).not.toContain('system_announcement');
+      // 阶段D-02：活动报名与提醒已从交易挪到系统，清系统分类时随之清理
+      expect(params).toContain('activity_register_success');
     });
 
     it('preserves announcements when clearing the system module', async () => {
@@ -533,5 +628,127 @@ describe('Notifications Routes', () => {
       expect(res.status).toBe(500);
       expect(simpleCache.delete).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('通知来源摘要与匿名裁剪（阶段3-01/02）', () => {
+  beforeEach(() => {
+    query.mockReset();
+    simpleCache.get.mockReset();
+    simpleCache.set.mockReset();
+    simpleCache.delete.mockReset();
+    simpleCache.getOrSet.mockReset();
+  });
+
+  function row(overrides = {}) {
+    return {
+      id: 2,
+      type: 'treehole_like',
+      is_read: 0,
+      post_id: 11,
+      comment_id: null,
+      from_user_id: 9,
+      extra: null,
+      created_at: '2026-06-02 10:00:00',
+      resolved_post_id: 11,
+      post_deleted_at: null,
+      post_hidden_by_admin: null,
+      post_title: 'Treehole post',
+      post_content: '来源正文',
+      from_username: 'author',
+      from_nickname: 'Author',
+      from_avatar: null,
+      ...overrides,
+    };
+  }
+
+  it('帖子正文 → source_excerpt，且长度有上限（140 + 省略号）', async () => {
+    const long = '甲'.repeat(200);
+    query
+      .mockResolvedValueOnce([row({ post_content: long })])
+      .mockResolvedValueOnce([{ type: 'treehole_like', cnt: 1 }]);
+
+    const res = await supertest(app()).get('/api/notifications');
+    const item = res.body.data.list[0];
+    expect(item.source_excerpt).toHaveLength(141);
+    expect(item.source_excerpt.endsWith('…')).toBe(true);
+  });
+
+  it('失效目标：available=false 时两段原文都清空（D2-03）', async () => {
+    query
+      .mockResolvedValueOnce([
+        row({
+          type: 'treehole_comment',
+          comment_id: 50,
+          post_deleted_at: '2026-06-03 00:00:00',
+          post_content: '来源正文',
+        }),
+      ])
+      .mockResolvedValueOnce([{ type: 'treehole_comment', cnt: 1 }])
+      .mockResolvedValueOnce([{ id: 50, parent_id: 40, parent_content: '父评论' }]);
+
+    const res = await supertest(app()).get('/api/notifications');
+    const item = res.body.data.list[0];
+    expect(item.target.available).toBe(false);
+    expect(item.source_excerpt).toBeNull();
+    expect(item.reply_to_excerpt).toBeNull();
+  });
+
+  it('匿名域不返回 from_user；公开域仍保留', async () => {
+    query
+      .mockResolvedValueOnce([
+        row({ id: 2, type: 'treehole_like' }),
+        row({ id: 3, type: 'club_like', post_id: null, from_user_id: 12, extra: JSON.stringify({ targetType: 'club', targetId: 5 }) }),
+      ])
+      .mockResolvedValueOnce([
+        { type: 'treehole_like', cnt: 1 },
+        { type: 'club_like', cnt: 1 },
+      ]);
+
+    const res = await supertest(app()).get('/api/notifications');
+    const [anonymous, club] = res.body.data.list;
+    expect(anonymous.from_user).toBeUndefined();
+    expect(anonymous.from_user_id).toBeNull();
+    expect(club.from_user).toEqual(expect.objectContaining({ id: 12, username: 'author' }));
+  });
+
+  it('评论通知：target.comment_id 定位；reply_to_excerpt 来自父评论（≠ extra.content）', async () => {
+    query
+      .mockResolvedValueOnce([
+        row({
+          id: 4,
+          type: 'treehole_comment',
+          comment_id: 60,
+          extra: JSON.stringify({ content: '这是新评论本身' }),
+        }),
+      ])
+      .mockResolvedValueOnce([{ type: 'treehole_comment', cnt: 1 }])
+      .mockResolvedValueOnce([{ id: 60, parent_id: 55, parent_content: '这是被回复的原评论' }]);
+
+    const res = await supertest(app()).get('/api/notifications');
+    const item = res.body.data.list[0];
+    expect(item.target.comment_id).toBe(60);
+    expect(item.reply_to_excerpt).toBe('这是被回复的原评论');
+    expect(item.reply_to_excerpt).not.toBe('这是新评论本身');
+    expect(item.source_excerpt).toBe('来源正文');
+  });
+
+  it('未注册的非帖子域（二手）摘要为 null，但字段仍在', async () => {
+    query
+      .mockResolvedValueOnce([
+        row({
+          id: 5,
+          type: 'marketplace_want',
+          post_id: null,
+          extra: JSON.stringify({ targetType: 'marketplace_item', targetId: 77, targetTitle: '旧教材' }),
+        }),
+      ])
+      .mockResolvedValueOnce([{ type: 'marketplace_want', cnt: 1 }]);
+
+    const res = await supertest(app()).get('/api/notifications');
+    const item = res.body.data.list[0];
+    expect(item.source_excerpt).toBeNull();
+    expect(item.reply_to_excerpt).toBeNull();
+    expect(item.target).toEqual(expect.objectContaining({ type: 'marketplace_item', id: 77, comment_id: null }));
   });
 });
