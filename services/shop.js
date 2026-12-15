@@ -98,6 +98,21 @@ function specialSlot(body) {
     label_zh: text(body.label_zh, 120), label_en: text(body.label_en, 120),
     capacity: 100000, enabled: 1 };
 }
+function specialSlotRange(body) {
+  const start = specialSlot(body);
+  const endDate = body.delivery_date_end == null || body.delivery_date_end === ''
+    ? start.delivery_date
+    : text(body.delivery_date_end, 10);
+  specialSlot({ ...body, delivery_date: endDate });
+  const firstDay = Date.parse(`${start.delivery_date}T00:00:00Z`);
+  const lastDay = Date.parse(`${endDate}T00:00:00Z`);
+  const dayCount = Math.floor((lastDay - firstDay) / 86400000) + 1;
+  if (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > 90) fail('开放日期范围最多 90 天 / Order date range must be 90 days or less');
+  return Array.from({ length: dayCount }, (_, index) => ({
+    ...start,
+    delivery_date: new Date(firstDay + index * 86400000).toISOString().slice(0, 10),
+  }));
+}
 function decode(row) {
   if (!row) return row;
   const result = { ...row };
@@ -215,4 +230,4 @@ async function changeStatus(id, next, merchantId = 1) {
     return { ...order, status: next };
   });
 }
-module.exports = { CATEGORIES, TRANSITIONS, fail, integer, text, address, product, paymentMethods, slot, specialSlot, decode, transaction, lockUser, checkout, changeStatus, campusNow, isSpecialSlotOpen };
+module.exports = { CATEGORIES, TRANSITIONS, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, changeStatus, campusNow, isSpecialSlotOpen };
