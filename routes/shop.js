@@ -246,6 +246,33 @@ async function save(table, data, rowId, merchantId) {
   return result.insertId;
 }
 router.get('/admin/special-slots', wrap(async (req,res)=>ok(res,await query(`${slotSelect} WHERE merchant_id=? AND is_special=1 AND deleted_at IS NULL ORDER BY delivery_date DESC,id DESC`,[req.merchant.id]))));
+router.post('/admin/special-slots/bulk', wrap(async (req, res) => {
+  const slots = s.specialSlotRange(req.body);
+  const today = s.campusNow().slice(0, 10);
+  if (slots.some(slot => slot.delivery_date < today)) s.fail('不能设置过去的配送日期 / Delivery date must be today or later');
+  const start = slots[0].delivery_start.slice(0, 5);
+  const end = slots[0].delivery_end.slice(0, 5);
+  const result = await s.transaction(async conn => {
+    const created = [];
+    const skipped = [];
+    for (const slot of slots) {
+      const [existing] = await conn.execute(
+        'SELECT id FROM shop_slots WHERE merchant_id=? AND delivery_date=? AND delivery_start=? AND delivery_end=? AND is_special=1 AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
+        [req.merchant.id, slot.delivery_date, slot.delivery_start, slot.delivery_end]
+      );
+      if (existing.length) { skipped.push(slot.delivery_date); continue; }
+      const labelZh = `${slot.label_zh} ${start}-${end}`;
+      const labelEn = `${slot.label_en} ${start}-${end}`;
+      const [insert] = await conn.execute(
+        'INSERT INTO shop_slots (merchant_id,delivery_date,delivery_start,delivery_end,is_special,label_zh,label_en,cutoff_at,capacity,enabled,is_demo) VALUES (?,?,?,?,1,?,?,?,?,1,0)',
+        [req.merchant.id, slot.delivery_date, slot.delivery_start, slot.delivery_end, labelZh, labelEn, `${slot.delivery_date} ${slot.delivery_start}`, slot.capacity]
+      );
+      created.push({ id: insert.insertId, delivery_date: slot.delivery_date });
+    }
+    return { created, skipped };
+  });
+  ok(res, { created: result.created.length, skipped: result.skipped, slots: result.created });
+}));
 router.put('/admin/special-slots/:id', wrap(async (req,res)=>{
   const value=s.specialSlot(req.body);
   if(value.delivery_date<s.campusNow().slice(0,10)) s.fail('不能设置过去的配送日期 / Delivery date must be today or later');
@@ -283,7 +310,7 @@ router.put('/admin/settings', wrap(async (req, res) => {
   ok(res, { saved: true });
 }));
 router.get('/admin/orders', wrap(async (req, res) => {
-  let where = 'WHERE o.merchant_id = ?'; const params = [req.merchant.id];
+  let where = 'WHERE o.merchant_id = ? AND o.deleted_at IS NULL'; const params = [req.merchant.id];
   if (req.query.date) { if (!/^\d{4}-\d{2}-\d{2}$/.test(req.query.date)) s.fail('日期无效 / Invalid date'); where += " AND JSON_UNQUOTE(JSON_EXTRACT(o.slot_json, '$.delivery_date')) = ?"; params.push(req.query.date); }
   if (req.query.slot_id) { where += ' AND o.slot_id = ?'; params.push(id(req.query.slot_id)); }
   for (const field of ['building', 'room']) if (req.query[field]) {
@@ -302,6 +329,17 @@ router.get('/admin/orders', wrap(async (req, res) => {
     }
   }
   ok(res, { orders, prep: [...prep.values()], truncated: rows.length > 1000 });
+}));
+router.delete('/admin/orders/:id', wrap(async (req, res) => {
+  const orderId = id(req.params.id);
+  await s.transaction(async conn => {
+    const [orders] = await conn.execute('SELECT id,status FROM shop_orders WHERE id=? AND merchant_id=? AND deleted_at IS NULL FOR UPDATE', [orderId, req.merchant.id]);
+    if (!orders[0]) s.fail('订单不存在 / Order not found', 404);
+    if (orders[0].status !== 'cancelled') s.fail('请先取消订单；仅已取消订单可以删除 / Cancel the order first; only cancelled orders can be deleted', 409);
+    await conn.execute('UPDATE shop_orders SET deleted_at=NOW() WHERE id=? AND merchant_id=? AND deleted_at IS NULL', [orderId, req.merchant.id]);
+  });
+  void logAudit({ userId: req.user.id, role: req.user.role, action: 'SHOP_ORDER_ARCHIVE', targetType: 'shop_order', targetId: orderId, meta: { merchantId: req.merchant.id } });
+  ok(res, { deleted: true });
 }));
 router.patch('/admin/orders/:id/status', wrap(async (req, res) => ok(res, await s.changeStatus(id(req.params.id), req.body.status, req.merchant.id))));
 const entry=express.Router();
