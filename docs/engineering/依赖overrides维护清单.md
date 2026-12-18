@@ -6,15 +6,15 @@
   - 每次运行都会重写 `docs/engineering/overrides-check-report.txt`
 - **退出码**：0 = 无 high/critical 漏洞；1 = 有；2 = 工具自身出错（读不到 `package.json`）
 
-## 当前状态（2026-12-07，SDK 58 升级后复跑）
+## 当前状态（2026-12-19，SDK 58 合入 main 前复跑；删除顶层 `ws` 覆盖后）
 
 | 指标 | 数值 |
 | --- | --- |
-| 覆盖规则总数 | 14（根 4 / app 10，其中 app 含 2 条嵌套） |
-| 强制覆盖的依赖边 | 19 条 |
-| 其中跨破坏性版本 | 16 条 |
+| 覆盖规则总数 | 13（根 4 / app 9，其中 app 含 2 条嵌套） |
+| 强制覆盖的依赖边 | 18 条 |
+| 其中跨破坏性版本 | 15 条 |
 | 未管到任何边的覆盖（失效） | 0 条 |
-| 三个工程 `npm audit --omit=dev` | 根 **6 moderate**（同一条 glob advisory，见第七节）/ app 0 / frontend 0 |
+| 三个工程 `npm audit --omit=dev` | 根 **2 high + 5 moderate**（high 为 12-07 之后新出的 `unzipper` Zip Slip，经 `exceljs` 引入，**待处理**）/ app **6 moderate**（`css-what`、`semver` 新通告，经 `react-native-svg` 等引入）/ frontend 0 |
 
 ## 判定模型（别再算错）
 
@@ -33,14 +33,13 @@
 | `uuid` | `^11.1.1` | moderate（exceljs 锁 `^8.3.0`） | **是，跨破坏性版本** | exceljs 升级后能否删掉 |
 | `fast-xml-parser` | `^5.12.1` | moderate（`@aws-sdk/xml-builder` 锁 `5.7.1`） | **是** | `@aws-sdk/*` 升级时复查 |
 
-## 二、`app`（Expo / React Native）10 条
+## 二、`app`（Expo / React Native）9 条
 
 | 覆盖 | 范围 | 修的漏洞（见报告 §3.2） | 当前是否强制覆盖 |
 | --- | --- | --- | --- |
 | `cross-spawn` | `^7.1.0` | critical（Windows 命令注入，构建期） | 否（4 条边都允许 7.1.2） |
 | `markdown-it` | `^14.3.3` | high（App 内 Markdown 渲染二次方 DoS） | 否 |
 | `node-forge` | `^1.4.4` | high（签名伪造 / DoS） | 否 |
-| `ws`（顶层） | `^7.5.14` | high | **是，跨破坏性版本**（`@expo/cli` 要 `^8.12.1`，被压成 7.5.14） |
 | `@expo/ws-tunnel` → `ws` | `^8.23.1` | high（8.x 副本） | 否 |
 | `jsdom` → `ws` | `^8.23.1` | high（8.x 副本） | 否 |
 | `terser` | `^5.51.3` | moderate | 否 |
@@ -48,23 +47,27 @@
 | `minimatch` | `^11.0.8` | moderate | **是，8 条边全部跨破坏性版本** |
 | `zod` | `^4.6.7` | high（`@expo/cli` 锁 `^3.25.76`） | **是，跨破坏性版本** |
 
+> **2026-12-19 删除顶层 `ws ^7.5.14`**：它把 `@expo/cli`（声明 `ws ^8.x`）压成 7.5.14，Expo CLI 拿不到 ws 8 的 `WebSocketServer`，release 打包失败（[LS-008](../lessons/教训登记册.md)）。
+> 删除后 RN / metro / dev-middleware 按自己声明的 `^7.5.10` 仍解析到 **7.5.14**（7.x 最新，即漏洞修复版本），`@expo/cli` 拿到 ws 8；
+> 由 `app/src/__tests__/ls-008-overrides-expo-cli-ws.test.ts` 守护（顶层不得再出现 `ws` 覆盖、`@expo/cli` 的 ws 必须满足其声明范围、ws 7 副本 ≥ 7.5.14）。
+
 > **SDK 58 升级后删除的 2 条**（2026-12-07）：`decode-uri-component ^0.5.1` 与 `uuid ^11.1.1`。
 > 判定依据：`npm ls uuid decode-uri-component` 在 app 下为 `(empty)`、`node_modules` 里两个包都不存在、
 > 源码 0 处 import → 属「未管到任何边的覆盖」，按第四节删除；`app/jest.config.js` 里为它们配套的
 > `moduleNameMapper`（`^uuid$`）与 `transformIgnorePatterns` 例外**一并删除**。
 
-## 三、跨破坏性版本的 5 条（升级时最危险）
+## 三、跨破坏性版本的 4 条（升级时最危险）
 
 这些覆盖让依赖方拿到了**它声明范围之外**的版本，目前靠测试全绿证明没炸，但上游一旦升级就可能出事：
 
 | # | 覆盖 | 依赖方声明 | 实际拿到 | 已知配套改动 |
 | --- | --- | --- | --- | --- |
 | 1 | 根 `uuid` | `exceljs` `^8.3.0` | 11.1.1 | 无 |
-| 2 | app `ws` | `@expo/cli` `^8.12.1` | 7.5.14 | 无（ws 7/8 API 差异小，Expo CLI 冒烟通过） |
-| 3 | app `glob` | `@expo/config` 等 `^13.0.0`、`jest-*` `^7.1.3` | 14.0.7 | 无 |
-| 4 | app `minimatch` | eslint 系 `^3.1.5`、`@expo/fingerprint` `^10.2.2` | 11.0.10 | 无 |
-| 5 | app `zod` | `@expo/cli` `^3.25.76` | 4.6.7 | 已用 `expo config --type public` 冒烟验证 CLI 仍能解析配置 |
+| 2 | app `glob` | `@expo/config` 等 `^13.0.0`、`jest-*` `^7.1.3` | 14.0.7 | 无 |
+| 3 | app `minimatch` | eslint 系 `^3.1.5`、`@expo/fingerprint` `^10.2.2` | 11.0.10 | 无 |
+| 4 | app `zod` | `@expo/cli` `^3.25.76` | 4.6.7 | 已用 `expo config --type public` 冒烟验证 CLI 仍能解析配置 |
 
+> 原表的 app `ws`（`@expo/cli` `^8.12.1` → 7.5.14）**正是打坏 release 打包的那一条**，当时记的「Expo CLI 冒烟通过」只覆盖了 dev server，没覆盖 release 打包；已于 2026-12-19 删除（见第二节）。
 > 原表里的 app `uuid`（`xcode ^7.0.3` → 11.1.1）与 app `decode-uri-component`（`query-string ^0.2.2` → 0.5.1）
 > **已随 SDK 58 升级删除**：上游不再依赖它们，配套的 `app/jest.config.js` 映射也一并删除（见第二节）。
 

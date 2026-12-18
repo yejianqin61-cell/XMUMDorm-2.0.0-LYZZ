@@ -85,7 +85,6 @@
     "cross-spawn": "^7.1.0",
     "markdown-it": "^14.3.3",
     "node-forge": "^1.4.4",
-    "ws": "^7.5.14",
     "@expo/ws-tunnel": {
       "ws": "^8.23.1"
     },
