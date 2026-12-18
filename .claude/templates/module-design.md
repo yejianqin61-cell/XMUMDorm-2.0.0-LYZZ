@@ -3,7 +3,7 @@
 **模块编号**: M0X
 **版本**: V1.0
 **编写日期**: <YYYY-MM-DD>
-**架构依据**: `docs/03-Architecture/<feature>-architecture.md`
+**架构依据**: `docs/engineering/architecture/<feature>-architecture.md`
 
 ---
 

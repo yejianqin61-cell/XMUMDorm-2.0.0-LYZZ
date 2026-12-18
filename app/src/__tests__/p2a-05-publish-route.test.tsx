@@ -6,7 +6,7 @@
  *   S-1 端到端：填必填 → 提交 → 域 `submit` 被调用 → 按语义 replace 到详情；
  *   S-4：空态分支**不挂宿主**（一个请求都不发）。
  *
- * 依据：`docs/app/task/phase-2/P2A-05-路由接线与端到端证明.md`。
+ * 依据：`docs/archive/app/task/phase-2/P2A-05-路由接线与端到端证明.md`。
  */
 import * as React from 'react';
 import { act, userEvent, waitFor, within } from '@testing-library/react-native';

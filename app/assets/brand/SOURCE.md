@@ -12,7 +12,7 @@
 | `git log --all --diff-filter=A --name-only -- '*.png' '*.svg' '*.jpg'` 过滤 `logo\|xmu\|xiamen\|徽\|校` | 0 命中（历史里只有 Expo 默认图标、`frontend/public/square/*.png` 模块配图、`frontend/temp_retroui/public/images/logo.png`、截图类 PNG） |
 | 旧 tag `app-legacy-v1` 树内 `logo/brand/assets/xmu` 匹配 | 仅 `ios/App/.../Splash.imageset`、`android/.../splash.png`、`mobile/assets/*`（Expo 默认图标），**无校徽** |
 | `app/assets/` | 仅 `icon.png` / `splash-icon.png` / `favicon.png` / `android-icon-*.png`，`icon.png` 实测是 Expo 默认字母图标（1024×1024），非校徽 |
-| `docs/`、`frontend/` | 仅有**文字引用**（`docs/app/constitution/App设计宪法.md` 等把 `www.xmu.edu.cn/images/logo2.png` 当作品牌色锚点），**没有校徽图片文件** |
+| `docs/`、`frontend/` | 仅有**文字引用**（`docs/design/authority/App设计宪法.md` 等把 `www.xmu.edu.cn/images/logo2.png` 当作品牌色锚点），**没有校徽图片文件** |
 
 > 结论：仓库里没有可复用的校徽文件，走官方下载。
 
@@ -120,5 +120,5 @@ No text, icons, inputs, buttons, phone frame or watermark. Output a square high 
 - 生成标识：`exec-1207244f-30b7-48c8-b529-db5fca27511c.png`。
 - 设计：夜蓝花园、月光照明、烟灰蓝玻璃与细冷反光；不使用浅色乳白卡片再叠黑底。
 - 正文区无文字或控件；中央最终由真实原生组件的不透明主题底色承载。
-- 完整提示词与输出尺寸见 docs/app/task/login-dark-glass/04-夜间素材提示词.md。
+- 完整提示词与输出尺寸见 docs/archive/app/task/login-dark-glass/04-夜间素材提示词.md。
 - 当前用户明确要求深色模式独立重做；浅色继续使用 `login-hero-sharp.png`。

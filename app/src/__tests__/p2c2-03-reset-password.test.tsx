@@ -6,7 +6,7 @@
  *   S-1 页面：初始只有"邮箱 + 发码"，**没发码就没有提交的两步**；重置成功 → 回登录页；
  *   S-5 结构约束：登录页是 A-03/A-04 的入口（页面清单）且复用同一个 `D25`。
  *
- * 依据：`docs/app/task/phase-2/P2C2-03-A04找回密码.md`、`routes/auth.js:128-240`。
+ * 依据：`docs/archive/app/task/phase-2/P2C2-03-A04找回密码.md`、`routes/auth.js:128-240`。
  */
 import * as fs from 'fs';
 import * as path from 'path';

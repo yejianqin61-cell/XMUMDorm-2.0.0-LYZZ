@@ -16,9 +16,9 @@
  *      `android/app/src/main/AndroidManifest.xml` 里确实有
  *      `android:enableOnBackInvokedCallback="false"`（这是唯一能证明字段落地的客观证据）；
  *   ② 断言失败（字段没写进 manifest）→ 把它加进 `app.json` 的 `plugins` 数组，再 prebuild；
- *   ③ 若真机仍出现"返回键直接退出"→ 记录进 `docs/app/evaluation/R1-Android返回键结论.md` 并升级为 ADR。
+ *   ③ 若真机仍出现"返回键直接退出"→ 记录进 `docs/research/app/conclusions/R1-Android返回键结论.md` 并升级为 ADR。
  *
- * 依据：docs/app/evaluation/R1-Android返回键结论.md · 宪法 4.4 / 4.5。
+ * 依据：docs/research/app/conclusions/R1-Android返回键结论.md · 宪法 4.4 / 4.5。
  */
 const { withAndroidManifest } = require('@expo/config-plugins');
 

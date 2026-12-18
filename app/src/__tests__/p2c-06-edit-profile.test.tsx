@@ -6,7 +6,7 @@
  *   S-1 页面：`MediaPicker` 的注入式选图（不注入时不可用）、离开确认、提交走 `PATCH`
  *   S-5 结构约束：`M-02` **不自己包 `Screen`**（`K01 Form` 已 own 唯一容器，宪法 17.1-S2）
  *
- * 依据：`docs/app/task/phase-2/P2C-06-M02资料编辑(补切).md`、`routes/users.js:297,351`。
+ * 依据：`docs/archive/app/task/phase-2/P2C-06-M02资料编辑(补切).md`、`routes/users.js:297,351`。
  */
 import * as fs from 'fs';
 import * as path from 'path';

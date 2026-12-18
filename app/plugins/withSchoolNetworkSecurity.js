@@ -6,7 +6,7 @@
  * `R46 ← USERTrust RSA` 的交叉证书（`acad` / `cas` 都发了）。Android ≤13 的系统信任库
  * **没有** R46/E46 根（Android 14+ 的 Conscrypt APEX 才有）→ WebView 报
  * `ERR_CERT_AUTHORITY_INVALID`，Moodle 整页打不开。Chrome 自带根库所以"浏览器能开、App 不能开"。
- * 详见 docs/app/evaluation/校方系统WebView评估与UIUX改进方向.md · W-1。
+ * 详见 docs/research/app/conclusions/校方系统WebView评估与UIUX改进方向.md · W-1。
  *
  * ## 它做什么 / 不做什么
  * ✅ 只对 `xmu.edu.my`（含子域）在系统根之外**多信两个公开根**；证书文件取自 Android 15

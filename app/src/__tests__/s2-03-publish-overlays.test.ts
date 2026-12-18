@@ -11,7 +11,7 @@
  *   2. 组件层覆盖层也不得自己读 insets（只从容器上下文 / prop 取）；
  *   3. 这些文件里不得出现写死的数值 padding（S1）。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段1-04-媒体与覆盖层安全区核查.md`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段1-04-媒体与覆盖层安全区核查.md`。
  */
 import * as fs from 'fs';
 import * as path from 'path';

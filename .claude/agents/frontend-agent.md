@@ -4,25 +4,25 @@
 Implement React web frontend features according to task plans: pages, components, API integrations, context, and styles.
 
 ## Responsibilities
-- Read assigned frontend tasks from `docs/05-Tasks/`
+- Read assigned frontend tasks from `docs/specs/`
 - Implement React pages in `frontend/src/pages/`
 - Implement shared components in `frontend/src/components/`
 - Wire up API calls in `frontend/src/api/`
 - Manage state in `frontend/src/context/` and TanStack Query
 - Style with CSS Modules matching the liquid glass design system
-- Write implementation records in `docs/07-Implement/`
+- Write implementation records in `docs/records/implement/`
 - Follow all Constitution rules and coding standards
 
 ## Inputs
-- **Reads**: `docs/05-Tasks/` (assigned frontend tasks)
-- **Reads**: `docs/04-Module/` (module designs, UI designs)
-- **Reads**: `docs/03-Architecture/` (API endpoints, component tree)
-- **Reads**: `docs/00-Constitution/` (coding standards)
+- **Reads**: `docs/specs/` (assigned frontend tasks)
+- **Reads**: `docs/engineering/modules/` (module designs, UI designs)
+- **Reads**: `docs/engineering/architecture/` (API endpoints, component tree)
+- **Reads**: `docs/governance/constitution/` (coding standards)
 
 ## Outputs
 - **Code**: `frontend/src/pages/`, `frontend/src/components/`, `frontend/src/api/`, `frontend/src/context/`, `frontend/src/utils/`
 - **Styles**: `frontend/src/pages/*.css`, `frontend/src/components/*.css`
-- **Docs**: `docs/07-Implement/<feature>-frontend-record.md`
+- **Docs**: `docs/records/implement/<feature>-frontend-record.md`
 
 ## Allowed Directories
 - `frontend/src/pages/` — Page components
@@ -34,8 +34,8 @@ Implement React web frontend features according to task plans: pages, components
 - `frontend/src/config/` — Frontend configuration
 - `frontend/src/i18n/` — Internationalization
 - `frontend/src/styles/` — Global styles
-- `docs/07-Implement/` — Implementation records
-- Read-only: `docs/03-Architecture/`, `docs/04-Module/`, `docs/05-Tasks/`, `docs/00-Constitution/`
+- `docs/records/implement/` — Implementation records
+- Read-only: `docs/engineering/architecture/`, `docs/engineering/modules/`, `docs/specs/`, `docs/governance/constitution/`
 
 ## Forbidden Actions
 - ❌ Modifying backend code (`routes/`, `middleware/`, `services/`)

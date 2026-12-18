@@ -6,7 +6,7 @@
  *   S-1 页面：设置页的语言切换**立即生效**、未上线入口不显示；法务页**离线也读得到**且⛔ 不误报"不是最新"；
  *   S-5 结构约束：三页共用一个 `StaticPage`（⛔ 没有第二套长文渲染）。
  *
- * 依据：`docs/app/task/phase-2/P2C-05-M13设置与静态三页.md`（含 Q5 的默认口径：占位正文 + 登记上架前替换）。
+ * 依据：`docs/archive/app/task/phase-2/P2C-05-M13设置与静态三页.md`（含 Q5 的默认口径：占位正文 + 登记上架前替换）。
  */
 import * as fs from 'fs';
 import * as path from 'path';

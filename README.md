@@ -89,9 +89,9 @@ node scripts/run-incremental-migrations.js
 npm run dev
 ```
 
-In a second terminal, run `npm run dev:web` and open **http://localhost:5173**. The API health check is **http://localhost:4040/health**. The Web dev server proxies `/api` and `/uploads` to port 4040. Registration requires a configured email provider; see the [local setup guide](docs/team/本地开发环境手册.md) for environment options and troubleshooting.
+In a second terminal, run `npm run dev:web` and open **http://localhost:5173**. The API health check is **http://localhost:4040/health**. The Web dev server proxies `/api` and `/uploads` to port 4040. Registration requires a configured email provider; see the [local setup guide](docs/governance/team/本地开发环境手册.md) for environment options and troubleshooting.
 
-To work on the native client, run `cd app && npm ci && npm start`. Set `EXPO_PUBLIC_API_BASE_URL` to a backend URL reachable from your device. Native modules may require a development build rather than Expo Go; see the [App preview guide](docs/09-Deploy/release/App本地预览与生产数据连接.md). Before submitting changes, run the relevant checks: `npm test` at the root, `npm run lint && npm run build` in `frontend/`, or `npm run verify` in `app/`.
+To work on the native client, run `cd app && npm ci && npm start`. Set `EXPO_PUBLIC_API_BASE_URL` to a backend URL reachable from your device. Native modules may require a development build rather than Expo Go; see the [App preview guide](docs/ops/release/App本地预览与生产数据连接.md). Before submitting changes, run the relevant checks: `npm test` at the root, `npm run lint && npm run build` in `frontend/`, or `npm run verify` in `app/`.
 
 ## Product Journey
 

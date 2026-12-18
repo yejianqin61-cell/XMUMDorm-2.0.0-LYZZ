@@ -5,7 +5,7 @@
  *   S-4 纯映射：后端行 → viewer（fail-closed）、降级原因、响应形状归一化；
  *   S-1 渲染：发布中心用真 viewer 渲染条目（替换掉 Phase 0 的 PHASE0_VIEWER）。
  *
- * 依据：`docs/app/task/phase-2/P2A-02-viewer真源与发布中心接线.md`、宪法 4.9.5-3。
+ * 依据：`docs/archive/app/task/phase-2/P2A-02-viewer真源与发布中心接线.md`、宪法 4.9.5-3。
  */
 import * as React from 'react';
 import { waitFor } from '@testing-library/react-native';

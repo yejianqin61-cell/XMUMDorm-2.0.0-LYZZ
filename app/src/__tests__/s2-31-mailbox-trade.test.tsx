@@ -7,8 +7,8 @@
  *   3. 点会话行走 `/me/chat/[threadId]`；切回「互动」仍是通知列表；
  *   4. 交易分类的空态/错误态用语与通知分类分开（不互相冒充）。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段D-01-交易视图会话化.md`、
- *      `docs/app_stage2/requirements/Stage2统一口径与接口契约.md:68-87`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段D-01-交易视图会话化.md`、
+ *      `docs/archive/app_stage2/requirements/Stage2统一口径与接口契约.md:68-87`。
  */
 import * as React from 'react';
 import { fireEvent, waitFor, within } from '@testing-library/react-native';

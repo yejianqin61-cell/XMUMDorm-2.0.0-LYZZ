@@ -10,7 +10,7 @@
  *    两屏都包在会话与网络消费里，渲染成本高且断言内容与 `S2-01` 用例 1（默认无 footer）重复；
  *    这里改为"生产代码里没有任何消费方传新 prop"的机械证明 + 既有套件回归（见证据清单）。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段1-06-非发布表单零回归与截图清单.md`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段1-06-非发布表单零回归与截图清单.md`。
  */
 import * as fs from 'fs';
 import * as path from 'path';

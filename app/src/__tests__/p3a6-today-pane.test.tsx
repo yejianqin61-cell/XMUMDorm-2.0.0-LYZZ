@@ -1,7 +1,7 @@
 /**
  * P3A6 · 广场「今日」pane 渲染
  *
- * 依据：`docs/app/task/广场今日页/T3-今日pane.md`
+ * 依据：`docs/archive/app/task/广场今日页/T3-今日pane.md`
  *   · 今日课表全量（不截断）+ 四态；
  *   · Moodle 只展示 3 条（由数据层截断），未同步给同步入口；
  *   · 点课程去课表页、点待交去 Moodle 系统页。

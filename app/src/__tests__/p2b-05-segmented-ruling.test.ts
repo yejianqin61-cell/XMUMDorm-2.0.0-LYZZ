@@ -1,7 +1,7 @@
 /**
  * P2B-05 · 分类切换控件的裁决 —— 守卫用例
  *
- * 依据：`docs/app/task/phase-2/P2B-05-分类切换控件的裁决与回写.md`
+ * 依据：`docs/archive/app/task/phase-2/P2B-05-分类切换控件的裁决与回写.md`
  *      · 组件定义里那段 **P2B-05 裁决**（[提案·需所有者签字]）
  *      · 先例：`K21 Tabs` 因">5 项 underline tab 本轮无消费者"被删（同表第 10 行）
  *
@@ -18,7 +18,7 @@ import { stripComments } from './helpers/sourceScan';
 
 const SRC_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(SRC_ROOT, '..', '..');
-const COMPONENT_DOC = path.join(REPO_ROOT, 'docs', 'app', 'design', 'App组件类型定义.md');
+const COMPONENT_DOC = path.join(REPO_ROOT, 'docs', 'design', 'authority', 'App组件类型定义.md');
 
 const readUi = (file: string): string =>
   fs.readFileSync(path.join(SRC_ROOT, 'components', 'ui', file), 'utf8');

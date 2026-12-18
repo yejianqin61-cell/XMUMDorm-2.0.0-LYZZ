@@ -5,7 +5,7 @@
  *   S-4 纯规则：分批 ≤100、可点性（`available:false` 置灰）、公告不可清、类型 → 词条；
  *   S-1 页面：四态（空/错误）、已读后**重新拉汇总**（⛔ 不本地递减）。
  *
- * 依据：`docs/app/task/phase-2/P2B-04-F01信箱页.md`、页面清单 §3-F 的十条要点。
+ * 依据：`docs/archive/app/task/phase-2/P2B-04-F01信箱页.md`、页面清单 §3-F 的十条要点。
  */
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';

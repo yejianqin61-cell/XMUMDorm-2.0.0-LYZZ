@@ -1,7 +1,7 @@
 /**
  * P2C-02 · `K15 LevelBadge` + `K16 ExpBar` —— 自动化用例
  *
- * 依据：`docs/app/task/phase-2/P2C-02-K15等级徽章与K16经验条.md`、组件定义 §2.3、宪法 16（禁 Emoji 图标）。
+ * 依据：`docs/archive/app/task/phase-2/P2C-02-K15等级徽章与K16经验条.md`、组件定义 §2.3、宪法 16（禁 Emoji 图标）。
  */
 import * as fs from 'fs';
 import * as path from 'path';

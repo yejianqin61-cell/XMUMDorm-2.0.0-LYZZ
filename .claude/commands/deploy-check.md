@@ -13,7 +13,7 @@ Run the pre-deployment checklist to verify readiness for production release.
 3. Verify environment variables against `.env.example`
 4. Check security configuration (helmet, rate-limit, CORS)
 5. Verify file upload directory exists and is writable
-6. Write deployment readiness report to `docs/09-Deploy/deploy-check-<date>.md`
+6. Write deployment readiness report to `docs/ops/release/deploy-check-<date>.md`
 
 ## Checklist
 - [ ] All tests pass (108/108 expected)

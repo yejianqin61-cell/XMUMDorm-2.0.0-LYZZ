@@ -1,7 +1,7 @@
 /**
  * P3A6 · 广场品牌头与 4 个模块入口
  *
- * 依据：`docs/app/task/广场今日页/T2-品牌头与模块入口.md`
+ * 依据：`docs/archive/app/task/广场今日页/T2-品牌头与模块入口.md`
  *   · 品牌头 = 校徽（左）+ `XMUM Dorm`（紧挨其右），不再有 `广场` 面包屑；
  *   · `Screen.header` 仍由 Screen 施加顶部 inset（S1/S2）；
  *   · 4 个入口点击直达对应页面，不切 Tab、不新增路由。

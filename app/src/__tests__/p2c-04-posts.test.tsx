@@ -7,7 +7,7 @@
  *    是**主页 pager 的分页**，`/me/posts` 子页面与 `PostsScreen` 一并删除，
  *    被测对象从"页面"变成了"pane"。本文件只留纯规则。
  *
- * 依据：`docs/app/task/phase-2/P2C-04-M04我的帖子.md`。
+ * 依据：`docs/archive/app/task/phase-2/P2C-04-M04我的帖子.md`。
  */
 
 

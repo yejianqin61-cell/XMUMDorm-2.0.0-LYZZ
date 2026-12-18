@@ -1,17 +1,19 @@
-# Frontend Development Rules
+# Frontend Development Rules（Web，`frontend/`）
+
+> App（`app/`）不适用本文件：App 的规则在 `docs/design/README.md`（设计文档集）与 `app/AGENTS.md`。
 
 ## Tech Stack
-- **Framework**: React 18 + Vite
-- **Routing**: React Router v6
+- **Framework**: React 19 + Vite
+- **Routing**: React Router 7
 - **State**: TanStack Query (server state) + React Context (UI state)
-- **Styling**: CSS Modules (component-level) + some Tailwind utilities
-- **HTTP**: `fetch()` in `frontend/src/api/`
+- **Styling**: 组件同名 `.css` + Tailwind 4；令牌在 `frontend/src/styles/tokens.css`（纯亮色）；新界面优先 RetroUI（`docs/design/web/retroui-rollout-plan.md`）
+- **HTTP**: `shared/api/<module>.js`（`frontend/src/api/` 已清空，⛔ 在那里新建）
 - **PWA**: `frontend/public/sw.js`
 
 ## Naming Conventions
 - **Pages**: `PascalCase.jsx` in `frontend/src/pages/`
 - **Components**: `PascalCase.jsx` in `frontend/src/components/`
-- **API files**: `camelCase.js` in `frontend/src/api/` (match backend module name)
+- **API files**: `camelCase.js` in `shared/api/` (match backend module name)
 - **Context**: `PascalCaseContext.jsx` in `frontend/src/context/`
 - **CSS**: Same name as component: `ComponentName.css`
 
@@ -20,7 +22,7 @@
 ```jsx
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { fetchPosts, createPost } from '../../api/posts';
+import { fetchPosts, createPost } from '@shared/api/posts';
 import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/Card';
 import './PageName.css';
@@ -54,7 +56,7 @@ export default function PageName() {
 - **Never** put server data in useState when TanStack Query can handle it
 
 ## API Layer
-- All API calls go through `frontend/src/api/<module>.js`
+- All API calls go through `shared/api/<module>.js`（App 也用同一份，改动要跑 `npm run verify -- --app`）
 - Use `fetch()` with proper error handling
 - Include JWT token from `AuthContext` in Authorization header
 - Handle 401 → redirect to login

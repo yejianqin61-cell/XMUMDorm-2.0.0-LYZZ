@@ -1,7 +1,7 @@
 /**
  * P3A7 · `O06 BottomSheet`（半屏弹层）
  *
- * 依据：`docs/app/task/课表重做/T1-半屏弹层组件.md`
+ * 依据：`docs/archive/app/task/课表重做/T1-半屏弹层组件.md`
  *   · `visible=false` 什么都不渲染；· 标题 + 关闭键 + 遮罩三种关闭；· 半屏高度与底部 inset。
  */
 import * as React from 'react';

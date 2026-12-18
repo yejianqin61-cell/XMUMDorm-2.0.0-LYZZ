@@ -2,7 +2,7 @@
 /**
  * XMUMDorm 安全扫描（静态）。
  *
- * 依据：docs/00-Constitution/policies/安全策略.md 的「禁止事项」逐条落地。
+ * 依据：docs/governance/constitution/policies/安全策略.md 的「禁止事项」逐条落地。
  * 用法：node tools/security-scan.js            （摘要，明细各截断 8 条）
  *       node tools/security-scan.js --all      （打印全部明细）
  * 退出码：0 = 无高危项；1 = 存在高危项（FAIL）
@@ -15,7 +15,7 @@
  *     逻辑（见下方 floors 常量）。
  *   - 第 6 项只做静态判定：能识别模块级 router.use(鉴权)、路由级中间件、路径前缀守卫；
  *     识别不出的（自定义网关鉴权、cid 身份模块）会落到 WARN，需要人工确认后
- *     记入 docs/08-Test/security-scan-review.md。
+ *     记入 docs/archive/08-Test/security-scan-review.md。
  */
 'use strict';
 
@@ -553,7 +553,7 @@ add(`  提示 WARN: ${warn}`);
 
 const out = report.join('\n');
 console.log(out);
-fs.mkdirSync(path.join(ROOT, 'docs', '08-Test'), { recursive: true });
+fs.mkdirSync(path.join(ROOT, 'docs', 'testing', 'security'), { recursive: true });
 fs.writeFileSync(path.join(ROOT, 'docs', '08-Test', 'security-scan-report.txt'), out + '\n', 'utf8');
 
 process.exit(fail > 0 ? 1 : 0);

@@ -1,7 +1,7 @@
 /**
  * 万能墙（Confession Wall）路由 — M09
  *
- * 设计文档：docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md
+ * 设计文档：docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md
  *
  * 核心不变量（**任何改动都不得破坏**）：
  *   1. 匿名性 —— 本文件所有对外响应**永不包含** user_id / username / nickname / avatar。
