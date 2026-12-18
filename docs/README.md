@@ -9,7 +9,7 @@
 |---|---|---|
 | [`governance/`](governance/) | 全仓库宪法（安全、数据库、测试铁律，技术约束）与团队协作手册 | [宪法](governance/constitution/README.md) · [团队](governance/team/README.md) |
 | [`design/`](design/README.md) | **App 设计文档集**：10 册分册（规则编号 `AU-` `RL-` `VS-` …）、原文 `authority/`、原型截图 `prototype/`、Web 设计 `web/` | [设计索引](design/README.md) |
-| [`product/`](product/) | 产品范围：App 页面清单、**App 与 Web 功能对齐清单**、需求、权限、产品基线 | [对齐清单](product/App与Web功能对齐清单.md) · [页面清单](product/App页面清单与结构盘点.md) |
+| [`product/`](product/) | 产品范围：**全阶段排期**、App 页面清单、**App 与 Web 功能对齐清单**、需求、权限、产品基线 | [排期](product/App全阶段排期与issue预拆分.md) · [对齐清单](product/App与Web功能对齐清单.md) · [页面清单](product/App页面清单与结构盘点.md) |
 | [`specs/`](specs/README.md) | spec + issue 的流程与模板；新能力的 spec 放这里 | [规范](specs/README.md) |
 | [`engineering/`](engineering/) | 后端与 Web 的架构（API、导航、产品架构）和模块设计（M01–M10） | [模块](engineering/modules/README.md) |
 | [`testing/`](testing/README.md) | 测试体系、门禁、**渐进式测试沉淀机制**、App / Web 验收记录、安全检测 | [测试体系](testing/README.md) |
@@ -27,6 +27,7 @@
 | 开始写一个新功能 | [specs/README](specs/README.md) → [设计索引](design/README.md) → [对齐清单](product/App与Web功能对齐清单.md) |
 | 某条设计规则的原文与编号 | [设计索引](design/README.md)（按前缀找分册） |
 | 原型长什么样 | [原型屏索引](design/09-原型屏索引.md) |
+| 现在在哪个阶段、下一步做什么、有哪些 issue 可领 | [全阶段排期与 issue 预拆分](product/App全阶段排期与issue预拆分.md) |
 | App 有哪些页、哪些还没做 | [页面清单](product/App页面清单与结构盘点.md) · [对齐清单](product/App与Web功能对齐清单.md) |
 | 规则冲突时听谁的 | [00 权威与优先级](design/00-权威与优先级.md) |
 | 什么还等着所有者拍板 | [TO-CONFIRM](registers/TO-CONFIRM.md) |

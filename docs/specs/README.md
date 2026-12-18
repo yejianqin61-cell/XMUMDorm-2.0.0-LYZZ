@@ -71,5 +71,6 @@
 
 ## 5. 现有可领取的工作
 
+- **先看排期**：[App 全阶段排期与 issue 预拆分](../product/App全阶段排期与issue预拆分.md)（M0–M8，α 01-17 / β 02-05）
 - 第四轮治理审计的未关 issue：[总览 #187](https://github.com/yejianqin61-cell/XMUMDorm-2.0.0-LYZZ/issues/187)
 - Web 对齐：[App 与 Web 功能对齐清单](../product/App与Web功能对齐清单.md)（每项先写 spec）
