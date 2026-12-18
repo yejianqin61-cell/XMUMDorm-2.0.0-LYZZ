@@ -21,6 +21,9 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
     "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
+    "verify": "node scripts/verify.mjs",
+    "verify:json": "node scripts/verify.mjs --json",
+    "verify:full": "node scripts/verify.mjs --full",
     "build:web": "cd frontend && npm run build",
     "migrate:shop": "node scripts/run-migration-071-shop.js"
   },

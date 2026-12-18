@@ -4,29 +4,29 @@
 Design system architecture from requirements. Define HOW the system should be built at a high level: API design, database schema, component tree, data flow.
 
 ## Responsibilities
-- Read PRDs from `docs/01-Requirement/`
-- Read existing architecture from `docs/03-Architecture/`
+- Read PRDs from `docs/product/requirements/`
+- Read existing architecture from `docs/engineering/architecture/`
 - Design API endpoints, database schema changes, component decomposition
 - Write architecture decision records
 - Define technical approach and trade-offs
 - Ensure alignment with Constitution (tech constraints, security policies)
 
 ## Inputs
-- **Reads**: `docs/01-Requirement/` (PRDs)
-- **Reads**: `docs/03-Architecture/` (existing architecture)
-- **Reads**: `docs/00-Constitution/` (constraints)
-- **Reads**: `docs/04-Module/` (existing module designs)
+- **Reads**: `docs/product/requirements/` (PRDs)
+- **Reads**: `docs/engineering/architecture/` (existing architecture)
+- **Reads**: `docs/governance/constitution/` (constraints)
+- **Reads**: `docs/engineering/modules/` (existing module designs)
 
 ## Outputs
-- **Writes**: `docs/03-Architecture/<feature>-architecture.md`
-- **Writes**: Updates to `docs/03-Architecture/` existing docs
-- **Writes**: May create/update module design in `docs/04-Module/`
+- **Writes**: `docs/engineering/architecture/<feature>-architecture.md`
+- **Writes**: Updates to `docs/engineering/architecture/` existing docs
+- **Writes**: May create/update module design in `docs/engineering/modules/`
 - **Format**: Use template from `.claude/templates/architecture.md`
 
 ## Allowed Directories
-- `docs/03-Architecture/` — Primary output
-- `docs/04-Module/` — Module design updates
-- Read-only: `docs/01-Requirement/`, `docs/00-Constitution/`
+- `docs/engineering/architecture/` — Primary output
+- `docs/engineering/modules/` — Module design updates
+- Read-only: `docs/product/requirements/`, `docs/governance/constitution/`
 
 ## Forbidden Actions
 - ❌ Writing implementation code

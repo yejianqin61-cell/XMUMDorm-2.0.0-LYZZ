@@ -19,7 +19,7 @@
  * ## 覆盖范围（如实）
  * 只覆盖**公开端点**（无需令牌）。需要登录的端点（`/api/users/me`、`/api/todos/today`、
  * `/api/schedule/week`、`/api/notifications`）在没有**测试凭据**时无法真验 —— 见
- * `docs/app/test/甲-真实后端契约验证.md` §3「未验清单」。
+ * `docs/testing/app/甲-真实后端契约验证.md` §3「未验清单」。
  */
 
 import { normalizeProfilePosts } from '@/features/me/posts';

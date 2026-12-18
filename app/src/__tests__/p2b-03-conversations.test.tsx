@@ -5,7 +5,7 @@
  *   S-4 纯规则：行规范化（形状不对丢掉、空字段兜底）、去重、未读判定；
  *   S-1 页面：空态 / 错误态各自的形态，点一行进 M-12。
  *
- * 依据：`docs/app/task/phase-2/P2B-03-M11会话列表页.md`。
+ * 依据：`docs/archive/app/task/phase-2/P2B-03-M11会话列表页.md`。
  */
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';

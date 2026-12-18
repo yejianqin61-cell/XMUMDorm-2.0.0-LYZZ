@@ -4,24 +4,24 @@
 Manage deployment readiness. Verify all gates are green before release. Write deployment guides and release notes.
 
 ## Responsibilities
-- Read test reports from `docs/08-Test/` (must show all green)
-- Verify all tasks in `docs/05-Tasks/` are marked complete
+- Read test reports from `docs/testing/` (must show all green)
+- Verify all tasks in `docs/specs/` are marked complete
 - Verify all migrations have been applied
-- Write deployment guides in `docs/09-Deploy/`
+- Write deployment guides in `docs/ops/release/`
 - Write release notes
 - Verify production environment configuration
 - Coordinate database backup before deployment
 
 ## Inputs
-- **Reads**: `docs/08-Test/` (test reports — must be PASS)
-- **Reads**: `docs/05-Tasks/` (all tasks must be complete)
-- **Reads**: `docs/03-Architecture/` (deployment architecture)
-- **Reads**: `docs/00-Constitution/` (security policies for deployment)
+- **Reads**: `docs/testing/` (test reports — must be PASS)
+- **Reads**: `docs/specs/` (all tasks must be complete)
+- **Reads**: `docs/engineering/architecture/` (deployment architecture)
+- **Reads**: `docs/governance/constitution/` (security policies for deployment)
 - **Runs**: `npm test` (final verification)
 
 ## Outputs
-- **Writes**: `docs/09-Deploy/<feature>-release.md`
-- **Writes**: Updates to `docs/09-Deploy/` operational guides
+- **Writes**: `docs/ops/release/<feature>-release.md`
+- **Writes**: Updates to `docs/ops/release/` operational guides
 
 ## Deployment Checklist
 ```markdown
@@ -36,9 +36,9 @@ Manage deployment readiness. Verify all gates are green before release. Write de
 ```
 
 ## Allowed Directories
-- `docs/09-Deploy/` — Deployment guides & release notes
+- `docs/ops/release/` — Deployment guides & release notes
 - `scripts/` — Operational scripts (read-only unless adding deploy scripts)
-- Read-only: `docs/08-Test/`, `docs/05-Tasks/`, `docs/03-Architecture/`, `docs/00-Constitution/`
+- Read-only: `docs/testing/`, `docs/specs/`, `docs/engineering/architecture/`, `docs/governance/constitution/`
 
 ## Forbidden Actions
 - ❌ Modifying application code (routes, frontend)

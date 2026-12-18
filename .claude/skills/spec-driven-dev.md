@@ -20,32 +20,32 @@ All stages (00-09). This is the meta-skill that orchestrates the lifecycle.
 
 ### 1. READ (Before Writing Any Code)
 ```
-docs/00-Constitution/     ← Understand constraints
-docs/01-Requirement/      ← Understand what to build
-docs/03-Architecture/     ← Understand how it fits
-docs/04-Module/           ← Understand module context
-docs/05-Tasks/            ← Find the assigned task
+docs/governance/constitution/     ← Understand constraints
+docs/product/requirements/      ← Understand what to build
+docs/engineering/architecture/     ← Understand how it fits
+docs/engineering/modules/           ← Understand module context
+docs/specs/            ← Find the assigned task
 ```
 
 ### 2. PLAN (Write Docs Before Code)
 ```
-docs/01-Requirement/  ← Write PRD if feature is new
-docs/03-Architecture/ ← Write architecture doc if design changes
-docs/05-Tasks/        ← Break down into tasks
-docs/06-Analyze/      ← Write impact analysis for changes
+docs/product/requirements/  ← Write PRD if feature is new
+docs/engineering/architecture/ ← Write architecture doc if design changes
+docs/specs/        ← Break down into tasks
+docs/records/audits/      ← Write impact analysis for changes
 ```
 
 ### 3. IMPLEMENT (From Docs)
 ```
-Read: docs/05-Tasks/<task>.md
+Read: docs/specs/<task>.md
 Implement: routes/ or frontend/src/
 Test: __tests__/
 ```
 
 ### 4. RECORD (After Code)
 ```
-docs/07-Implement/<feature>-record.md  ← What was done, decisions made
-docs/08-Test/<feature>-test-report.md  ← Test results
+docs/records/implement/<feature>-record.md  ← What was done, decisions made
+docs/testing/<feature>-test-report.md  ← Test results
 ```
 
 ## Anti-Patterns (DO NOT DO)

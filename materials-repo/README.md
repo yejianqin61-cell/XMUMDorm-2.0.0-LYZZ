@@ -32,14 +32,14 @@ c<courseId>/<type>/<文件>
 - `type`：五类之一 —— `notes`（笔记）/ `lecture`（课件讲义）/ `exam`（试题）/
   `answer`（答案）/ `other`（其他）
 
-完整规范（命名、体积、允许类型、安全约定）见 **[CONTRIBUTING.md](./CONTRIBUTING.md)**。
+完整规范（命名、体积、允许类型、安全约定）见 **[CONTRIBUTING.md](CONTRIBUTING.md)**。
 
 ---
 
 ## 版权与使用许可
 
 本仓库内容为 **学生自发的学习交流资料**，遵循 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh)
-（署名—非商业性使用—相同方式共享）。详见 [LICENSE](./LICENSE)。
+（署名—非商业性使用—相同方式共享）。详见 [LICENSE](LICENSE)。
 
 **重要声明**：
 
@@ -68,4 +68,4 @@ c<courseId>/<type>/<文件>
 ## 致贡献者
 
 谢谢你把资料整理出来分享给后面的同学。上传前请先读
-[CONTRIBUTING.md](./CONTRIBUTING.md)，尤其是**命名规范**与**禁止上传的文件类型**。
+[CONTRIBUTING.md](CONTRIBUTING.md)，尤其是**命名规范**与**禁止上传的文件类型**。

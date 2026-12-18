@@ -8,7 +8,7 @@
  *   4. 非法 id → unavailable；
  *   5. 评论定位：把 `comment_id` 带成查询参数（只带参数，不做滚动）。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段3-03-App侧唯一目标映射函数.md`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段3-03-App侧唯一目标映射函数.md`。
  */
 import { resolveNotificationRoute, resolveTarget } from '@/features/mailbox/targets';
 import type { NotificationTarget } from '@/features/mailbox/notifications';

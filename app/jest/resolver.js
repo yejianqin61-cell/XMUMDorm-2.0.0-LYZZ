@@ -9,7 +9,7 @@
  *   （`@react-native/jest-preset/jest/resolver.js` 会为 `react-native` 包删除 `exports` 字段）。
  *   所以这里把两者串起来：先做 worklets 的扩展名过滤，再交给 RN 的解析器。
  *
- * 依据：docs/app/task/phase-0/P0-04-唯一安全区容器.md §8 执行记录。
+ * 依据：docs/archive/app/task/phase-0/P0-04-唯一安全区容器.md §8 执行记录。
  */
 const rnResolver = require('@react-native/jest-preset/jest/resolver');
 

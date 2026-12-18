@@ -1,6 +1,6 @@
 /**
  * 登录页：用户确认的双层曲面布局；提交仍沿用 P1-13 的会话与安全令牌链路。
- * 布局见 docs/app/task/login-curve-ui/00-实施计划.md。
+ * 布局见 docs/archive/app/task/login-curve-ui/00-实施计划.md。
  */
 
 import * as React from 'react';

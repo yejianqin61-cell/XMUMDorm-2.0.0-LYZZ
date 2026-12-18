@@ -1,7 +1,7 @@
 /**
  * 焦点陷阱 — 纯逻辑与常量（M09 万能墙评论弹窗使用）
  *
- * 设计文档：docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md §7.5
+ * 设计文档：docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md §7.5
  *
  * 这里只放**不依赖具体 DOM 实例**的部分，以便在 node 环境下表驱动单测：
  *   - FOCUSABLE_SELECTOR     可聚焦元素选择器

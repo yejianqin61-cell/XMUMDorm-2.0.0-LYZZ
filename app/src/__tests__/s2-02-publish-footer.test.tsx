@@ -7,7 +7,7 @@
  *   3. footer 内提交走既有宿主语义：域 submit 1 次 + 按 `routeAfterSubmit` replace；
  *   4. 提交失败保留输入、出现错误摘要、不跳转。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段1-03-发布宿主接粘性底栏.md`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段1-03-发布宿主接粘性底栏.md`。
  */
 import * as React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';

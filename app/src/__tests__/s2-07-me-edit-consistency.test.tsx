@@ -11,7 +11,7 @@
  *    åœ¨ RNTL 14 + React 19 ä¸‹ä¼šæ±¡æŸ“**åŽç»­**ç”¨ä¾‹ï¼ˆ`helpers/renderApp.tsx` å¤´æ³¨é‡Šè®°äº†åŒç±»ç—‡çŠ¶ï¼‰ï¼›
  *    å®žæµ‹"1â†’3â†’2"ä¼šçº¢ã€"1â†’3â†’4â†’2"å…¨ç»¿ã€‚æ¯ä¸ªç”¨ä¾‹ç»“æŸéƒ½æ˜¾å¼ unmountã€‚
  *
- * ä¾æ®ï¼š`docs/app_stage2/task/è§’è‰²ç”²-å…¬å…±å£³ä¸Žæ¶ˆæ¯/é˜¶æ®µ2-03-ä¿å­˜åŽä¸€è‡´æ€§.md`ã€‚
+ * ä¾æ®ï¼š`docs/archive/app_stage2/task/è§’è‰²ç”²-å…¬å…±å£³ä¸Žæ¶ˆæ¯/é˜¶æ®µ2-03-ä¿å­˜åŽä¸€è‡´æ€§.md`ã€‚
  */
 import * as React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';

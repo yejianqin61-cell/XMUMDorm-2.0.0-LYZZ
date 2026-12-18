@@ -7,6 +7,7 @@ const TEMPLATE = path.resolve(
   '..',
   '..',
   'docs',
+  'archive',
   'app',
   'task',
   'phase-3',

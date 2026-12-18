@@ -6,7 +6,7 @@
  *   S-1 页面：四块内容、**分区降级**（一块挂了不吞整页）、四态；
  *   S-5 结构约束：入口只有"路由文件真的存在"时才显示（⛔ 不做 404 入口）。
  *
- * 依据：`docs/app/task/phase-2/P2C-03-M01我的仪表盘.md`。
+ * 依据：`docs/archive/app/task/phase-2/P2C-03-M01我的仪表盘.md`。
  */
 import * as fs from 'fs';
 import * as path from 'path';

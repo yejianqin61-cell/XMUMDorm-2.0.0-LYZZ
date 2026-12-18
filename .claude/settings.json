@@ -25,10 +25,27 @@
     "defaultMode": "require-approval"
   },
   "hooks": {
-    "PreCommit": [
+    "Stop": [
       {
-        "command": "npx jest --passWithNoTests --silent 2>/dev/null || echo 'Tests not run - skipping'",
-        "description": "Run tests before commit"
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/verify.mjs\" --hook",
+            "timeout": 900
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/agent-git-guard.mjs\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   },

@@ -5,7 +5,7 @@
  *   S-4 纯规则：汇总载荷 → 未读总数（**拿不到 ≠ 0**）、同一令牌只拉一次、换令牌重拉、登出清零；
  *   S-5 源码扫描：消息格用同一个 hook，且没有人写死角标或保留顶栏入口。
  *
- * 依据：`docs/app/task/phase-2/P2B-01-未读真源与顶栏角标.md`、宪法 4.7-3/4。
+ * 依据：`docs/archive/app/task/phase-2/P2B-01-未读真源与顶栏角标.md`、宪法 4.7-3/4。
  */
 import * as fs from 'fs';
 import * as path from 'path';

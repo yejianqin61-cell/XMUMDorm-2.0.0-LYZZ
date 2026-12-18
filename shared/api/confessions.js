@@ -1,7 +1,7 @@
 /**
  * 万能墙（Confession Wall）API 封装 — M09
  *
- * 设计与契约见 docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md §6。
+ * 设计与契约见 docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md §6。
  * 后端路由：routes/confessions.js，挂载于 /api/confessions。
  *
  * 注意：所有响应都是**匿名**的，后端不会下发 user_id / username / nickname / avatar，

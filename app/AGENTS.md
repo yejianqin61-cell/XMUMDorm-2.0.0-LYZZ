@@ -54,4 +54,4 @@ node tools/preview/devicectl.mjs ui              # elements + tap coordinates; t
 
 - JS/TSX changes hot-reload; only `app.json` / plugins / native deps need `devicectl build` again.
 - Backend: `devicectl backend start --prod-db` + `devicectl metro --api local` runs this worktree's backend against the PRODUCTION database. Live data ⇒ browse only; `tap` blocks write buttons unless `--allow-write` (only when the owner explicitly asked). Log in only via `devicectl login` with the dedicated test account in `app/.preview/test-account.json`, never a real person's account.
-- Full manual: `docs/app/test/本机预览与自测.md` · skill: `.claude/skills/app-preview/`.
+- Full manual: `docs/testing/app/本机预览与自测.md` · skill: `.claude/skills/app-preview/`.

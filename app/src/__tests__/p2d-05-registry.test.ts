@@ -10,13 +10,13 @@
  * 本用例把这些**可机器判定**的检查钉住，让"改完忘记更新状态行"当场变红。
  *
  * 依据：`easy-registry` 技能（kind = Work：`待能力`/`待实测`/`待排期`/`进行中`/`已完成`）
- * 与 `docs/app/TODO.md` 文件头自declared 的五个状态词。
+ * 与 `docs/registers/TODO.md` 文件头自declared 的五个状态词。
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 
-const DOCS_APP = path.resolve(__dirname, '..', '..', '..', 'docs', 'app');
+const DOCS_APP = path.resolve(__dirname, '..', '..', '..', 'docs', 'registers');
 const TODO = path.join(DOCS_APP, 'TODO.md');
 const CONFIRM = path.join(DOCS_APP, 'TO-CONFIRM.md');
 

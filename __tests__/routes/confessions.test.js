@@ -1,7 +1,7 @@
 /**
  * 万能墙（Confession Wall）路由集成测试 — M09
  *
- * 设计文档：docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md §11
+ * 设计文档：docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md §11
  *
  * 本文件的**头号目标**是守护匿名性不变量：
  * 任何对外响应都不得出现 user_id / username / nickname / avatar。

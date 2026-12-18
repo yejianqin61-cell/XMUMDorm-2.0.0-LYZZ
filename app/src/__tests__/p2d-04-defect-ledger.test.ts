@@ -1,7 +1,7 @@
 /**
  * P2D-04 · 缺陷与更正总账的**守卫**
  *
- * 台账：[甲-已知缺陷与更正总账.md](../../../docs/app/task/phase-2/甲-已知缺陷与更正总账.md)
+ * 台账：[甲-已知缺陷与更正总账.md](../../../docs/archive/app/task/phase-2/甲-已知缺陷与更正总账.md)
  *
  * 为什么需要守卫：总账最容易变成"写一次就烂掉"的文档 ——
  *   · 修好的条目没更新状态 → 团队按过时信息排期；
@@ -14,7 +14,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const LEDGER = path.join(REPO_ROOT, 'docs', 'app', 'task', 'phase-2', '甲-已知缺陷与更正总账.md');
+const LEDGER = path.join(REPO_ROOT, 'docs', 'archive', 'app', 'task', 'phase-2', '甲-已知缺陷与更正总账.md');
 
 const readDoc = (rel: string): string => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 
@@ -66,7 +66,7 @@ describe('P2D-04 缺陷与更正总账', () => {
   });
 
   it('台账说"已回写"的上游文档**真的被改了**（C-1/C-2 两处 P2C 实测更正）', () => {
-    const inventory = readDoc(path.join('docs', 'app', 'product', 'App页面清单与结构盘点.md'));
+    const inventory = readDoc(path.join('docs', 'product', 'App页面清单与结构盘点.md'));
     // C-1：M-02 的 PUT/POST → PATCH
     expect(inventory).toContain('`PATCH /api/users/me`');
     expect(inventory).not.toContain('`PUT /api/users/me`');

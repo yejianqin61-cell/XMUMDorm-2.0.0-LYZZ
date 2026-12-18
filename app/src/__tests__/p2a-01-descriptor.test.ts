@@ -4,8 +4,8 @@
  * 测什么（接缝 S-4 纯规则，本任务不渲染）：
  *   注册表 ↔ 描述符的一致性、缺口账本的"不多不少"、四条不变量。
  *
- * 依据：`docs/app/task/phase-2/P2A-01-描述符契约与缺口账本.md`；
- *      [开发设计文档-甲 §3-JR-1](../../../../docs/app/task/phase-2/开发设计文档-甲.md)。
+ * 依据：`docs/archive/app/task/phase-2/P2A-01-描述符契约与缺口账本.md`；
+ *      [开发设计文档-甲 §3-JR-1](../../../../docs/archive/app/task/phase-2/开发设计文档-甲.md)。
  */
 import { zh } from '@/i18n';
 import {

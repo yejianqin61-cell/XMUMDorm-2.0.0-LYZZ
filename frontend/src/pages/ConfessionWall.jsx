@@ -1,7 +1,7 @@
 /**
  * 万能墙（Confession Wall）页面 — M09
  *
- * 设计文档：docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md
+ * 设计文档：docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md
  * 路由：/confession（挂载于 frontend/src/routes/layoutRoutes.jsx）
  *
  * 形态：一屏一篇 + 键盘翻页 + 同页展开评论区。

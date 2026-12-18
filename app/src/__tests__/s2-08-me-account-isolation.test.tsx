@@ -4,7 +4,7 @@
  * 测什么（`login`/`register`/`logout`/`markExpired` 入口）：
  *   会话一变就把 query 缓存清空 —— 换账号后不会先看到上一账号的资料。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段2-04-账号隔离与登出清理.md`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段2-04-账号隔离与登出清理.md`。
  */
 import * as React from 'react';
 import { act, waitFor } from '@testing-library/react-native';

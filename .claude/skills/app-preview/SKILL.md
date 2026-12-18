@@ -6,7 +6,7 @@ description: 在本机 Android 模拟器上预览并自测 XMUMDorm App（app/ �
 # App 本机预览与自测
 
 工具：`app/tools/preview/devicectl.mjs`，在 `app/` 下用 `npm run preview -- <命令>` 或 `node tools/preview/devicectl.mjs <命令>`。
-完整手册：`docs/app/test/本机预览与自测.md`。
+完整手册：`docs/testing/app/本机预览与自测.md`。
 
 ## 开工三步
 
@@ -37,4 +37,4 @@ JS/TSX 改动 Metro 会热更新，直接 `shot` 即可；看不到变化就 `re
 - 线上数据下（`--prod-db` 或 `--api prod`）**只浏览**：`tap` 会拦下发布/提交/下单/删除等写按钮。真要写，必须是所有者在对话里明确要求的那一次，加 `--allow-write`，并在汇报里写明写了什么。
 - 登录只用 `app/.preview/test-account.json` 里的专用测试账号（`devicectl login`）；⛔ 不用任何人的真实账号。
 - 汇报时附截图路径，并说明是在哪台 AVD、哪种主题、哪个 api 下看到的。
-- 截图与 UI 树只是证据，验收结论仍按 `docs/app/test/` 下的清单写。
+- 截图与 UI 树只是证据，验收结论仍按 `docs/testing/app/` 下的清单写。

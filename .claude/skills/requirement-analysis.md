@@ -19,12 +19,12 @@ Transform a human feature request/idea into a structured PRD that defines WHAT t
 
 ## Inputs
 - Human description of the feature/idea
-- `docs/00-Constitution/` — Project constraints and principles
-- Existing `docs/01-Requirement/` — Prior requirements for context
+- `docs/governance/constitution/` — Project constraints and principles
+- Existing `docs/product/requirements/` — Prior requirements for context
 
 ## Outputs
-- `docs/01-Requirement/<feature>-PRD.md` — Structured PRD
-- Update `docs/01-Requirement/README.md` if needed
+- `docs/product/requirements/<feature>-PRD.md` — Structured PRD
+- Update `docs/product/requirements/README.md` if needed
 
 ## Process
 

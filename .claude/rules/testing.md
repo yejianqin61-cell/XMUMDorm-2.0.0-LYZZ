@@ -71,11 +71,16 @@ describe('POST /api/resource', () => {
 ## Running Tests
 
 ```bash
-npm test                    # All tests
-npx jest __tests__/routes/  # Route tests only
-npx jest --coverage         # With coverage
-npx jest --watch            # Watch mode
+npm run verify              # 全部必过门禁（收尾前必跑）；动了 app/ 加 -- --app
+npm test                    # 根目录全部测试（已带 ESM 开关）
+npm test -- __tests__/routes/  # 只跑路由测试
 ```
+
+⚠️ 不要裸跑 `npx jest`：缺 `--experimental-vm-modules` 会误报 web 套件失败。
+
+## 修完问题之后
+
+先写能复现的测试，再修到绿；然后在 `docs/lessons/教训登记册.md` 登记一行。详见 `docs/testing/渐进式测试沉淀机制.md`。
 
 ## Forbidden
 

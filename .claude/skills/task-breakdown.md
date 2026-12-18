@@ -17,12 +17,12 @@ Transform architecture designs into granular, executable tasks with clear owners
 `05-Tasks`
 
 ## Inputs
-- `docs/03-Architecture/<feature>-architecture.md` — The architecture to break down
-- `docs/04-Module/` — Module designs for context
-- Existing `docs/05-Tasks/` — Prior task plans
+- `docs/engineering/architecture/<feature>-architecture.md` — The architecture to break down
+- `docs/engineering/modules/` — Module designs for context
+- Existing `docs/specs/` — Prior task plans
 
 ## Outputs
-- `docs/05-Tasks/<Module>/<feature>-tasks.md` — Task breakdown
+- `docs/specs/<领域>/<能力>.md` — Task breakdown
 - Format: Use `.claude/templates/task-plan.md`
 
 ## Process
