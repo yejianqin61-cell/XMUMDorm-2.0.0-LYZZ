@@ -169,7 +169,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
         const result = await loginApi(identifier, password);
         if (!result.success || !result.token) {
           const failure = classifyAuthFailure({ status: result.httpStatus }, 'login');
-          console.warn('[auth/login] rejected', { status: result.httpStatus, failure });
           return { ok: false, failure, error: authFailureToAppError(failure) };
         }
         await clearNamespace({ preserveWallDrafts: true });
@@ -184,8 +183,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
         return { ok: true };
       } catch (error) {
         const failure = classifyAuthFailure(error, 'login');
-        const status = (error as { status?: number })?.status;
-        console.warn('[auth/login] request failed', { status, failure });
         return {
           ok: false,
           failure,
