@@ -35,7 +35,11 @@ function sdkRoot() {
   return (
     process.env.ANDROID_HOME ||
     process.env.ANDROID_SDK_ROOT ||
-    (IS_WIN ? path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk') : path.join(process.env.HOME || '', 'Android', 'Sdk'))
+    (IS_WIN
+      ? path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk')
+      : process.platform === 'darwin'
+        ? path.join(process.env.HOME || '', 'Library', 'Android', 'sdk')
+        : path.join(process.env.HOME || '', 'Android', 'Sdk'))
   );
 }
 function bin(dir, name) {
