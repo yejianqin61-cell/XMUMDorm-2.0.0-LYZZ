@@ -13,7 +13,7 @@
  * 新增一处 `as MessageKey` 强转 = 新增一处**不受类型保护**的 key 来源。
  * 所以强转点必须登记在 `REGISTERED_CAST_FILES` 里 —— 加一处就要想一次。
  *
- * 依据：`docs/app/task/phase-2/开发设计文档-甲.md` Phase D ①（与 `p0-03` 的分工：
+ * 依据：`docs/archive/app/task/phase-2/开发设计文档-甲.md` Phase D ①（与 `p0-03` 的分工：
  * `p0-03` 管 zh/en **数量与内容**一致，本用例管子集**必须存在**）。
  */
 import * as fs from 'fs';

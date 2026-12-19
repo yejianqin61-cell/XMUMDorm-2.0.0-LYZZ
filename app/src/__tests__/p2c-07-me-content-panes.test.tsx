@@ -7,7 +7,7 @@
  *   S-1 树洞：删帖确认后**立刻消失**（服务端 profile 有 10s 缓存，⛔ 不等它过期）；
  *   S-4 状态键位：滚动位置与分页游标按 `(me, <tab>)` 存取（R2）。
  *
- * 依据：`docs/app/task/phase3-yps/y7/01-Me模块四Tab提升计划.md`（R-M3）。
+ * 依据：`docs/archive/app/task/phase3-yps/y7/01-Me模块四Tab提升计划.md`（R-M3）。
  */
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';

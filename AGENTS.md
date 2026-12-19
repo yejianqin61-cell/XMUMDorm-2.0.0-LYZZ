@@ -19,5 +19,5 @@
 
 ## 技能使用范围（用户 2026-10-30 指令）
 
-- **本项目允许使用 `easy-workflow` 技能集**（`yejianqin61-cell/easy-workflow`，已装于 `.codex/skills/`）：`easy-plan`、`easy-task-act`、`easy-registry`、`easy-summary`、`easy-audit`、`easy-diagram`、`easy-report`。按任务需要调用，不因“能用”就全量套用；版本与用法口径见 `docs/app_stage2/team/README.md`。
+- **本项目允许使用 `easy-workflow` 技能集**（`yejianqin61-cell/easy-workflow`，已装于 `.codex/skills/`）：`easy-plan`、`easy-task-act`、`easy-registry`、`easy-summary`、`easy-audit`、`easy-diagram`、`easy-report`。按任务需要调用，不因“能用”就全量套用；版本与用法口径见 `docs/archive/app_stage2/team/README.md`。
 - **其他项目默认不用**：用户未在那个项目里明确说明时，不要调用上述 `easy-*` skill。

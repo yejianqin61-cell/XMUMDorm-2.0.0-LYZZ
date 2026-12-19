@@ -6,7 +6,7 @@
  *   S-1 页面：气泡两态可辨（不靠颜色单独区分）、发送调用域接口、对方发消息时标已读；
  *   S-5 结构约束：`D06 ChatComposer` **没有被建出来**（P2B-06 裁决）且裁决前提仍在。
  *
- * 依据：`docs/app/task/phase-2/P2B-06-M12私信会话.md`、宪法 9.3、缺口 G2。
+ * 依据：`docs/archive/app/task/phase-2/P2B-06-M12私信会话.md`、宪法 9.3、缺口 G2。
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -280,7 +280,7 @@ describe('P2B-06 M-12 私信会话', () => {
 
     it('组件定义里记着这段裁决（含重建的触发条件）', () => {
       const doc = fs.readFileSync(
-        path.resolve(SRC_ROOT, '..', '..', 'docs', 'app', 'design', 'App组件类型定义.md'),
+        path.resolve(SRC_ROOT, '..', '..', 'docs', 'design', 'authority', 'App组件类型定义.md'),
         'utf8'
       );
       expect(doc).toContain('P2B-06 裁决');

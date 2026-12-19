@@ -1,7 +1,7 @@
 /**
  * P2D-03 · 甲域逐屏 13.1 验收记录的**账本守卫**
  *
- * 台账：[甲-逐屏13.1验收记录.md](../../../docs/app/test/甲-逐屏13.1验收记录.md)
+ * 台账：[甲-逐屏13.1验收记录.md](../../../docs/testing/app/甲-逐屏13.1验收记录.md)
  *
  * 为什么需要守卫：逐屏验收最容易"悄悄漏一页" ——
  *   · 台账里少一行 → 少验一页，没人会发现；
@@ -15,7 +15,7 @@ import * as path from 'path';
 
 const SRC_ROOT = path.resolve(__dirname, '..');
 const APP_DIR = path.join(SRC_ROOT, 'app');
-const DOC = path.resolve(__dirname, '..', '..', '..', 'docs', 'app', 'test', '甲-逐屏13.1验收记录.md');
+const DOC = path.resolve(__dirname, '..', '..', '..', 'docs', 'testing', 'app', '甲-逐屏13.1验收记录.md');
 
 /** 甲域路由文件（↔ 台账第 2 节的行；新增一页就要在台账加一行） */
 const JIA_ROUTE_FILES: readonly string[] = [

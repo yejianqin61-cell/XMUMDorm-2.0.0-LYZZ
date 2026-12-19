@@ -7,7 +7,7 @@
  *   3. 失效目标 → 行内"内容不可查看"、点击只标已读不跳转；
  *   4. 重新聚焦 → 重新取第一页。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段3-04-消息行摘要与聚焦刷新.md`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段3-04-消息行摘要与聚焦刷新.md`。
  */
 import * as React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';

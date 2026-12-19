@@ -6,7 +6,7 @@
  *   S-1 渲染：水合期显示启动位；过期被送到登录页时**能解释原因**；
  *   S-5 结构约束：门只在根布局挂一次，且⛔ 不新增 `useSafeAreaInsets()` 调用点。
  *
- * 依据：`docs/app/task/phase-2/P2C2-01-A01启动与会话水合.md`、宪法 17.1-S2、骨架规范 §6.3。
+ * 依据：`docs/archive/app/task/phase-2/P2C2-01-A01启动与会话水合.md`、宪法 17.1-S2、骨架规范 §6.3。
  */
 import * as fs from 'fs';
 import * as path from 'path';

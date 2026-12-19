@@ -1,7 +1,7 @@
 /**
  * P2B-02 · 跨商品私信会话列表（买家 + 卖家两侧合并）—— 后端集成用例
  *
- * 依据：`docs/app/task/phase-2/P2B-02-后端跨商品会话列表接口.md`
+ * 依据：`docs/archive/app/task/phase-2/P2B-02-后端跨商品会话列表接口.md`
  *      · 缺口 G1（原状：唯一的线程列表是 per-item 且仅卖家）
  *      · `migrations/029_marketplace_chat.sql:13-14` 的两个索引已就位 → **无迁移**
  *

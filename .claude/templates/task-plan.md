@@ -1,6 +1,6 @@
 # <Feature/Module Name> — Task Plan
 
-**依据**: `docs/03-Architecture/<feature>-architecture.md`
+**依据**: `docs/engineering/architecture/<feature>-architecture.md`
 **编写日期**: <YYYY-MM-DD>
 **总任务数**: N
 **预估工期**: <estimate>

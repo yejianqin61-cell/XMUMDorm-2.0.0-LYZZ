@@ -18,14 +18,14 @@ Generate professional HTML progress reports (开发公报) that summarize the cu
 `07-Implementation` (records phase)
 
 ## Inputs
-- `docs/07-Implement/` — Recent implementation records
-- `docs/08-Test/全项目测试报告_V3.0.md` — Latest test report
-- `docs/06-Analyze/全项目模块开发评估_V3.0.md` — Module evaluation
+- `docs/records/implement/` — Recent implementation records
+- `docs/testing/全项目测试报告_V3.0.md` — Latest test report
+- `docs/records/audits/全项目模块开发评估_V3.0.md` — Module evaluation
 - Git log — Recent commits
 
 ## Outputs
-- `docs/07-Implement/开发公报/开发公报_V<version>.html` — HTML report
-- `docs/07-Implement/开发公报/开发公报_V<version>.pdf` — PDF export (via scripts/html2pdf.js)
+- `docs/records/implement/开发公报/开发公报_V<version>.html` — HTML report
+- `docs/records/implement/开发公报/开发公报_V<version>.pdf` — PDF export (via scripts/html2pdf.js)
 
 ## Report Sections
 

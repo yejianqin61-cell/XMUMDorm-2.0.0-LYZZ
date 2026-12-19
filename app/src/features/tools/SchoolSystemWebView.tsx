@@ -1,7 +1,7 @@
 /**
  * 校方系统内嵌容器（R3 的落地）
  *
- * **R3 已核实的四条**（`react-native-webview@13.16.1`，Expo SDK 57 钉版）：
+ * **R3 已核实的四条**（对 `react-native-webview@13.16.1` / SDK 57 核实；v1.6 升级后实际为 `14.0.1`，**四条结论须对 14.0.1 复核**）：
  *   1. **会话默认就是持久的**：iOS `defaultDataStore`（只要不开无痕模式）/ Android 的 cookie 单例是进程级
  *      → 但 ⚠️ 两个开关会**静默摧毁**会话：
  *        · 无痕模式（Android 上还会 `removeAllCookies` + `clearCache`，**不可逆**）→ ⛔ 本文件不启用它
@@ -21,7 +21,7 @@
 
 import * as React from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
-import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
+import WebViewComponent, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { useScreenInsets } from '@/components/ui/Screen';
@@ -39,6 +39,15 @@ import { beginMoodleCourseSync, clearMoodleCache, moodleCacheGeneration, writeMo
 import { buildMoodleIdentityProbeScript, parseMoodleIdentityMessage, type MoodleIdentityResult } from './moodle/identity';
 import { authorizeMoodleDetail, buildMoodleDetailReadScript, parseMoodleDetailMessage,
   type MoodleDetailRequest, type MoodleDetailResult } from './moodle/detail';
+
+/**
+ * ⛔ react-native-webview@14.0.1 的 `index.d.ts` 把默认泛型写成 `P = undefined`，
+ * 于是 `WebViewProps & P` 塌成 `never`，JSX 上每个 prop 都报错（库的类型声明缺陷，
+ * npm 上最新版仍是 14.0.1，没有修复补丁）。
+ * 这里用**实例化表达式**把 P 固定成 `object`，props 恢复成 `WebViewProps`；
+ * 运行时用的还是同一个组件，行为不变。
+ */
+const WebView = WebViewComponent<object>;
 
 export type SchoolSystemWebViewHandle = {
   reload?: () => void;
@@ -77,7 +86,7 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
     const theme = useTheme();
     const { t } = useI18n();
     const { insets } = useScreenInsets();
-    const webRef = React.useRef<WebView>(null);
+    const webRef = React.useRef<InstanceType<typeof WebView>>(null);
     const currentUrl = React.useRef<string | null>(null);
     const sequence = React.useRef(0);
     const initialPage = React.useRef(true);

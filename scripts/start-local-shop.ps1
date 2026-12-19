@@ -7,7 +7,7 @@ function Test-LocalPort([int]$Port) {
   $client = New-Object System.Net.Sockets.TcpClient
   try { $task = $client.ConnectAsync('127.0.0.1', $Port); if ($task.Wait(500)) { return $client.Connected }; return $false } catch { return $false } finally { $client.Dispose() }
 }
-if (-not (Test-Path -LiteralPath (Join-Path $projectRoot '.env'))) { throw 'Missing local .env. See docs/07-Implement/校园商城/本地商城说明.md' }
+if (-not (Test-Path -LiteralPath (Join-Path $projectRoot '.env'))) { throw 'Missing local .env. See docs/records/implement/校园商城/本地商城说明.md' }
 New-Item -ItemType Directory -Path $localDir -Force | Out-Null
 if (-not (Test-LocalPort 3307)) {
   $mysqlDir = Join-Path $localDir 'mysql-8.4.11-winx64'

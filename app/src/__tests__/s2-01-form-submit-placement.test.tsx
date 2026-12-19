@@ -7,7 +7,7 @@
  *   3. footer 的底部留白由容器算（`TEST_METRICS.insets.bottom = 48`），表单自己不算；
  *   4. footer 模式提交中连点两次，域提交只被调用一次（防重复提交是状态机职责）。
  *
- * 依据：`docs/app_stage2/task/角色甲-公共壳与消息/阶段1-02-表单骨架可选提交位.md`。
+ * 依据：`docs/archive/app_stage2/task/角色甲-公共壳与消息/阶段1-02-表单骨架可选提交位.md`。
  */
 import * as React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';

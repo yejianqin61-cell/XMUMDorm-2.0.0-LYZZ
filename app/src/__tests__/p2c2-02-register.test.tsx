@@ -6,7 +6,7 @@
  *   S-1 页面：倒计时按钮禁用/文案、dev 码回显、注册成功后进已登录态；
  *   S-5 结构约束：共享层**只增字段**（`shared/api/auth.js` 带回了 verification_code）。
  *
- * 依据：`docs/app/task/phase-2/P2C2-02-A03注册与D25倒计时.md`、`routes/auth.js:46-123,249-401`。
+ * 依据：`docs/archive/app/task/phase-2/P2C2-02-A03注册与D25倒计时.md`、`routes/auth.js:46-123,249-401`。
  */
 import * as fs from 'fs';
 import * as path from 'path';

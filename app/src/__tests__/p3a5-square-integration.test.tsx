@@ -1,7 +1,7 @@
 /**
  * P3A5 · 广场首页同页模块 Tab（2026-10-18 集合改造后）
  *
- * 依据：`docs/app/task/广场今日页/T4-广场骨架改造.md`
+ * 依据：`docs/archive/app/task/广场今日页/T4-广场骨架改造.md`
  *   · 默认落到「今日」；打开 App 无参数 = 今日；
  *   · Tab 集合 = 今日 / 树洞 / 万能墙 / 食堂 / 跑腿（攻略 / 二手 / 社团已移出）；
  *   · 品牌头与 4 个模块入口常驻所有 Tab；入口点击 push 独立路由，不切 Tab、不新增路由。
@@ -173,7 +173,7 @@ describe('首页同页模块 Tab（2026-10-18 集合）', () => {
       nativeEvent: { layout: { x: 620, y: 0, width: 100, height: 48 } },
     });
     expect(scrollTo).toHaveBeenCalledWith({ x: expect.any(Number), animated: false });
-    const offset = scrollTo.mock.calls.at(-1)?.[0];
+    const offset = scrollTo.mock.calls.at(-1)?.[0] as { x?: number } | undefined;
     expect(typeof offset === 'object' && offset?.x).toBeGreaterThan(0);
     expect(typeof offset === 'object' && offset?.x).toBeLessThan(620);
   });

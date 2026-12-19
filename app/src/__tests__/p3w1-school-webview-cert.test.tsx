@@ -1,5 +1,5 @@
 /**
- * W-1 / W-2（docs/app/evaluation/校方系统WebView评估与UIUX改进方向.md）
+ * W-1 / W-2（docs/research/app/conclusions/校方系统WebView评估与UIUX改进方向.md）
  *   W-1 Moodle 证书链缺交叉证书 → Android ≤13 打不开 → 网络安全配置为校方域名补信 Sectigo R46/E46
  *   W-2 WebView 失败时不再露出库自带的技术性错误页
  */
@@ -98,7 +98,7 @@ describe('W-2 · 自定义错误页', () => {
     act(async () => { setters.show!(webview.__lastProps.current.renderError(undefined, code, description)); });
 
   it('证书错：显示设计系统错误态，主行动交给系统浏览器', async () => {
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const view = await renderApp(<Harness />, { inScreen: true });
     await showError(3, 'SSL error: The certificate authority is not trusted');
     expect(view.getByTestId('school-system-error-certificate')).toBeTruthy();

@@ -76,3 +76,6 @@ frontend/public/pet/main-animation/webm/.pipeline-tmp/
 
 # 本地下载的测试 APK（构建产物，不入库）
 dist-apk/
+
+# verify 证据（本地，不入库）
+.verify/

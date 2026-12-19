@@ -5,7 +5,7 @@
  *   S-4 纯规则：`resolveSubmitGate` 的三态（源缺失 / 明确未接受 / 已接受）；
  *   S-1 接线：宿主把描述符 + 门控 + 去向交给 `K01 Form`，拦住时**一个请求都不发**。
  *
- * 依据：`docs/app/task/phase-2/P2A-04-发布表单宿主hook与提交门控.md`、
+ * 依据：`docs/archive/app/task/phase-2/P2A-04-发布表单宿主hook与提交门控.md`、
  *      宪法 12.2（A-05）、开发设计文档-甲 §6-G4（Q2-A）。
  */
 import * as React from 'react';

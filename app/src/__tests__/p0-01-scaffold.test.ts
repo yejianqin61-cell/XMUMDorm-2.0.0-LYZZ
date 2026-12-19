@@ -31,16 +31,16 @@ const tsconfig = readJson('tsconfig.json') as {
 const expo = appJson.expo;
 
 describe('P0-01 脚手架与依赖准入', () => {
-  describe('TC-P0-01-1A · SDK 57 三元组精确', () => {
+  describe('TC-P0-01-1A · SDK 58 三元组精确', () => {
     it('expo / react-native / react 三个版本逐一精确匹配宪法 3.1', () => {
-      // 允许 "~57.0.26" 这种 caret/tilde 写法，但必须解析到宪法钉死的版本
-      expect(pkg.dependencies.expo.replace(/^[~^]/, '')).toBe('57.0.26');
-      expect(pkg.dependencies['react-native']).toBe('0.86.3');
-      expect(pkg.dependencies.react).toBe('19.2.3');
+      // 允许 "~58.1.1" 这种 caret/tilde 写法，但必须解析到宪法钉死的版本
+      expect(pkg.dependencies.expo.replace(/^[~^]/, '')).toBe('58.1.1');
+      expect(pkg.dependencies['react-native']).toBe('0.88.1');
+      expect(pkg.dependencies.react).toBe('19.3.0');
     });
 
-    it('expo-router 在 57 线（宪法 3.2 锁 SDK 57，⛔ 不等 58）', () => {
-      expect(pkg.dependencies['expo-router'].replace(/^[~^]/, '')).toMatch(/^57\./);
+    it('expo-router 在 58 线（宪法 3.2 v1.6 锁 SDK 58）', () => {
+      expect(pkg.dependencies['expo-router'].replace(/^[~^]/, '')).toMatch(/^58\./);
     });
 
     it('入口是 expo-router', () => {
@@ -115,13 +115,13 @@ describe('P0-01 脚手架与依赖准入', () => {
       expect(pkg.dependencies).toHaveProperty('expo-font');
     });
 
-    it('R3 所需依赖存在且为 SDK 57 钉版：react-native-webview 13.16.1', () => {
-      expect(pkg.dependencies['react-native-webview']).toBe('13.16.1');
+    it('R3 所需依赖存在且为 SDK 58 钉版：react-native-webview 14.0.1', () => {
+      expect(pkg.dependencies['react-native-webview']).toBe('14.0.1');
     });
   });
 
   describe('工具链排障留档（防止后人重复踩）', () => {
-    it('babel.config.js 存在且用 babel-preset-expo（SDK 57 模板不含，jest-expo 需要）', () => {
+    it('babel.config.js 存在且用 babel-preset-expo（jest-expo 需要）', () => {
       const babel = fs.readFileSync(path.join(APP_ROOT, 'babel.config.js'), 'utf8');
       expect(babel).toContain('babel-preset-expo');
       expect(pkg.devDependencies).toHaveProperty('babel-preset-expo');

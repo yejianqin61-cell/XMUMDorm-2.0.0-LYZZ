@@ -6,7 +6,7 @@
  * 产物（截图 / UI 树 / 日志 / 进程号）全部落在 app/.preview/（已 gitignore）。
  *
  * 用法：在 app/ 下 `node tools/preview/devicectl.mjs <命令>`，或 `npm run preview -- <命令>`
- * 完整说明：`node tools/preview/devicectl.mjs help`；手册：docs/app/test/本机预览与自测.md
+ * 完整说明：`node tools/preview/devicectl.mjs help`；手册：docs/testing/app/本机预览与自测.md
  */
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -35,7 +35,11 @@ function sdkRoot() {
   return (
     process.env.ANDROID_HOME ||
     process.env.ANDROID_SDK_ROOT ||
-    (IS_WIN ? path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk') : path.join(process.env.HOME || '', 'Android', 'Sdk'))
+    (IS_WIN
+      ? path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk')
+      : process.platform === 'darwin'
+        ? path.join(process.env.HOME || '', 'Library', 'Android', 'sdk')
+        : path.join(process.env.HOME || '', 'Android', 'Sdk'))
   );
 }
 function bin(dir, name) {
@@ -648,7 +652,7 @@ function writeGuard(x, y, flags) {
 commands.type = (argv) => {
   requireDevice();
   const text = argv.join(' ');
-  if (/[^\x20-\x7e]/.test(text)) die('adb input 只支持 ASCII。中文输入见 docs/app/test/本机预览与自测.md「已知限制」');
+  if (/[^\x20-\x7e]/.test(text)) die('adb input 只支持 ASCII。中文输入见 docs/testing/app/本机预览与自测.md「已知限制」');
   const esc = text.replace(/([\\'"`$&|;<>()*?!#~{}[\]])/g, '\\$1').replace(/ /g, '%s');
   sh(`input text ${esc}`);
   console.log(`✓ type "${text}"`);

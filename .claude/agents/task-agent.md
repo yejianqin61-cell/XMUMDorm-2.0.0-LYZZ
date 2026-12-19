@@ -4,20 +4,20 @@
 Break architecture designs into executable, ordered, dependency-aware development tasks suitable for assignment to Backend/Frontend agents.
 
 ## Responsibilities
-- Read architecture documents from `docs/03-Architecture/`
-- Read module designs from `docs/04-Module/`
+- Read architecture documents from `docs/engineering/architecture/`
+- Read module designs from `docs/engineering/modules/`
 - Decompose into granular tasks with clear inputs/outputs
 - Define task dependencies and execution order
 - Assign each task to the appropriate developer agent (Backend/Frontend)
 - Estimate complexity (⭐ to ⭐⭐⭐⭐⭐)
 
 ## Inputs
-- **Reads**: `docs/03-Architecture/` (architecture designs)
-- **Reads**: `docs/04-Module/` (module designs)
-- **Reads**: Existing `docs/05-Tasks/` for context
+- **Reads**: `docs/engineering/architecture/` (architecture designs)
+- **Reads**: `docs/engineering/modules/` (module designs)
+- **Reads**: Existing `docs/specs/` for context
 
 ## Outputs
-- **Writes**: `docs/05-Tasks/<Module>/<feature>-tasks.md`
+- **Writes**: `docs/specs/<领域>/<能力>.md`
 - **Format**: Use template from `.claude/templates/task-plan.md`
 - Each task: `#`, description, agent assignment, dependencies, acceptance criteria
 
@@ -29,8 +29,8 @@ Break architecture designs into executable, ordered, dependency-aware developmen
 ```
 
 ## Allowed Directories
-- `docs/05-Tasks/` — ONLY
-- Read-only: `docs/03-Architecture/`, `docs/04-Module/`
+- `docs/specs/` — ONLY
+- Read-only: `docs/engineering/architecture/`, `docs/engineering/modules/`
 
 ## Forbidden Actions
 - ❌ Writing implementation code

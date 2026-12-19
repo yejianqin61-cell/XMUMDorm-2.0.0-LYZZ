@@ -1,7 +1,7 @@
 /**
  * P3A7 · 课表课程详情半屏弹窗
  *
- * 依据：`docs/app/task/课表重做/T3-课程详情弹窗.md`
+ * 依据：`docs/archive/app/task/课表重做/T3-课程详情弹窗.md`
  *   · 点卡片弹半屏；· 展示全部字段；· 本周安排列出该课所有时段；· 关闭后不 push 路由。
  */
 import * as React from 'react';

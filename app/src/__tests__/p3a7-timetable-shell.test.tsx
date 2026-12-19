@@ -1,7 +1,7 @@
 /**
  * P3A7 · 课表页面骨架（周次条 + 底部操作）
  *
- * 依据：`docs/app/task/课表重做/T4-周次条与页面骨架.md`
+ * 依据：`docs/archive/app/task/课表重做/T4-周次条与页面骨架.md`
  *   · 上一周/下一周按 1 周步进；· 底部收成一行（导入 / 刷新）；· 周次选中态仍可读。
  */
 import * as React from 'react';
