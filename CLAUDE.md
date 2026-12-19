@@ -25,6 +25,9 @@ Monorepo：Express 后端 + React Web + Expo React Native App，Web 与 App 共�
 5. **App 视觉只来自令牌或消费令牌的组件**；⛔ 渐变、⛔ Emoji 图标、⛔ 套壳组件、⛔ 说明性文案（[01 红线](docs/design/01-设计方向与红线.md)）。
 6. **App 依赖用 `npx expo install`**；⛔ `npm overrides` 压低 Expo 工具链依赖（[08 工程约束](docs/design/08-工程与依赖约束.md)）。
 7. **Git**：⛔ `git add .` / `-A`、强推、`reset --hard`、`clean`、直推 main（钩子会拦）。
+8. **每次开工先确认当前波次**：当前波次由 yjq 在群里宣布，Agent 看不到群，**必须先问你的人类**；只做该波次及之前的 issue，⛔ 超前实现（[Agent 守则](docs/governance/team/协助者Agent守则.md) 铁律 8、[issue 执行安排](docs/product/App-issue执行安排.md)）。
+9. **开工即标「已开工」**：动手的同时给 issue 加 `已开工` 标签、assign、留开工评论（铁律 9）。
+10. **App 界面按原型做，在模拟器上看过才算完**（[设计 09 §1.1](docs/design/09-原型屏索引.md)、[本机预览与自测](docs/testing/app/本机预览与自测.md)）。
 
 ## 验证门禁
 

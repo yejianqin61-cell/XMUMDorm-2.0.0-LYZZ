@@ -7,6 +7,10 @@
 - spec：
 - 设计规则 / 原型屏：<!-- 例如 NV-07、PR-14 -->
 
+## 波次
+
+- [ ] 关联 issue 属于 yjq 宣布的当前波次（或更早），PR 里没有属于后面 issue 的功能
+
 ## 验证
 
 - [ ] `npm run verify` 通过（动了 `app/` `tokens/` `shared/` 的加 `-- --app`）
