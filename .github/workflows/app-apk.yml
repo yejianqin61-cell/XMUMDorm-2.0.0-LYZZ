@@ -6,7 +6,13 @@ name: app-apk
 # （`manifest 'build.ninja' still dirty after 100 tries`，与路径长度无关），
 # Linux runner 上没有这个问题。
 
+# #203：除手动触发外，每天自动出一个 preview APK（main 最新提交），并挂到固定的
+# prerelease `preview-latest`，非开发成员打开 Releases 页就能下载，不用进 Actions。
+# 定时任务只在默认分支（main）上运行；24 小时内 main 没有新提交就跳过，不白烧 runner。
+
 on:
+  schedule:
+    - cron: '0 20 * * *'   # UTC 20:00 = 马来西亚/北京时间次日 04:00，早上起来就有新包
   workflow_dispatch:
     inputs:
       api_base_url:
@@ -18,53 +24,93 @@ on:
         required: false
         default: 'arm64-v8a,armeabi-v7a'
 
+env:
+  # 定时触发没有 inputs，回落到默认值
+  API_BASE_URL: ${{ inputs.api_base_url || 'https://xmumdorm-200-lyzz-production.up.railway.app' }}
+  ARCHITECTURES: ${{ inputs.architectures || 'arm64-v8a,armeabi-v7a' }}
+
 jobs:
   android-apk:
     name: Android 测试 APK
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: write   # 更新 preview-latest prerelease
     steps:
       - uses: actions/checkout@v4
 
+      - name: 24 小时内无新提交则跳过（仅定时触发）
+        id: fresh
+        if: github.event_name == 'schedule'
+        run: |
+          if [ -z "$(git log --since='24 hours ago' --oneline -1)" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "main 24 小时内无新提交，跳过" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.fresh.outputs.skip != 'true'
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: app/package-lock.json
 
       - uses: actions/setup-java@v4
+        if: steps.fresh.outputs.skip != 'true'
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: 安装依赖
+        if: steps.fresh.outputs.skip != 'true'
         working-directory: app
         run: npm ci
 
       - name: 生成原生工程
+        if: steps.fresh.outputs.skip != 'true'
         working-directory: app
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ inputs.api_base_url }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ env.API_BASE_URL }}
         run: npx expo prebuild --platform android --no-install
 
       - name: 构建 Release APK
+        if: steps.fresh.outputs.skip != 'true'
         working-directory: app/android
         env:
-          EXPO_PUBLIC_API_BASE_URL: ${{ inputs.api_base_url }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ env.API_BASE_URL }}
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=${{ inputs.architectures }}
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=${{ env.ARCHITECTURES }}
 
       - name: 记录产物信息
+        if: steps.fresh.outputs.skip != 'true'
         working-directory: app/android
         run: |
           ls -lh app/build/outputs/apk/release/
-          echo "API_BASE=${{ inputs.api_base_url }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "ABIS=${{ inputs.architectures }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "API_BASE=${{ env.API_BASE_URL }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "ABIS=${{ env.ARCHITECTURES }}" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
+        if: steps.fresh.outputs.skip != 'true'
         with:
           name: xmumdorm-test-apk
           path: app/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: 挂到 preview-latest Release
+        if: steps.fresh.outputs.skip != 'true' && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=app/android/app/build/outputs/apk/release/app-release.apk
+          NAME="xmumdorm-preview-$(date -u +%Y%m%d)-${GITHUB_SHA::7}.apk"
+          cp "$APK" "$NAME"
+          NOTES="每日自动构建（main @ ${GITHUB_SHA::7}）。后端：$API_BASE_URL。debug keystore 签名，仅供内测。"
+          if gh release view preview-latest >/dev/null 2>&1; then
+            gh release delete-asset preview-latest --yes $(gh release view preview-latest --json assets -q '.assets[].name') 2>/dev/null || true
+            gh release edit preview-latest --notes "$NOTES" --prerelease
+          else
+            gh release create preview-latest --prerelease --title "每日 preview APK" --notes "$NOTES" --target "$GITHUB_SHA"
+          fi
+          gh release upload preview-latest "$NAME" --clobber

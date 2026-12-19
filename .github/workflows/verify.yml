@@ -1,0 +1,74 @@
+name: verify
+
+# #202：每个 PR 必跑 `npm run verify -- --app`，与本地、Agent 收尾用同一把尺子
+# （docs/testing/README.md §1）。分支保护里把本工作流的 job `verify-app` 设为必过检查。
+#
+# ⛔ 刻意不加 `paths:` 过滤：必过检查遇到被过滤掉的 PR 不会上报状态，PR 会永远卡在
+#    “Expected — Waiting for status to be reported”。要全量跑，宁可多花几分钟。
+# ⛔ 不依赖 EXPO_TOKEN / EAS 等密钥：这里只验证，不发构建（构建见 app-apk.yml）。
+#
+# 与 app-rulers-and-tests.yml 的关系：那份按路径分 job、给出细粒度红灯，保留；
+# 本份是唯一的“合并门”，覆盖 doc-links、lessons、根 jest、web-lint 与 App 三道门。
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-app:
+    name: verify-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # ⚠️ 必须 ≥ 24.9：Jest 加载仅 ESM 的 sanitize-html 依赖链需要同步 vm module API，
+      #    Node 22 上 __tests__/routes 下 18 个套件无法启动（详见 app-rulers-and-tests.yml 同名注释）。
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+            app/package-lock.json
+
+      - name: 安装根目录依赖（npm ci，锁文件生效）
+        run: npm ci
+      - name: 安装 Web 依赖
+        working-directory: frontend
+        run: npm ci
+      - name: 安装 App 依赖
+        working-directory: app
+        run: npm ci
+
+      - name: verify（core + app 门禁）
+        run: npm run verify -- --app
+
+      - name: 写入摘要
+        if: always()
+        run: |
+          if [ -f .verify/latest.json ]; then
+            echo '### verify 结果' >> "$GITHUB_STEP_SUMMARY"
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat .verify/latest.json >> "$GITHUB_STEP_SUMMARY"
+            echo >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 上传 verify 证据
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-evidence
+          path: .verify/latest.json
+          if-no-files-found: ignore
+          retention-days: 14
