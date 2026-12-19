@@ -177,7 +177,7 @@ export type FormFieldProps = {
   /** 字段级错误（**已渲染成文案**；词条渲染在 `K01`） */
   errorText?: string;
   /** 字段注册：`K01` 提供，`K04` 用它把焦点移过来 */
-  onRegisterRef?: (name: string, ref: View | null) => void;
+  onRegisterRef?: (name: string, ref: React.ComponentRef<typeof View> | null) => void;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 };

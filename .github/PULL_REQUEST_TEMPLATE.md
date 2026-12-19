@@ -10,7 +10,8 @@
 ## 验证
 
 - [ ] `npm run verify` 通过（动了 `app/` `tokens/` `shared/` 的加 `-- --app`）
-- [ ] 涉及 UI：附真机截图或 `devicectl smoke` 结果
+- [ ] 涉及 UI：`devicectl smoke` 退出码 0（贴输出）
+- [ ] 涉及 UI：原型对照表（区块 / 原型 / 实现 / 结论），附模拟器截图：暗色、亮色、1.3 倍字号各一张；未登记偏差为 0（设计 09 §1.1）
 - [ ] 四态（加载 / 空 / 错误 / 无网）已覆盖
 
 <!-- 贴 .verify/latest.json 的摘要，例如 PASS jest 98.2s … -->

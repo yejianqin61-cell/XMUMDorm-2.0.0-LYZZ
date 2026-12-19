@@ -14,7 +14,7 @@ Monorepo：Express 后端 + React Web + Expo React Native App，Web 与 App 共�
 | 协作与 Agent 边界 | [`docs/governance/team/`](docs/governance/team/README.md)：团队协作契约、本地开发环境手册、协助者 Agent 守则、Git 协作手册 |
 | 等所有者拍板的事 | [`docs/registers/TO-CONFIRM.md`](docs/registers/TO-CONFIRM.md) |
 
-**规则冲突时**：按 [design/00 权威与优先级](docs/design/00-权威与优先级.md)。全仓库技术铁律在 [`docs/governance/constitution/`](docs/governance/constitution/README.md)，App 设计以 [App 设计宪法](docs/design/authority/App设计宪法.md)（v1.5）为准。
+**规则冲突时**：按 [design/00 权威与优先级](docs/design/00-权威与优先级.md)。全仓库技术铁律在 [`docs/governance/constitution/`](docs/governance/constitution/README.md)，App 设计以 [App 设计宪法](docs/design/authority/App设计宪法.md)（v1.6）为准。
 
 ## 铁律（摘要）
 
@@ -46,7 +46,7 @@ Monorepo：Express 后端 + React Web + Expo React Native App，Web 与 App 共�
 | 后端 | `server.js`、`routes/`（28）、`middleware/`、`services/`、`database.js` | Express + MySQL；规则见 `.claude/rules/backend.md`、`database.md` |
 | 迁移 | `migrations/`（87） | 注释里仍是旧文档路径，按 [docs/README §4](docs/README.md) 对照 |
 | Web | `frontend/`（React 19 + Vite + React Router 7 + TanStack Query + Tailwind 4） | 纯亮色；令牌在 `frontend/src/styles/tokens.css`；规则见 `.claude/rules/frontend.md` |
-| App | `app/`（Expo SDK 57 + RN 0.86 + expo-router，`src/app` 为路由） | 暗色优先；组件在 `app/src/components/ui`；先读 `app/AGENTS.md` |
+| App | `app/`（Expo SDK 58 + RN 0.88 + expo-router，`src/app` 为路由） | 暗色优先；组件在 `app/src/components/ui`；先读 `app/AGENTS.md` |
 | 共享层 | `shared/{api,constants,utils,config,query}` | Web 与 App 共用；`shared/components` 只给 Web |
 | 设计令牌 | `tokens/design-tokens.css` → `node scripts/gen-tokens.js` | App 令牌的唯一来源 |
 | 测试 | `__tests__/`（根，Jest 30 + Supertest）、`app/src/__tests__/`（jest-expo） | 见 [测试体系](docs/testing/README.md) |

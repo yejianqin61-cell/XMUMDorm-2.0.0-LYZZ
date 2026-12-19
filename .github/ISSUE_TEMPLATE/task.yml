@@ -39,9 +39,10 @@ body:
       value: |
         - [ ] 
         - [ ] 加载 / 空 / 错误 / 无网 四态
+        - [ ] 模拟器截图与原型屏并排对照一致（设计 09 §1.1；原型未覆盖的先补线框）
         - [ ] npm run verify -- --app 通过
     validations:
       required: true
   - type: markdown
     attributes:
-      value: "**领取**：在下面评论「我来」并把自己设为 assignee。3 个工作日没有进展视为释放。"
+      value: "**领取**：在下面评论「我来」并把自己设为 assignee。UI 类 issue 领取时附上 `devicectl doctor` 全绿的输出（没有模拟器不领）。3 个工作日没有进展视为释放。"
