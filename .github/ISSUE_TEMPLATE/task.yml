@@ -45,4 +45,4 @@ body:
       required: true
   - type: markdown
     attributes:
-      value: "**领取**：在下面评论「我来」并把自己设为 assignee。UI 类 issue 领取时附上 `devicectl doctor` 全绿的输出（没有模拟器不领）。3 个工作日没有进展视为释放。"
+      value: "**领取**：先确认 yjq 在群里宣布的当前波次，只领当前波次及之前的 issue（见 docs/product/App-issue执行安排.md），禁止超前实现。在下面评论「我来」并把自己设为 assignee；**开始动手即加 `已开工` 标签**，开工评论写明当前波次和分支名。UI 类 issue 领取时附上 `devicectl doctor` 全绿的输出（没有模拟器不领）。3 个工作日没有进展视为释放，并去掉 `已开工`。"
