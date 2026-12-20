@@ -47,6 +47,15 @@ function isAdmin(req) {
   return req.user && req.user.role === 'admin';
 }
 
+// 私信线程只有买卖双方能碰。管理员也不例外：读取、代发、改已读状态都会越权
+// （管理员对商品本身的管理权限不受影响，见各 canEdit）。TD-52 / #213
+function isThreadSeller(req, t) {
+  return Number(req.user.id) === Number(t.seller_user_id);
+}
+function isThreadBuyer(req, t) {
+  return Number(req.user.id) === Number(t.buyer_user_id);
+}
+
 function parseOptionalUser(req) {
   if (!req.headers.authorization) return null;
   try {
@@ -905,7 +914,7 @@ router.get('/items/:id/chat/threads', authenticateToken, async (req, res) => {
     const itemRows = await query('SELECT id, title, seller_user_id FROM marketplace_items WHERE id = ? AND deleted_at IS NULL LIMIT 1', [itemId]);
     const it = itemRows && itemRows[0];
     if (!it) return res.status(404).json({ status: -1, message: '商品不存在或已删除' });
-    const isSeller = Number(it.seller_user_id) === Number(req.user.id) || isAdmin(req);
+    const isSeller = Number(it.seller_user_id) === Number(req.user.id);
     if (!isSeller) return res.status(403).json({ status: -1, message: '无权限' });
 
     const rows = await query(
@@ -1059,7 +1068,7 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
     );
     const t = thRows && thRows[0];
     if (!t) return res.status(404).json({ status: -1, message: '对话不存在' });
-    const isParticipant = Number(req.user.id) === Number(t.seller_user_id) || Number(req.user.id) === Number(t.buyer_user_id) || isAdmin(req);
+    const isParticipant = isThreadSeller(req, t) || isThreadBuyer(req, t);
     if (!isParticipant) return res.status(403).json({ status: -1, message: '无权限' });
 
     const messageParams = [threadId];
@@ -1159,8 +1168,8 @@ router.post('/chat/threads/:threadId/messages', authenticateToken, async (req, r
     );
     const t = thRows && thRows[0];
     if (!t) return res.status(404).json({ status: -1, message: '对话不存在' });
-    const isSeller = Number(req.user.id) === Number(t.seller_user_id) || isAdmin(req);
-    const isBuyer = Number(req.user.id) === Number(t.buyer_user_id);
+    const isSeller = isThreadSeller(req, t);
+    const isBuyer = isThreadBuyer(req, t);
     if (!isSeller && !isBuyer) return res.status(403).json({ status: -1, message: '无权限' });
 
     const ins = await query('INSERT INTO marketplace_chat_messages (thread_id, sender_user_id, content) VALUES (?, ?, ?)', [threadId, req.user.id, content]);
@@ -1193,8 +1202,8 @@ router.post('/chat/threads/:threadId/read', authenticateToken, async (req, res) 
     const thRows = await query('SELECT id, seller_user_id, buyer_user_id FROM marketplace_chat_threads WHERE id = ? LIMIT 1', [threadId]);
     const t = thRows && thRows[0];
     if (!t) return res.status(404).json({ status: -1, message: '对话不存在' });
-    const isSeller = Number(req.user.id) === Number(t.seller_user_id) || isAdmin(req);
-    const isBuyer = Number(req.user.id) === Number(t.buyer_user_id);
+    const isSeller = isThreadSeller(req, t);
+    const isBuyer = isThreadBuyer(req, t);
     if (!isSeller && !isBuyer) return res.status(403).json({ status: -1, message: '无权限' });
     if (isSeller) {
       await query('UPDATE marketplace_chat_threads SET seller_last_read_at = CURRENT_TIMESTAMP WHERE id = ?', [threadId]);
