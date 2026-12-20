@@ -105,6 +105,13 @@ function postVisible(row, req) {
   return true;
 }
 
+// 辅助：帖子状态变更（删除/隐藏）后，立刻清掉详情、评论、作者主页的读缓存，避免 10s 内“复活”
+function invalidatePostCaches(postId, authorId) {
+  simpleCache.deleteByPrefix(`post_detail_v2:${postId}:`);
+  simpleCache.delete(`post_comments_v1:${postId}`);
+  if (authorId) simpleCache.deleteByPrefix(`user_profile_v8:${authorId}:`);
+}
+
 // 辅助：为帖子附加图片 URL 和作者信息
 function attachPostExtra(rows, req) {
   return rows.map((row) => {
@@ -792,6 +799,10 @@ router.get('/:id', async (req, res) => {
     if (rows[0].deleted_at) {
       return res.status(404).json({ status: -1, message: '帖子已删除' });
     }
+    if (post.hidden) {
+      // 被管理员隐藏：非管理员一律 404，不返回正文（TD-20）
+      return res.status(404).json({ status: -1, message: '帖子不存在或已隐藏' });
+    }
     const [enriched] = await enrichPostsWithTags([post]);
     post = enriched;
     simpleCache.set(cacheKey, post, 10 * 1000);
@@ -819,6 +830,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
       return res.status(403).json({ status: -1, message: '只能删除自己的帖子' });
     }
     await query('UPDATE posts SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
+    invalidatePostCaches(id, post.user_id);
     const ip = req.ip || req.headers['x-forwarded-for'] || req.connection?.remoteAddress || null;
     const ua = req.headers['user-agent'] || null;
     console.log('[AUDIT][POST_DELETE]', {
@@ -853,11 +865,12 @@ router.patch('/:id/hide', authenticateToken, async (req, res) => {
     }
     const id = parseInt(req.params.id, 10);
     if (!id) return res.status(400).json({ status: -1, message: '帖子 ID 无效' });
-    const rows = await query('SELECT id FROM posts WHERE id = ?', [id]);
+    const rows = await query('SELECT id, user_id FROM posts WHERE id = ?', [id]);
     if (!rows || rows.length === 0) {
       return res.status(404).json({ status: -1, message: '帖子不存在' });
     }
     await query('UPDATE posts SET hidden_by_admin = 1 WHERE id = ?', [id]);
+    invalidatePostCaches(id, rows[0].user_id);
     const ip = req.ip || req.headers['x-forwarded-for'] || req.connection?.remoteAddress || null;
     const ua = req.headers['user-agent'] || null;
     console.log('[AUDIT][ADMIN_POST_HIDE]', {
@@ -889,8 +902,8 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
   try {
     const postId = parseInt(req.params.id, 10);
     if (!postId) return res.status(400).json({ status: -1, message: '帖子 ID 无效' });
-    const posts = await query('SELECT id, user_id FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
-    if (!posts || posts.length === 0) {
+    const posts = await query('SELECT id, user_id, hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    if (!posts || posts.length === 0 || (posts[0].hidden_by_admin && req.user.role !== 'admin')) {
       return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     }
     const authorId = posts[0] && posts[0].user_id;
@@ -953,6 +966,11 @@ router.get('/:id/comments', async (req, res) => {
   try {
     const postId = parseInt(req.params.id, 10);
     if (!postId) return res.status(400).json({ status: -1, message: '帖子 ID 无效' });
+    // 已删除/被隐藏的帖子，评论一并不可读（先于缓存判断，缓存是跨用户共享的）
+    const postRows = await query('SELECT hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    if (!postRows || postRows.length === 0 || (postRows[0].hidden_by_admin && !isAdmin(req))) {
+      return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
+    }
     const cacheKey = `post_comments_v1:${postId}`;
     const cached = simpleCache.get(cacheKey);
     if (cached) {
@@ -1007,8 +1025,8 @@ router.post('/:id/comments', authenticateToken, checkSanction, sensitiveWordFilt
     if (!safeContent) {
       return res.status(400).json({ status: -1, message: '评论内容不能为空' });
     }
-    const posts = await query('SELECT id FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
-    if (!posts || posts.length === 0) {
+    const posts = await query('SELECT id, hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    if (!posts || posts.length === 0 || (posts[0].hidden_by_admin && req.user.role !== 'admin')) {
       return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     }
     let parentIdNum = null;
