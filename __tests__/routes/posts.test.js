@@ -24,6 +24,7 @@ jest.mock('../../utils/simpleCache', () => ({
     get: jest.fn(),
     set: jest.fn(),
     delete: jest.fn(),
+    deleteByPrefix: jest.fn(),
     getOrSet: jest.fn(),
   },
 }));
