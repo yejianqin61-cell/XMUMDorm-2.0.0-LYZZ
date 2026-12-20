@@ -24,6 +24,9 @@ require('dotenv').config();
 // 当前是否生产环境
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+// 生产环境漏配 JWT_SECRET 时直接起不来，而不是静默使用公开的默认密钥
+require('./utils/jwtSecret').getJwtSecret();
+
 // 6. 引入数据库连接
 // 创建时间: 2025-01-26
 // 在服务器启动时测试数据库连接

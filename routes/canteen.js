@@ -6,6 +6,7 @@
  */
 
 const express = require('express');
+const { getJwtSecret } = require('../utils/jwtSecret');
 const router = express.Router();
 const { query } = require('../database');
 const { checkSanction } = require('../middleware/checkSanction');
@@ -1722,8 +1723,7 @@ router.get('/products/:productId/favorite', (req, res, next) => {
     return res.status(200).json({ status: 0, message: '获取成功', data: { favorited: false } });
   }
   const jwt = require('jsonwebtoken');
-  const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+  jwt.verify(token, getJwtSecret(), (err, decoded) => {
     if (err) {
       return res.status(200).json({ status: 0, message: '获取成功', data: { favorited: false } });
     }

@@ -14,6 +14,8 @@
 
 // 引入 Express 的 Router 对象
 const express = require('express');
+const crypto = require('crypto');
+const { getJwtSecret } = require('../utils/jwtSecret');
 const router = express.Router();
 
 // 引入密码加密库
@@ -31,13 +33,19 @@ const { attachExp } = require('../utils/expResponse');
 const createDormId = require('../utils/dormId');
 
 // 从环境变量获取 JWT 密钥
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
 // JWT 令牌有效期（7天）
 const JWT_EXPIRES_IN = '7d';
 
 // 商家注册邀请码
 // 修改时间: 2025-01-26
-const MERCHANT_INVITE_CODE = 'yejianqinnb';
+// 商家邀请码只来自环境变量；未配置则不开放商家注册。旧的写死值已随源码公开，视为泄露，不再接受。
+function merchantInviteMatches(input) {
+  const expected = process.env.MERCHANT_INVITE_CODE;
+  if (!expected || typeof input !== 'string') return false;
+  const a = Buffer.from(input);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 // ============================================
 // 发送邮箱验证码接口（预留）
@@ -385,7 +393,7 @@ router.post('/register', async (req, res) => {
           email: email,
           role: 'student'
         },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: JWT_EXPIRES_IN }
       );
 
@@ -418,7 +426,13 @@ router.post('/register', async (req, res) => {
 
       //========= 3.2 验证邀请码===========
       // 修改时间: 2025-01-26
-      if (invite_code !== MERCHANT_INVITE_CODE) {
+      if (!process.env.MERCHANT_INVITE_CODE) {
+        return res.status(503).json({
+          status: -1,
+          message: '商家注册暂未开放'
+        });
+      }
+      if (!merchantInviteMatches(invite_code)) {
         return res.status(400).json({
           status: -1,
           message: '邀请码错误'
@@ -465,7 +479,7 @@ router.post('/register', async (req, res) => {
           username: username,
           role: 'merchant'
         },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: JWT_EXPIRES_IN }
       );
 
@@ -580,7 +594,7 @@ router.post('/login', async (req, res) => {
         email: user.email,
         role: user.role
       },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: JWT_EXPIRES_IN }
     );
 
