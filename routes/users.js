@@ -6,6 +6,7 @@
  */
 
 const express = require('express');
+const { getJwtSecret } = require('../utils/jwtSecret');
 const router = express.Router();
 const path = require('path');
 const { query, pool } = require('../database');
@@ -29,7 +30,7 @@ function parseOptionalUser(req) {
     const jwt = require('jsonwebtoken');
     const token = (req.headers.authorization || '').split(' ')[1];
     if (!token) return null;
-    return jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
+    return jwt.verify(token, getJwtSecret());
   } catch (_) {
     return null;
   }

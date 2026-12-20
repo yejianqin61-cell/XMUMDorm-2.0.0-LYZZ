@@ -4,14 +4,15 @@
  */
 const jwt = require('jsonwebtoken');
 const { query } = require('../database');
+const { getJwtSecret } = require('../utils/jwtSecret');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+
 
 async function optionalAuth(req, _res, next) {
   const token = String(req.headers.authorization || '').split(' ')[1];
   if (!token) return next();
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
     const userId = Number(decoded?.id);
     if (!Number.isSafeInteger(userId) || userId <= 0) return next();
     const rows = await query('SELECT status FROM users WHERE id = ? LIMIT 1', [userId]);
