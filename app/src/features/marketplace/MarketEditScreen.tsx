@@ -6,6 +6,7 @@
  * 本轮只编辑文本/价格/分类/配送/宿舍区；图片保持原样。
  */
 
+import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import { useRouter } from 'expo-router';
 
@@ -46,12 +47,7 @@ const RETRYABLE_KINDS: readonly string[] = ['offline', 'unreachable', 'timeout']
  * 与消息侧同一口径（`ChatScreen.chatLoadError`）：401/403 权限、404 内容、
  * 其余交给既有分类器。⛔ 不在这里另造一套错误映射（归口在 W-11）。
  */
-function toEditError(error: unknown): AppError {
-  const status = (error as { status?: number } | null)?.status;
-  if (status === 401 || status === 403) return { kind: 'permission' };
-  if (status === 404) return { kind: 'content' };
-  return toMailboxError(error);
-}
+const toEditError = (error: unknown): AppError => toAppError(error);
 
 export function MarketEditScreen({ itemId }: { itemId: string }): React.ReactElement {
   const { t } = useI18n();

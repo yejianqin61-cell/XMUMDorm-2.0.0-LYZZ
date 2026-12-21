@@ -13,6 +13,7 @@
  * ⚠️ 读会话时把 `marketplace_chat` 通知一并标已读，否则**读完了角标还在**。
  */
 
+import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { isReadByPeer } from '../../../../shared/utils/marketplaceChat';
@@ -55,12 +56,7 @@ import { useUnread } from './useUnread';
  * 阶段B-02（丁 A-1）：授权以**消息端点自己**的结果为准 —— 403 无权、404 不存在、
  * 其它归网络类。⛔ 不再用"首批会话列表是否包含本线程"做预检（那会把旧线程拦死）。
  */
-function chatLoadError(error: unknown): AppError {
-  const status = (error as { status?: number } | null)?.status;
-  if (status === 401 || status === 403) return { kind: 'permission' };
-  if (status === 404) return { kind: 'content' };
-  return toMailboxError(error);
-}
+const chatLoadError = (error: unknown): AppError => toAppError(error);
 
 export function ChatScreen(): React.ReactElement {
   const { t, locale } = useI18n();

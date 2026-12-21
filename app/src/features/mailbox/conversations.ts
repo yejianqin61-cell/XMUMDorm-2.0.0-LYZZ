@@ -10,6 +10,7 @@
  * ⛔ 本文件不 import 任何 UI 组件。
  */
 
+import { toAppError } from '@/i18n/toAppError';
 import type { AppError } from '@/i18n/errors';
 
 export type ChatThreadRow = {
@@ -119,20 +120,7 @@ export function hasUnread(row: ChatThreadRow): boolean {
   return row.unread_count > 0;
 }
 
-/**
- * 错误 → `AppError`。
- * ⚠️ 与 `features/square/useCanteenResource.ts:24` 的 `toResourceError` **同语义**：
- *    两处都在等一次收敛（Phase D 把它提到 `i18n/errors.ts`）。
- *    ⛔ 本轮不跨轨 import 乙的 feature —— 那会把两条轨道的目录绑在一起。
- */
+/** 错误 → `AppError`（分类规则见 `i18n/toAppError`） */
 export function toMailboxError(error: unknown): AppError {
-  if (error !== null && typeof error === 'object' && 'kind' in error) {
-    return error as AppError;
-  }
-  // 按真实原因分类，别把一切都报成「未知错误」
-  const status = (error as { status?: unknown } | null)?.status;
-  if (status === 401) return { kind: 'signin' };
-  if (status === 403) return { kind: 'permission' };
-  if (error instanceof TypeError) return { kind: 'unreachable' };
-  return { kind: 'unknown' };
+  return toAppError(error);
 }

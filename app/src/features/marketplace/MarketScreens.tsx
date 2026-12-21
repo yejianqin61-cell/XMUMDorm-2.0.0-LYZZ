@@ -1,4 +1,5 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import {View} from 'react-native';
 import {useRouter} from 'expo-router';
@@ -29,13 +30,7 @@ import {listMarketplaceItems,getMarketplaceItemDetail,toggleMarketplaceWant,upda
 import {readMarketPage,readMarketDetail,type MarketItem} from './model';
 type Filters={category?:string;status?:string;q?:string};
 type Snapshot={rows:readonly MarketItem[];page:number;hasMore:boolean;scrollOffset:number};
-function errorFor(error:unknown):AppError {
- const e=error as {status?:number;name?:string}|null;
- if(e?.status===404)return {kind:'content'};
- if(e?.status===401||e?.status===403)return {kind:'permission'};
- if(e?.name==='AbortError')return {kind:'timeout'};
- return {kind:error instanceof TypeError?'unreachable':'unknown'};
-}
+const errorFor=(error:unknown):AppError=>toAppError(error);
 const categories=[{key:'all',labelKey:'screen.market.all'},{key:'electronics',labelKey:'screen.market.electronics'},{key:'transport',labelKey:'screen.market.transport'},{key:'dailyuse',labelKey:'screen.market.dailyuse'},{key:'books',labelKey:'screen.market.books'},{key:'others',labelKey:'screen.market.others'}] as const;
 const statusKeys={all:'screen.market.all',on_sale:'screen.market.on_sale',sold:'screen.market.sold'} as const;
 export function MarketListScreen({ embedded = false }: { embedded?: boolean } = {}):React.ReactElement {

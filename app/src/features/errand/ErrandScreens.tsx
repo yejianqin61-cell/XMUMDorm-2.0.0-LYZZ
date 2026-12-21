@@ -1,4 +1,5 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import {View} from 'react-native';
 import {ContactCopy} from './ContactCopy';
@@ -29,13 +30,7 @@ import {AlertDialog} from '@/components/ui/AlertDialog';
 import {errandTimeLeft,formatErrandDeadline,readErrandPage,readErrandDetail,type ErrandItem} from './model';
 type Filters={type?:string;status?:string};
 type Snapshot={rows:readonly ErrandItem[];page:number;hasMore:boolean;scrollOffset:number};
-function errorFor(error:unknown):AppError {
- const e=error as {status?:number;name?:string}|null;
- if(e?.status===404)return {kind:'content'};
- if(e?.status===401||e?.status===403)return {kind:'permission'};
- if(e?.name==='AbortError')return {kind:'timeout'};
- return {kind:error instanceof TypeError?'unreachable':'unknown'};
-}
+const errorFor=(error:unknown):AppError=>toAppError(error);
 const typeKeys={all:'screen.errand.all',delivery:'screen.errand.delivery',purchase:'screen.errand.purchase',urgent:'screen.errand.urgent'} as const;
 const statusKeys={all:'screen.errand.all',open:'screen.errand.open',taken:'screen.errand.taken',done:'screen.errand.done'} as const;
 const noticeKeys={failed:'screen.errand.failed',login:'screen.errand.login',denied:'screen.errand.denied',conflict:'screen.errand.conflict'} as const;

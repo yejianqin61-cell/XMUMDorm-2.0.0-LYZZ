@@ -1,4 +1,5 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import * as Linking from 'expo-linking';
 import { View } from 'react-native';
@@ -26,18 +27,7 @@ function asArticle(value: unknown): Article {
  if (!Number.isSafeInteger(row.id) || row.id <= 0 || typeof row.title !== 'string') throw { kind: 'content' };
  return row;
 }
-function errorFor(error: unknown): AppError {
- if (error && typeof error === 'object') {
-  const e = error as { kind?: AppError['kind']; status?: number; name?: string };
-  if (e.kind && ['offline','unreachable','timeout','validation','permission','signin','content','conflict','unknown'].includes(e.kind)) return { kind: e.kind };
-  if (e.status === 404) return { kind: 'content' };
-  if (e.status === 401) return { kind: 'signin' };
-  if (e.status === 403) return { kind: 'permission' };
-  if (e.name === 'AbortError') return { kind: 'timeout' };
-  if (error instanceof TypeError) return { kind: 'unreachable' };
- }
- return { kind: 'unknown' };
-}
+const errorFor = (error: unknown): AppError => toAppError(error);
 
 type ListSnapshot = { rows: readonly Article[]; page: number; hasMore: boolean };
 type GuideTab = { slug: string; nameZh: string; nameEn: string };

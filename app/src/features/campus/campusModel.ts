@@ -5,6 +5,7 @@
  * ⛔ 不把后端的 snake_case 直接交给组件；⛔ 不显示被隐藏/删除的帖子。
  */
 
+import { toAppError } from '@/i18n/toAppError';
 import { isWallPosterStyle } from './wallPosterLayout';
 import type { WallPosterStyle } from './wallPosterTemplates';
 import type { AppError } from '@/i18n/errors';
@@ -81,21 +82,5 @@ export function asWall(value: unknown): Post {
 
 /** 把任意失败映射成 AppError（文案由 i18n/errors 统一给出，⛔ 不外泄技术细节） */
 export function errorFor(failure: unknown): AppError {
-  if (failure && typeof failure === 'object') {
-    const e = failure as { kind?: AppError['kind']; status?: number; name?: string };
-    if (
-      e.kind &&
-      ['offline', 'unreachable', 'timeout', 'validation', 'permission', 'signin', 'content', 'conflict', 'unknown'].includes(
-        e.kind
-      )
-    ) {
-      return { kind: e.kind };
-    }
-    if (e.status === 404) return { kind: 'content' };
-    if (e.status === 401) return { kind: 'signin' };
-    if (e.status === 403) return { kind: 'permission' };
-    if (e.name === 'AbortError') return { kind: 'timeout' };
-    if (failure instanceof TypeError) return { kind: 'unreachable' };
-  }
-  return { kind: 'unknown' };
+  return toAppError(failure);
 }
