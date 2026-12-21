@@ -47,6 +47,7 @@ export function ErrandListScreen({ embedded = false }: { embedded?: boolean } = 
  const clearType=()=>{const next={...filters,type:undefined};client.removeQueries({queryKey:['bing-errand','list',next]});select(next);};
  const clearStatus=()=>{const next={...filters,status:undefined};client.removeQueries({queryKey:['bing-errand','list',next]});select(next);};
  const hasFilters=filters.type!==undefined||filters.status!==undefined;
+ const clearAll=()=>{client.removeQueries({queryKey:['bing-errand','list',{}]});select({});};
  // 2026-10-18 所有者裁决：两行筛选**随内容滚走**（放进 ListScreen 的 listHeader），
  // ⛔ 不再固定在顶部；"Task type / Task status" 这两行分区文字也去掉。
  const header=<View testID="errand-filters" style={{paddingTop:theme.space('space_2'),gap:theme.space('space_2')}}>
@@ -59,10 +60,10 @@ export function ErrandListScreen({ embedded = false }: { embedded?: boolean } = 
   </View>:null}
  </View>;
  return <FeatureScreen embedded={embedded} titleKey="screen.errand.title" showMailbox={false} testID="errand-screen">
-  <ErrandFeed key={JSON.stringify(filters)} filters={filters} header={header}/>
+  <ErrandFeed key={JSON.stringify(filters)} filters={filters} header={header} onClear={hasFilters?clearAll:undefined}/>
  </FeatureScreen>;
 }
-function ErrandFeed({filters,header}:{filters:Filters;header:React.ReactNode}):React.ReactElement {
+function ErrandFeed({filters,header,onClear}:{filters:Filters;header:React.ReactNode;onClear?:()=>void}):React.ReactElement {
  const {t,locale}=useI18n();const theme=useTheme();const router=useRouter();const client=getQueryClient();
  const key=React.useMemo(()=>['bing-errand','list',filters] as const,[filters]);
  const initial=React.useRef(client.getQueryData<Snapshot>(key));
@@ -100,7 +101,7 @@ function ErrandFeed({filters,header}:{filters:Filters;header:React.ReactNode}):R
   {rows.length>0&&pagination.errorScope==='refresh'?<Button testID="errand-refresh-retry" label={t('screen.errand.refreshFailed')} onPress={refresh}/>:null}
   <ListScreen key={revision} testID="errand-list" data={[...rows].sort((a,b)=>Number(b.type==='urgent')-Number(a.type==='urgent'))} keyExtractor={r=>String(r.id)} pagination={pagination} listHeader={header} restoredScrollOffset={revision===0?initial.current?.scrollOffset??0:0} onScrollOffset={onScroll} scrollToTopSignal={scrollTopSignal}
    onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
-   labels={{retryLabel:t('action.retry'),endLabel: t('screen.list.end'),empty:{kind:'noResult',title:t('screen.errand.empty'),actionLabel:t('action.retry'),onAction:refresh}}}
+   labels={{retryLabel:t('action.retry'),endLabel: t('screen.list.end'),empty:onClear?{kind:'noResult',title:t('screen.errand.empty'),actionLabel:t('action.clear'),onAction:onClear}:{kind:'firstRun',title:t('screen.errand.emptyFirst'),actionLabel:t('action.goPublish'),onAction:()=>router.push('/publish-center' as never)}}}
    renderItem={r=>{const typeKey=typeKeys[r.type as keyof typeof typeKeys]??typeKeys.all;const left=r.status==='open'?errandTimeLeft(r.deadline,Date.now()):null;const deadline=formatErrandDeadline(r.deadline,locale);return <View style={{marginBottom:theme.space('space_3'),paddingHorizontal:theme.space('space_4')}}><EntityCard domain="errand" testID={`errand-row-${r.id}`} title={r.title} subtitle={[r.location,deadline].filter(Boolean).join(' · ')||undefined} badges={<><Badge text={t(typeKey)} tone={r.type==='urgent'?'warning':'neutral'}/><Badge text={t(statusKeys[r.status as 'open'|'taken'|'done'])} tone={r.status==='open'?'success':r.status==='taken'?'brand':'neutral'}/>{left?<Badge text={t(leftKeys[left.unit],{n:left.n})} tone={left.unit==='overdue'?'neutral':'warning'}/>:null}</>} metrics={[`RM ${r.reward.toFixed(2)}`]} style={{alignSelf:'stretch'}} onPress={()=>router.push(`/errand/${r.id}` as never)}/></View>;}}/>
   <FloatingBackToTop visible={offset>480} onPress={()=>setScrollTopSignal(value=>value+1)} label={t('action.backToTop')} testID="errand-back-to-top"/>
  </View>;

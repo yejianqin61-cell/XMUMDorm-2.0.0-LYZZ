@@ -334,8 +334,8 @@ function WallFeedSession({
         empty: {
           kind: 'firstRun',
           title: t('wall.feed.emptyReal'),
-          actionLabel: t('action.refresh'),
-          onAction: refresh,
+          actionLabel: t('action.goPublish'),
+          onAction: () => router.push('/publish-center' as never),
         },
       }}
       renderItem={(row) => (

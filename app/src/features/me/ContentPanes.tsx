@@ -269,6 +269,13 @@ function MeOwnedPane({
     reviews: ['me.content.reviews.empty.title', 'me.content.reviews.empty.description'],
   } as const;
   const [titleKey, descriptionKey] = emptyCopy[kind];
+  // 下一步：想要 → 去市场逛；评价没有直接的创建入口 → 刷新；其余去发布中心
+  const emptyAction =
+    kind === 'reviews'
+      ? { label: t('action.refresh'), run: () => void load('refresh') }
+      : kind === 'marketplace' && marketMode === 'wants'
+        ? { label: t('action.browse'), run: () => router.push('/market' as never) }
+        : { label: t('action.goPublish'), run: () => router.push('/publish-center' as never) };
 
   return (
     <View style={{ flex: 1 }} testID={`me-content-pane-${kind}`}>
@@ -296,11 +303,11 @@ function MeOwnedPane({
         onScrollOffset={persistScrollOffset}
         labels={{
           empty: {
-            kind: 'noResult',
+            kind: 'firstRun',
             title: t(titleKey),
             description: t(descriptionKey),
-            actionLabel: t('action.retry'),
-            onAction: () => void load('refresh'),
+            actionLabel: emptyAction.label,
+            onAction: emptyAction.run,
           },
           errorActionLabel: t('action.retry'),
           retryLabel: t('action.retry'),
