@@ -6,6 +6,14 @@
 const express = require('express');
 const supertest = require('supertest');
 
+// 屏蔽过滤（#210）另有专门用例；这里按「谁也没屏蔽谁」处理，不占用 query 的调用序列
+jest.mock('../../services/userBlocks', () => ({
+  ...jest.requireActual('../../services/userBlocks'),
+  blockedIds: async () => [],
+  blockedEitherIds: async () => [],
+  hasBlocked: async () => false,
+  blockedEitherWay: async () => false,
+}));
 jest.mock('../../database', () => ({ query: jest.fn() }));
 jest.mock('../../services/termsAcceptance', () => ({ requireCurrentTerms: (_req, _res, next) => next() }));
 jest.mock('../../middleware/auth', () => (req, _res, next) => {

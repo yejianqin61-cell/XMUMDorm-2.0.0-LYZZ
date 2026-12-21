@@ -16,6 +16,7 @@ const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const { requireCurrentTerms } = require('../services/termsAcceptance');
 const sanitizeHtml = require('sanitize-html');
+const userBlocks = require('../services/userBlocks');
 
 // ponytail: Keep this CommonJS route self-contained; sync these values if shared enums change, until they expose a CommonJS entrypoint.
 const TYPES = new Set(['delivery', 'purchase', 'urgent']);
@@ -74,6 +75,12 @@ router.get('/', async (req, res, next) => {
     if (status) {
       where.push('e.status = ?');
       params.push(status);
+    }
+
+    const excluded = userBlocks.excludeSql('e.owner_user_id', await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
+    if (excluded.params.length) {
+      where.push(excluded.sql.replace(/^ AND /, ''));
+      params.push(...excluded.params);
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -219,7 +226,8 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
       [id]
     );
 
-    const r = rows && rows[0];
+    let r = rows && rows[0];
+    if (r && (await userBlocks.blockedIds(req.user?.id)).includes(Number(r.owner_user_id))) r = null;
     if (!r) {
       return res.status(404).json({ status: -1, message: '任务不存在' });
     }
@@ -314,6 +322,7 @@ router.post('/:id/take', authenticateToken, checkSanction, async (req, res, next
     const rows = await query('SELECT id, owner_user_id, status, taken_by_user_id FROM errands WHERE id = ? LIMIT 1', [id]);
     const e = rows && rows[0];
     if (!e) return res.status(404).json({ status: -1, message: '任务不存在' });
+    if (await userBlocks.hasBlocked(e.owner_user_id, userId)) return res.status(403).json(userBlocks.REJECTED);
     const status = String(e.status);
     const ownerId = Number(e.owner_user_id);
     const canToggle = ownerId === Number(userId) || isAdmin(req);

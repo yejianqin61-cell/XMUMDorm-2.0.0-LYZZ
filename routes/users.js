@@ -22,6 +22,7 @@ const { getUserLevelSummary, formatAuthorLevel } = require('../services/expServi
 const { getExpProgress } = require('../constants/levelThresholds');
 const { CURRENT_TERMS_VERSION, getCurrentTermsStatus } = require('../services/termsAcceptance');
 const { inlineLimit, inlineOffset } = require('../utils/sqlLimit');
+const userBlocks = require('../services/userBlocks');
 
 const DEFAULT_AVATAR = '/uploads/default-avatar.png';
 
@@ -366,6 +367,9 @@ router.get('/:id/profile', async (req, res) => {
       pageSize,
       hasMore: offset + postList.length < Number((statsRow && statsRow.post_count) || 0),
     };
+    // 屏蔽了对方：主页仍可打开（要能解除），但不给看内容
+    data.is_blocked = viewerId ? (await userBlocks.hasBlocked(viewerId, userId)) : false;
+    if (data.is_blocked) Object.assign(data, { posts: [], hasMore: false });
     simpleCache.set(cacheKey, data, Number(process.env.CACHE_USER_PROFILE_TTL_MS || 10 * 1000));
     res.status(200).json({ status: 0, message: 'èŽ·å–æˆåŠŸ', data });
   } catch (e) {
@@ -374,7 +378,8 @@ router.get('/:id/profile', async (req, res) => {
   }
 });
 
-async function getUserRelationList(userId, relation, page, pageSize) {
+async function getUserRelationList(userId, relation, page, pageSize, hidden = []) {
+  const excluded = userBlocks.excludeSql('u.id', hidden);
   const isFollowers = relation === 'followers';
   const relatedUserColumn = isFollowers ? 'uf.follower_id' : 'uf.following_id';
   const targetColumn = isFollowers ? 'uf.following_id' : 'uf.follower_id';
@@ -384,17 +389,17 @@ async function getUserRelationList(userId, relation, page, pageSize) {
       `SELECT COUNT(*) AS total
          FROM user_follows uf
          INNER JOIN users u ON u.id = ${relatedUserColumn}
-        WHERE ${targetColumn} = ? AND u.status <> 'deactivated'`,
-      [userId]
+        WHERE ${targetColumn} = ? AND u.status <> 'deactivated'${excluded.sql}`,
+      [userId, ...excluded.params]
     ),
     query(
       `SELECT u.id, u.username, u.nickname, u.avatar, uf.created_at
          FROM user_follows uf
          INNER JOIN users u ON u.id = ${relatedUserColumn}
-        WHERE ${targetColumn} = ? AND u.status <> 'deactivated'
+        WHERE ${targetColumn} = ? AND u.status <> 'deactivated'${excluded.sql}
         ORDER BY uf.created_at DESC, u.id DESC
         LIMIT ${inlineLimit(pageSize, { max: 50 })} OFFSET ${inlineOffset(offset)}`,
-      [userId]
+      [userId, ...excluded.params]
     ),
   ]);
   const total = Number(countRows?.[0]?.total) || 0;
@@ -424,7 +429,7 @@ async function handleUserRelationList(req, res, relation) {
   try {
     const exists = await query('SELECT id FROM users WHERE id = ? LIMIT 1', [userId]);
     if (!exists?.length) return res.status(404).json({ status: -1, message: '用户不存在' });
-    const data = await getUserRelationList(userId, relation, page, pageSize);
+    const data = await getUserRelationList(userId, relation, page, pageSize, await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
     return res.json({ status: 0, data });
   } catch (error) {
     console.error('获取用户关系列表失败:', error);
@@ -442,6 +447,7 @@ router.post('/:id/follow', authenticateToken, async (req, res) => {
   try {
     const target = await query("SELECT id FROM users WHERE id = ? AND status <> 'deactivated' LIMIT 1", [targetId]);
     if (!target?.length) return res.status(404).json({ status: -1, message: '用户不存在' });
+    if (await userBlocks.blockedEitherWay(targetId, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
     await query('INSERT IGNORE INTO user_follows (follower_id, following_id) VALUES (?, ?)', [req.user.id, targetId]);
     const counts = await query(
       `SELECT COUNT(*) AS total FROM user_follows uf
@@ -472,6 +478,57 @@ router.delete('/:id/follow', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('取消关注失败:', error);
     return res.status(500).json({ status: -1, message: '操作失败，请稍后重试' });
+  }
+});
+
+// ---------- 屏蔽（#210） ----------
+const forgetProfiles = (a, b) => {
+  simpleCache.deleteByPrefix(`user_profile_v8:${a}:`);
+  simpleCache.deleteByPrefix(`user_profile_v8:${b}:`);
+};
+
+router.get('/me/blocks', authenticateToken, async (req, res) => {
+  try {
+    const result = await userBlocks.listBlocks(req.user.id, { cursor: req.query.cursor, limit: req.query.limit });
+    if (!result) return res.status(400).json({ status: -1, message: 'cursor 不合法' });
+    res.json({
+      status: 0,
+      data: {
+        list: result.rows.map((r) => ({ id: r.id, username: r.username, nickname: r.nickname, avatar: r.avatar ? assetUrl(r.avatar) : null, blocked_at: r.created_at })),
+        hasMore: result.hasMore,
+        nextCursor: result.nextCursor,
+      },
+    });
+  } catch (e) {
+    console.error('屏蔽列表错误:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
+router.post('/:id/block', authenticateToken, async (req, res) => {
+  const targetId = parsePositiveInteger(req.params.id);
+  if (!targetId) return res.status(400).json({ status: -1, message: '无效的用户 ID' });
+  try {
+    const result = await userBlocks.blockUser(req.user.id, targetId);
+    if (result.error) return res.status(result.error.http).json({ status: -1, message: result.error.message });
+    forgetProfiles(req.user.id, targetId);
+    res.status(201).json({ status: 0, message: '已屏蔽', data: { blocked: true } });
+  } catch (e) {
+    console.error('屏蔽用户错误:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
+router.delete('/:id/block', authenticateToken, async (req, res) => {
+  const targetId = parsePositiveInteger(req.params.id);
+  if (!targetId) return res.status(400).json({ status: -1, message: '无效的用户 ID' });
+  try {
+    await userBlocks.unblockUser(req.user.id, targetId);
+    forgetProfiles(req.user.id, targetId);
+    res.json({ status: 0, message: '已解除屏蔽', data: { blocked: false } });
+  } catch (e) {
+    console.error('解除屏蔽错误:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
   }
 });
 

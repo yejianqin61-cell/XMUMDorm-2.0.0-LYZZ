@@ -4,6 +4,7 @@
  */
 
 const { query } = require('../database');
+const userBlocks = require('./userBlocks');
 
 /**
  * 通知类型 → 模块映射
@@ -101,6 +102,8 @@ async function createNotification({ userId, type, fromUserId, postId, commentId,
   if (fromUserId && userId === fromUserId) return;
 
   try {
+    // 接收者屏蔽了触发者：不生成
+    if (fromUserId && (await userBlocks.hasBlocked(userId, fromUserId))) return;
     const extraJson = extra ? JSON.stringify(extra) : null;
     await query(
       `INSERT INTO notifications (user_id, type, post_id, comment_id, from_user_id, extra)
@@ -120,10 +123,15 @@ async function createNotification({ userId, type, fromUserId, postId, commentId,
 async function createNotificationBatch(userIds, { type, fromUserId, postId, commentId, extra }) {
   if (!userIds || userIds.length === 0 || !type) return;
 
-  const filtered = fromUserId ? userIds.filter((id) => id !== fromUserId) : userIds;
+  let filtered = fromUserId ? userIds.filter((id) => id !== fromUserId) : userIds;
   if (filtered.length === 0) return;
 
   try {
+    if (fromUserId) {
+      const blocked = await Promise.all(filtered.map((id) => userBlocks.hasBlocked(id, fromUserId)));
+      filtered = filtered.filter((_, i) => !blocked[i]);
+      if (filtered.length === 0) return;
+    }
     const extraJson = extra ? JSON.stringify(extra) : null;
     const placeholders = filtered.map(() => '(?, ?, ?, ?, ?, ?)').join(', ');
     const params = [];

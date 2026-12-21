@@ -86,6 +86,7 @@ const RELATION_DELETES = [
   'DELETE FROM user_follows WHERE follower_id = ? OR following_id = ?',
   'DELETE FROM date_likes WHERE from_user_id = ? OR to_user_id = ?',
   'DELETE FROM date_blocks WHERE user_id = ?',
+  'DELETE FROM user_blocks WHERE blocker_id = ?',
   'DELETE FROM post_likes WHERE user_id = ?',
   'DELETE FROM campus_post_likes WHERE user_id = ?',
   'DELETE FROM trending_post_likes WHERE user_id = ?',

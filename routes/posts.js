@@ -23,6 +23,7 @@ const { requireCurrentTerms } = require('../services/termsAcceptance');
 const { inlineLimit } = require('../utils/sqlLimit');
 const { parseOptionalUser } = require('../utils/parseOptionalUser');
 const { POST_CONTENT_ORIGINS, normalizePostRepostSource } = require('../shared/constants/postAttribution');
+const userBlocks = require('../services/userBlocks');
 
 // 统一的文本清洗，防止 XSS 注入（去掉所有 HTML 标签，只保留纯文本）
 function cleanText(input) {
@@ -437,6 +438,10 @@ router.get('/', async (req, res) => {
     // 第一步：只对 posts 分页，先取本页的帖子 id。
     // 不能把 LIMIT/OFFSET 直接加在 `posts LEFT JOIN post_images` 上：那样切的是
     // 「帖子 × 图片」的行数，一页只会回一半帖子，多图帖还会跨页重复出现。
+    const excluded = userBlocks.excludeSql('p.user_id', await userBlocks.blockedIds(likeUserParam));
+    where += excluded.sql;
+    sqlParams.push(...excluded.params);
+
     const pageIdRows = await query(
       `SELECT p.id
        FROM posts p
@@ -710,7 +715,9 @@ router.get('/:id', async (req, res) => {
 
     const cacheKey = `post_detail_v2:${id}:u:${likeUserParam}`;
     const cached = simpleCache.get(cacheKey);
+    const hidden = new Set(await userBlocks.blockedIds(likeUserParam));
     if (cached) {
+      if (hidden.has(Number(cached.user_id))) return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
       return res.status(200).json({ status: 0, message: '获取成功', data: cached });
     }
 
@@ -805,6 +812,7 @@ router.get('/:id', async (req, res) => {
     }
     const [enriched] = await enrichPostsWithTags([post]);
     post = enriched;
+    if (hidden.has(Number(post.user_id))) return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     simpleCache.set(cacheKey, post, 10 * 1000);
     res.status(200).json({ status: 0, message: '获取成功', data: post });
   } catch (e) {
@@ -942,7 +950,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
       });
       await checkAndGrantPostPopularRewards('treehole', postId, authorId);
     }
-    if (inserted && authorId && authorId !== req.user.id) {
+    if (inserted && authorId && authorId !== req.user.id && !(await userBlocks.hasBlocked(authorId, req.user.id))) {
       await query(
         'INSERT INTO notifications (user_id, type, post_id, from_user_id) VALUES (?, ?, ?, ?)',
         [authorId, 'treehole_like', postId, req.user.id]
@@ -971,10 +979,11 @@ router.get('/:id/comments', async (req, res) => {
     if (!postRows || postRows.length === 0 || (postRows[0].hidden_by_admin && !isAdmin(req))) {
       return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     }
+    const hidden = await userBlocks.blockedIds(userBlocks.viewerIdFrom(req));
     const cacheKey = `post_comments_v1:${postId}`;
     const cached = simpleCache.get(cacheKey);
     if (cached) {
-      return res.status(200).json({ status: 0, message: '获取成功', data: cached });
+      return res.status(200).json({ status: 0, message: '获取成功', data: userBlocks.filterComments(cached, hidden) });
     }
     const rows = await query(
       `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.deleted_at, c.created_at,
@@ -1006,7 +1015,7 @@ router.get('/:id/comments', async (req, res) => {
       })),
     }));
     simpleCache.set(cacheKey, list, 10 * 1000);
-    res.status(200).json({ status: 0, message: '获取成功', data: list });
+    res.status(200).json({ status: 0, message: '获取成功', data: userBlocks.filterComments(list, hidden) });
   } catch (e) {
     console.error('评论列表错误:', e);
     res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
@@ -1025,17 +1034,19 @@ router.post('/:id/comments', authenticateToken, checkSanction, sensitiveWordFilt
     if (!safeContent) {
       return res.status(400).json({ status: -1, message: '评论内容不能为空' });
     }
-    const posts = await query('SELECT id, hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    const posts = await query('SELECT id, user_id, hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
     if (!posts || posts.length === 0 || (posts[0].hidden_by_admin && req.user.role !== 'admin')) {
       return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     }
+    if (await userBlocks.hasBlocked(posts[0].user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
     let parentIdNum = null;
     if (parentId != null && parentId !== '') {
       parentIdNum = parseInt(parentId, 10);
-      const parentRow = await query('SELECT id, parent_id FROM comments WHERE id = ? AND post_id = ? AND deleted_at IS NULL', [parentIdNum, postId]);
+      const parentRow = await query('SELECT id, parent_id, user_id FROM comments WHERE id = ? AND post_id = ? AND deleted_at IS NULL', [parentIdNum, postId]);
       if (!parentRow || parentRow.length === 0) {
         return res.status(400).json({ status: -1, message: '回复的评论不存在' });
       }
+      if (await userBlocks.hasBlocked(parentRow[0].user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
       if (parentRow[0].parent_id != null) {
         return res.status(400).json({ status: -1, message: '仅支持二级评论，不能回复回复' });
       }

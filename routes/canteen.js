@@ -35,6 +35,7 @@ const { grantExp } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
 const { isQualityReview } = require('../utils/expEligibility');
 const { validateAdvertisementTarget } = require('../services/advertisementTarget');
+const userBlocks = require('../services/userBlocks');
 
 const RATING_ENUM = ['夯爆了', '顶级', '人上人', 'NPC', '拉完了'];
 
@@ -1216,7 +1217,8 @@ router.get('/products/:productId', async (req, res) => {
       }
       if (c.image_path) commentById[c.id].images.push({ url: assetUrl(c.image_path), sort_order: c.image_sort });
     }
-    const comments = Object.values(commentById).map((c) => {
+    const hiddenAuthors = await userBlocks.blockedIds(userBlocks.viewerIdFrom(req));
+    const comments = userBlocks.filterComments(Object.values(commentById), hiddenAuthors).map((c) => {
       c.images.sort((a, b) => a.sort_order - b.sort_order);
       return c;
     });
@@ -1396,8 +1398,9 @@ router.post('/products/:productId/comments', authenticateToken, checkSanction, (
     }
 
     if (parentId) {
-      const parent = await query('SELECT id FROM product_comments WHERE id = ? AND product_id = ? AND parent_id IS NULL AND deleted_at IS NULL', [parentId, productId]);
+      const parent = await query('SELECT id, user_id FROM product_comments WHERE id = ? AND product_id = ? AND parent_id IS NULL AND deleted_at IS NULL', [parentId, productId]);
       if (!parent || parent.length === 0) {
+      if (await userBlocks.hasBlocked(parent[0].user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
         return res.status(400).json({ status: -1, message: '只能回复一级评论，且该评论必须存在' });
       }
     }
@@ -1572,7 +1575,8 @@ router.get('/products/:productId/comments', async (req, res) => {
       }
       if (c.image_path) commentById[c.id].images.push({ url: assetUrl(c.image_path), sort_order: c.image_sort });
     }
-    const list = Object.values(commentById).map((c) => {
+    const hiddenAuthors = await userBlocks.blockedIds(userBlocks.viewerIdFrom(req));
+    const list = userBlocks.filterComments(Object.values(commentById), hiddenAuthors).map((c) => {
       c.images.sort((a, b) => a.sort_order - b.sort_order);
       return c;
     });
@@ -1976,7 +1980,8 @@ router.get('/rankings/active-users', async (req, res) => {
          LIMIT 5`
       );
     });
-    const list = (rows || []).map((r, i) => ({
+    const hidden = new Set(await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
+    const list = (rows || []).filter((r) => !hidden.has(Number(r.id))).map((r, i) => ({
       rank: i + 1,
       user_id: r.id,
       username: r.username,

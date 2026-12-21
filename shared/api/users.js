@@ -76,3 +76,13 @@ export function requestAccountDeletion({ password, deleteContent = false }) {
 /** Authenticated directory; stable IDs share campus audience colleges. */
 export function getAcademicColleges() { return get('/api/academic-directory/colleges'); }
 export function getAcademicProgrammes(collegeId) { return get(`/api/academic-directory/colleges/${encodeURIComponent(collegeId)}/programmes`); }
+
+/** 全局屏蔽（#210）。 */
+export function blockUser(userId) { return post(`/api/users/${encodeURIComponent(userId)}/block`); }
+export function unblockUser(userId) { return del(`/api/users/${encodeURIComponent(userId)}/block`); }
+export function getBlockedUsers({ cursor, limit } = {}) {
+  const q = new URLSearchParams();
+  if (cursor) q.set('cursor', cursor);
+  if (limit) q.set('limit', String(limit));
+  return get(`/api/users/me/blocks${q.size ? `?${q}` : ''}`);
+}
