@@ -333,3 +333,42 @@ describe('md-pay HTTP 工具：跟随重定向', () => {
     });
   });
 });
+
+describe('md-pay 限流（#264）', () => {
+  const express = require('express');
+  const supertest = require('supertest');
+  const { createMdPayRouter } = require('../../routes/mdPay');
+
+  function limitedApp() {
+    let upstreamCalls = 0;
+    const app = express();
+    app.use(express.json());
+    app.use('/api/md-pay', createMdPayRouter({
+      query: async () => [],
+      config: { mode: 'proxy', upstreamUrl: 'https://upstream.test/exec' },
+      httpRequest: async () => { upstreamCalls += 1; return { status: 200, json: { ok: true }, body: '{"ok":true}' }; },
+    }));
+    return { app, calls: () => upstreamCalls };
+  }
+
+  it('trial 超过每小时上限 → 429，换 cid 也不行，且不再打上游', async () => {
+    const { app, calls } = limitedApp();
+    for (let i = 0; i < 20; i += 1) {
+      const res = await supertest(app).post('/api/md-pay/trial').send({ cid: String(i).padStart(64, 'a') });
+      expect(res.status).not.toBe(429);
+    }
+    const before = calls();
+    const res = await supertest(app).post('/api/md-pay/trial').send({ cid: 'f'.repeat(64) });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('rate_limited');
+    expect(calls()).toBe(before);
+  });
+
+  it('只限列出的接口：entitlement 不受影响', async () => {
+    const { app } = limitedApp();
+    for (let i = 0; i < 40; i += 1) {
+      const res = await supertest(app).get(`/api/md-pay/entitlement?cid=${'a'.repeat(64)}`);
+      expect(res.status).not.toBe(429);
+    }
+  });
+});

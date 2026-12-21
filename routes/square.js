@@ -302,12 +302,12 @@ router.get('/trending/:id/posts', async (req, res) => {
 });
 
 // ---------- 发帖到热搜（支持图片） ----------
-router.post('/trending/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/trending/:id/posts', authenticateToken, checkSanction, (req, res, next) => {
   postImagesUpload(req, res, (err) => {
     if (err) return res.status(400).json({ status: -1, message: err.message || '图片上传失败' });
     next();
   });
-}, async (req, res) => {
+}, sensitiveWordFilter, async (req, res) => {
   try {
     const topicId = parseInt(req.params.id, 10);
     const content = cleanText(req.body.content);

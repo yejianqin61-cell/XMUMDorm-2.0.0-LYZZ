@@ -1351,7 +1351,7 @@ router.delete('/products/:productId', authenticateToken, async (req, res) => {
 // ============================================
 // 商品评论
 // ============================================
-router.post('/products/:productId/comments', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/products/:productId/comments', authenticateToken, checkSanction, (req, res, next) => {
   commentImagesUpload(req, res, (err) => {
     if (err) {
       return res.status(400).json({
@@ -1361,7 +1361,7 @@ router.post('/products/:productId/comments', authenticateToken, checkSanction, s
     }
     next();
   });
-}, async (req, res) => {
+}, sensitiveWordFilter, async (req, res) => {
   try {
     const productId = parseInt(req.params.productId, 10);
     if (!productId) return res.status(400).json({ status: -1, message: '商品 ID 无效' });

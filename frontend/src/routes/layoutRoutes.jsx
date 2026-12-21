@@ -5,6 +5,7 @@ import TreeHole from '../pages/TreeHole';
 import SquareHome from '../pages/SquareHome';
 import MyZone from '../pages/MyZone';
 import CanteenHome from '../pages/CanteenHome';
+import RequireTerms from '../components/RequireTerms';
 
 const PostNew = lazy(() => import('../pages/PostNew'));
 const PostDetail = lazy(() => import('../pages/PostDetail'));
@@ -131,11 +132,11 @@ export const layoutRoutes = (
     <Route path="about/club/:id/members" element={renderLazyRoute(ClubMembersPage)} />
     <Route path="about/club/:id" element={renderLazyRoute(ClubProfile)} />
     <Route path="about/club/activity/:id" element={renderLazyRoute(ActivityDetail)} />
-    <Route path="about/club/post/new" element={renderLazyRoute(PublishClubPost)} />
+    <Route path="about/club/post/new" element={<RequireTerms>{renderLazyRoute(PublishClubPost)}</RequireTerms>} />
     <Route path="about/club/post/:id" element={renderLazyRoute(ClubPostDetail)} />
-    <Route path="about/club/activity/new" element={renderLazyRoute(PublishActivity)} />
+    <Route path="about/club/activity/new" element={<RequireTerms>{renderLazyRoute(PublishActivity)}</RequireTerms>} />
     <Route path="about/second-hand" element={renderLazyRoute(SquareSecondHand)} />
-    <Route path="about/second-hand/new" element={renderLazyRoute(MarketplacePublish)} />
+    <Route path="about/second-hand/new" element={<RequireTerms>{renderLazyRoute(MarketplacePublish)}</RequireTerms>} />
     <Route path="about/second-hand/me/wants" element={renderLazyRoute(MarketplaceMyWants)} />
     <Route path="about/second-hand/chat/:threadId" element={renderLazyRoute(MarketplaceChat)} />
     <Route path="about/second-hand/item/:id" element={renderLazyRoute(MarketplaceDetail)} />
@@ -154,7 +155,7 @@ export const layoutRoutes = (
     <Route path="about/freshman-guide/new" element={renderLazyRoute(HandbookEditor)} />
     <Route path="about/freshman-guide/a/:id" element={renderLazyRoute(HandbookArticleDetail)} />
     <Route path="about/errands" element={renderLazyRoute(SquareErrands)} />
-    <Route path="about/errands/new" element={renderLazyRoute(PublishErrand)} />
+    <Route path="about/errands/new" element={<RequireTerms>{renderLazyRoute(PublishErrand)}</RequireTerms>} />
     <Route path="about/errands/:id" element={renderLazyRoute(ErrandDetail)} />
     <Route path="about/date" element={renderLazyRoute(DatePage)} />
     <Route path="about/contribute" element={renderLazyRoute(Contribute)} />
@@ -197,7 +198,7 @@ export const layoutRoutes = (
     <Route path="malay" element={renderLazyRoute(MalayPage)} />
     {/* M09 万能墙 */}
     <Route path="confession" element={renderLazyRoute(ConfessionWall)} />
-    <Route path="confession/new" element={renderLazyRoute(ConfessionCompose)} />
+    <Route path="confession/new" element={<RequireTerms>{renderLazyRoute(ConfessionCompose)}</RequireTerms>} />
     <Route path="*" element={<Navigate to="/" replace />} />
   </>
 );

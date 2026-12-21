@@ -10,7 +10,7 @@
  *   node scripts/preview-backend.js db                         # 建库 + 跑 init-db 与全部迁移（幂等）
  *   node scripts/preview-backend.js seed                       # 建测试账号，写到 app/.preview/test-account.json
  *   node scripts/preview-backend.js start | stop | status
- *   node scripts/preview-backend.js start --prod-db [--env <.env>]  # 等价根目录 npm start：连生产库，跑本 worktree 代码
+ *   node scripts/preview-backend.js start --prod-db [--env <.env>] [--allow-write]  # 连生产库跑本 worktree 代码，默认只读
  *   node scripts/preview-backend.js reset                      # 删掉预览库后重建（只动 PREVIEW 库）
  */
 const { spawn, spawnSync } = require('child_process');
@@ -122,6 +122,7 @@ commands.db = async () => {
   const log = path.join(STATE_DIR, 'migrate.log');
   const out = fs.openSync(log, 'w');
   for (const script of ['scripts/run-migrations-all.js', 'scripts/run-incremental-migrations.js']) {
+    if (script.endsWith('run-incremental-migrations.js')) await ensureFirstUser(env);
     const r = spawnSync(process.execPath, [script], { cwd: ROOT, env: childEnv(), stdio: ['ignore', out, out] });
     console.log(`${r.status === 0 ? '✓' : '⚠'} ${script} 退出码 ${r.status}`);
   }
@@ -146,35 +147,30 @@ commands.reset = async () => {
 
 commands.seed = async () => {
   const env = loadPreviewEnv();
-  const bcrypt = require('bcryptjs');
+  const { seed } = require('./preview-seed');
   const file = path.join(STATE_DIR, 'test-account.json');
-  let acct = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
-  if (!acct) {
-    acct = {
-      email: 'preview.tester@xmu.edu.my',
-      username: 'preview_tester',
-      studentId: 'PREVIEW0001',
-      password: `Pv${crypto.randomBytes(6).toString('hex')}`,
-      note: '仅存在于本机预览库 xmumdorm_preview；随 app/.preview 一起被 gitignore',
-    };
-  }
+  const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   const c = await mysqlConn(env);
-  const hash = await bcrypt.hash(acct.password, 10);
-  const [exist] = await c.query('SELECT id FROM users WHERE email = ?', [acct.email]);
-  if (exist.length) {
-    await c.query('UPDATE users SET password_hash = ?, email_verified = 1 WHERE id = ?', [hash, exist[0].id]);
-    acct.id = exist[0].id;
-  } else {
-    const [r] = await c.query(
-      'INSERT INTO users (student_id, username, email, password_hash, role, email_verified, nickname) VALUES (?, ?, ?, ?, ?, 1, ?)',
-      [acct.studentId, acct.username, acct.email, hash, 'student', 'Preview Tester'],
-    );
-    acct.id = r.insertId;
+  const result = await seed(c, saved);
+  await c.end();
+  fs.writeFileSync(file, JSON.stringify(result.file, null, 2));
+  console.log(`✓ 测试账号 3 个（学生 / 另一学生 / 管理员），新增内容 ${result.added} 组；凭据在 ${file}`);
+};
+
+/**
+ * 全新库上，068 号迁移会往 handbook_articles 写 author_user_id = 1；
+ * 先占住这个用户（随机密码、不可登录，seed 时再补成预览管理员）。
+ */
+async function ensureFirstUser(env) {
+  const c = await mysqlConn(env);
+  const [rows] = await c.query('SELECT id FROM users LIMIT 1');
+  if (!rows.length) {
+    await c.query('INSERT INTO users (id, dorm_id, username, password_hash) VALUES (1, ?, ?, ?)', [
+      'PV-PREVIEW0000', 'preview_admin', crypto.randomBytes(32).toString('hex'),
+    ]);
   }
   await c.end();
-  fs.writeFileSync(file, JSON.stringify(acct, null, 2));
-  console.log(`✓ 测试账号就绪（id ${acct.id}），凭据在 ${file}`);
-};
+}
 
 /** 主检出（git common dir 的上一级）里的 .env —— 团队日常 `npm start` 用的那份，连生产库 */
 function rootEnvPath() {
@@ -200,7 +196,9 @@ commands.start = async () => {
     const envFile = rootEnvPath();
     if (!fs.existsSync(envFile)) die(`找不到 ${envFile}（用 --env <路径> 指定）`);
     env = { ...process.env, ...parseEnv(fs.readFileSync(envFile, 'utf8')), PORT: String(PORT), ENABLE_BACKGROUND_JOBS: '' };
-    desc = `⚠ 生产数据库（env 取自 ${envFile}）`;
+    // 连生产库默认只读；确实要写线上时显式加 --allow-write
+    env.READ_ONLY_MODE = process.argv.includes('--allow-write') ? '' : '1';
+    desc = `⚠ 生产数据库（${env.READ_ONLY_MODE ? '只读' : '可写！'}，env 取自 ${envFile}）`;
   } else {
     env = childEnv();
     desc = `隔离库 ${loadPreviewEnv().DB_NAME}`;
@@ -214,7 +212,7 @@ commands.start = async () => {
     await sleep(500);
     if (await portOpen(PORT)) {
       console.log(`✓ 后端已启动 http://127.0.0.1:${PORT}（pid ${child.pid}，${desc}，日志 app/.preview/backend.log）`);
-      if (prodDb) console.log('⚠ 这里的任何写操作都会落到线上。devicectl 默认只读，写操作要显式 --allow-write');
+      if (prodDb) console.log(env.READ_ONLY_MODE ? 'ℹ 只读：除登录外的写请求一律 503；要写线上需重启并加 --allow-write' : '⚠ 这里的任何写操作都会落到线上');
       return;
     }
   }
