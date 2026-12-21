@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { setAfterLogin } from '@/features/auth/afterLogin';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Heart from 'lucide-react-native/icons/heart';
@@ -68,10 +69,16 @@ function OwnedDishActions({ productId }: { productId: number }): React.ReactElem
       if (active()) setError({ ...toToolsError(failure, auth), target: t('canteen.favorite.title'), params: { rule: t('canteen.favorite.serverRule') } });
     } finally { writeBusy.current = false; if (active() && !rereading) setBusy(false); }
   };
+  const writeReview = () => {
+    const open = () => router.push({ pathname: '/canteen/review/[id]', params: { id: String(productId) } });
+    if (session.status === 'signedIn') { open(); return; }
+    setAfterLogin(open);
+    router.push('/login');
+  };
   const FavoriteHeart = React.useCallback((props: React.ComponentProps<typeof Heart>) => <Heart {...props} fill={favorited ? props.color : 'none'} />, [favorited]);
   return <View style={{ gap: theme.space('space_2') }}>
     <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
-      <Button testID="dish-review" label={t('canteen.review.submit')} disabled={session.status === 'restoring'} onPress={() => session.status === 'signedIn' ? router.push({ pathname: '/canteen/review/[id]', params: { id: String(productId) } }) : router.push('/login')} />
+      <Button testID="dish-review" label={t('canteen.review.submit')} disabled={session.status === 'restoring'} onPress={writeReview} />
       <View style={{ alignItems: 'center' }}>
         <IconButton testID="dish-favorite" Icon={FavoriteHeart} disabled={busy || session.status === 'restoring' || (session.status === 'signedIn' && favorited === null)} accessibilityLabel={t(favorited ? 'canteen.favorite.remove' : 'canteen.favorite.add')} onPress={() => void toggle()} />
         <Text role="caption" colorToken="text-secondary">{t(favorited ? 'canteen.favorite.remove' : 'canteen.favorite.add')}</Text>

@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { useSession } from '@/features/auth/session';
+import { takeAfterLogin } from '@/features/auth/afterLogin';
 import { LoginLayout } from '@/features/auth/LoginLayout';
 import { formatDay } from '@/features/me/formatDay';
 import { restoreAccount } from '../../../shared/api/auth';
@@ -42,6 +43,9 @@ function LoginContent(): React.ReactElement {
     separator: t('form.labelSeparator'),
   };
   const session = useSession();
+
+  // 没登录就离开：待续的动作作废
+  React.useEffect(() => () => void takeAfterLogin(), []);
 
   const [identifier, setIdentifier] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -88,8 +92,10 @@ function LoginContent(): React.ReactElement {
     setSubmitting(false);
     if (result.ok) {
       // 成功后**不弹对话框**（宪法 10.4）：直接回上一屏
+      const resume = takeAfterLogin();
       if (router.canGoBack()) router.back();
       else router.replace('/(tabs)');
+      resume?.();
       return;
     }
     if (result.pendingDeletionAt) {
