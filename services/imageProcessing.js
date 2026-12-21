@@ -14,6 +14,8 @@ async function prepareImageUpload({ key, body, mimetype }) {
   const output = await sharp(body, {
     failOn: 'none',
     animated: inputType === 'image/gif',
+    // 防解压炸弹：默认上限约 2.68 亿像素，收紧到 1 亿（覆盖手机 5000 万像素直出）
+    limitInputPixels: 100000000,
   })
     .rotate()
     .resize({ width: MAX_WIDTH, withoutEnlargement: true })
