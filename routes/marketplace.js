@@ -527,12 +527,12 @@ router.get('/items/:id', async (req, res) => {
 // ============================================
 // 发布（登录，multipart/form-data）
 // ============================================
-router.post('/items', authenticateToken, requireCurrentTerms, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/items', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   itemImagesUpload(req, res, (err) => {
     if (err) return res.status(400).json({ status: -1, message: err.message || '图片上传失败' });
     next();
   });
-}, async (req, res) => {
+}, sensitiveWordFilter, async (req, res) => {
   try {
     const title = cleanText(req.body.title, 120);
     const description = cleanText(req.body.description, 3000);

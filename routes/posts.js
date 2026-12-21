@@ -203,7 +203,7 @@ function mergePostRows(rows, req) {
 // ============================================
 // 发布帖子（登录 + 可选图片，最多 3 张）
 // ============================================
-router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   postImagesUpload(req, res, (err) => {
     if (err) {
       return res.status(400).json({
@@ -213,7 +213,7 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiv
     }
     next();
   });
-}, async (req, res) => {
+}, sensitiveWordFilter, async (req, res) => {
   try {
     const title = cleanText(req.body && req.body.title).slice(0, 120);
     const content = cleanText(req.body && req.body.content);

@@ -18,6 +18,7 @@ const { pool, query } = require('../database');
 const sanitizeHtml = require('sanitize-html');
 const authenticateToken = require('../middleware/auth');
 const { checkSanction } = require('../middleware/checkSanction');
+const { requireCurrentTerms } = require('../services/termsAcceptance');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const { createNotification, createNotificationBatch } = require('../services/notificationService');
 const { parseOptionalUser } = require('../utils/parseOptionalUser');
@@ -841,7 +842,7 @@ router.delete('/:id/members/:userId', authenticateToken, async (req, res, next) 
 // POST /api/clubs/:id/activities
 // JSON body 或 multipart/form-data（字段 + 最多 4 张 images）
 // =========================
-router.post('/:id/activities', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/:id/activities', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   const ct = String(req.headers['content-type'] || '');
   if (ct.toLowerCase().includes('multipart/form-data')) {
     return activityImagesUpload(req, res, (err) => {
@@ -850,7 +851,7 @@ router.post('/:id/activities', authenticateToken, checkSanction, sensitiveWordFi
     });
   }
   next();
-}, async (req, res, next) => {
+}, sensitiveWordFilter, async (req, res, next) => {
   try {
     const clubId = toInt(req.params.id, 0);
     const userId = Number(req.user?.id);
@@ -910,7 +911,7 @@ router.post('/:id/activities', authenticateToken, checkSanction, sensitiveWordFi
 // Create club post (club admin or site admin)
 // POST /api/clubs/:id/posts — JSON 或 multipart（最多 4 张 images）
 // =========================
-router.post('/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/:id/posts', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   const ct = String(req.headers['content-type'] || '');
   if (ct.toLowerCase().includes('multipart/form-data')) {
     return activityImagesUpload(req, res, (err) => {
@@ -919,7 +920,7 @@ router.post('/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter,
     });
   }
   next();
-}, async (req, res, next) => {
+}, sensitiveWordFilter, async (req, res, next) => {
   try {
     const clubId = toInt(req.params.id, 0);
     const userId = Number(req.user?.id);
