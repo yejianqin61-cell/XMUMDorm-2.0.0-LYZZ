@@ -21,6 +21,7 @@ const { prepareImageUpload } = require('../services/imageProcessing');
 const { requireCurrentTerms } = require('../services/termsAcceptance');
 
 const multer = require('multer');
+const { withImageSignatureCheck } = require('../utils/imageSignature');
 const path = require('path');
 const fs = require('fs');
 const sanitizeHtml = require('sanitize-html');
@@ -180,7 +181,7 @@ function parsePrice(v) {
   return Math.round(n * 100) / 100;
 }
 
-const itemImagesUpload = multer({
+const itemImagesUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
@@ -189,7 +190,7 @@ const itemImagesUpload = multer({
     if (!['.jpg', '.jpeg', '.png', '.webp'].includes(ext)) return cb(new Error('仅支持 jpg / png / webp 格式'));
     cb(null, true);
   },
-}).array('images', MAX_IMAGES_PER_ITEM);
+}).array('images', MAX_IMAGES_PER_ITEM));
 
 // ============================================
 // 分类 Tabs（公开读）

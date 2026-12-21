@@ -17,6 +17,7 @@ const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const { assetUrl } = require('../utils/assets');
 const { simpleCache } = require('../utils/simpleCache');
 const multer = require('multer');
+const { withImageSignatureCheck } = require('../utils/imageSignature');
 const path = require('path');
 const fs = require('fs');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
@@ -1051,7 +1052,7 @@ const MAX_UPLOAD = 10 * 1024 * 1024;
 const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const ALLOWED_EXT = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
 
-const handbookUpload = multer({
+const handbookUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD },
   fileFilter: (req, file, cb) => {
@@ -1061,7 +1062,7 @@ const handbookUpload = multer({
     }
     cb(null, true);
   },
-}).single('image');
+}).single('image'));
 
 router.post('/upload/image', authenticateToken, (req, res, next) => {
   handbookUpload(req, res, (err) => {

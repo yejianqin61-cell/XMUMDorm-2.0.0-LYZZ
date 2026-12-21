@@ -25,6 +25,7 @@ const { assetUrl } = require('../utils/assets');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
 const { prepareImageUpload } = require('../services/imageProcessing');
 const multer = require('multer');
+const { withImageSignatureCheck } = require('../utils/imageSignature');
 const path = require('path');
 const fs = require('fs');
 const ExcelJS = require('exceljs');
@@ -132,7 +133,7 @@ function parseJsonImageArray(raw, maxLen) {
   }
 }
 
-const clubLogoUpload = multer({
+const clubLogoUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
@@ -142,7 +143,7 @@ const clubLogoUpload = multer({
     if (!okMime || !okExt) return cb(new Error('仅支持 jpg / png / webp / gif 格式'));
     cb(null, true);
   },
-}).single('logo');
+}).single('logo'));
 
 async function saveClubLogo(file, clubId) {
   if (!file || !file.buffer) return null;
@@ -208,7 +209,7 @@ function activityMediaForClient(row) {
   };
 }
 
-const activityImagesUpload = multer({
+const activityImagesUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
@@ -218,7 +219,7 @@ const activityImagesUpload = multer({
     if (!okMime || !okExt) return cb(new Error('仅支持 jpg / png / webp / gif 格式'));
     cb(null, true);
   },
-}).array('images', 4);
+}).array('images', 4));
 
 async function getStatsForTargets(targetType, ids) {
   if (!ids.length) return new Map();
@@ -952,6 +953,25 @@ router.post('/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter,
   }
 });
 
+// 浏览去重窗口（进程内；多实例下各记一次，可接受）
+const VIEW_WINDOW_MS = 10 * 60 * 1000;
+const VIEW_KEYS_MAX = 10000;
+const viewSeen = new Map(); // key -> 过期时间
+
+function recentlyViewed(key) {
+  return (viewSeen.get(key) || 0) > Date.now();
+}
+
+function markViewed(key) {
+  if (viewSeen.size >= VIEW_KEYS_MAX) {
+    const now = Date.now();
+    for (const [k, exp] of viewSeen) if (exp <= now) viewSeen.delete(k);
+    // 仍然满（被刷）就整体清掉：宁可多记几次，也不让内存无限长
+    if (viewSeen.size >= VIEW_KEYS_MAX) viewSeen.clear();
+  }
+  viewSeen.set(key, Date.now() + VIEW_WINDOW_MS);
+}
+
 // =========================
 // Track view
 // POST /api/clubs/views { targetType: 'activity'|'post', targetId }
@@ -964,10 +984,21 @@ router.post('/views', async (req, res, next) => {
     if (!targetId) return res.status(400).json({ status: -1, message: '参数错误' });
     const u = parseOptionalUser(req);
     const viewerId = u?.id ? Number(u.id) : null;
+    // 同一人（或同一 IP 的游客）对同一目标，窗口期内只记一次
+    const viewKey = `${targetType}:${targetId}:${viewerId ? `u${viewerId}` : `ip${req.ip}`}`;
+    if (recentlyViewed(viewKey)) return res.json({ status: 0, message: 'ok' });
+    const target = await query(
+      targetType === 'activity'
+        ? 'SELECT id FROM club_activities WHERE id = ? LIMIT 1'
+        : 'SELECT id FROM club_posts WHERE id = ? LIMIT 1',
+      [targetId]
+    );
+    if (!target || target.length === 0) return res.status(404).json({ status: -1, message: '内容不存在' });
     await query(
       'INSERT INTO club_views (target_type, target_id, viewer_user_id) VALUES (?, ?, ?)',
       [targetType, targetId, viewerId]
     );
+    markViewed(viewKey);
     return res.json({ status: 0, message: 'ok' });
   } catch (e) {
     next(e);

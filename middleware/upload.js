@@ -7,6 +7,7 @@
  */
 
 const multer = require('multer');
+const { withImageSignatureCheck } = require('../utils/imageSignature');
 const path = require('path');
 const fs = require('fs');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
@@ -31,7 +32,7 @@ const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
  */
 const postImagesStorage = multer.memoryStorage();
 
-const postImagesUpload = multer({
+const postImagesUpload = withImageSignatureCheck(multer({
   storage: postImagesStorage,
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
@@ -41,12 +42,12 @@ const postImagesUpload = multer({
     }
     cb(null, true);
   }
-}).array('images', 3);
+}).array('images', 3));
 
 /**
  * 头像：内存存储，路由中上传到对象存储，key 为 avatars/user_<userId>.<ext>
  */
-const avatarUpload = multer({
+const avatarUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
@@ -56,10 +57,10 @@ const avatarUpload = multer({
     }
     cb(null, true);
   }
-}).single('avatar');
+}).single('avatar'));
 
 /** 店铺 logo：内存存储，路由中上传到对象存储，key 为 shops/shop_<shopId>.<ext> */
-const shopLogoUpload = multer({
+const shopLogoUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
@@ -69,10 +70,10 @@ const shopLogoUpload = multer({
     }
     cb(null, true);
   }
-}).single('logo');
+}).single('logo'));
 
 /** 食堂轮播图：jpg/png/webp/gif，字段名 image */
-const bannerImageUpload = multer({
+const bannerImageUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
@@ -82,7 +83,7 @@ const bannerImageUpload = multer({
     }
     cb(null, true);
   }
-}).single('image');
+}).single('image'));
 
 /**
  * 将内存中的帖子图片上传：若已配置对象存储则上传到云存储，否则写入本地 uploads/posts/
@@ -145,7 +146,7 @@ async function savePostImages(files, postId) {
 /**
  * 商品图：内存存储，最多 5 张，格式/大小同帖子（jpg/png/webp，≤5MB）
  */
-const productImagesUpload = multer({
+const productImagesUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
@@ -155,12 +156,12 @@ const productImagesUpload = multer({
     }
     cb(null, true);
   }
-}).array('images', 5);
+}).array('images', 5));
 
 /**
  * 评论图：内存存储，最多 3 张，格式/大小与帖子图片一致
  */
-const commentImagesUpload = multer({
+const commentImagesUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_SIZE },
   fileFilter: (req, file, cb) => {
@@ -170,7 +171,7 @@ const commentImagesUpload = multer({
     }
     cb(null, true);
   }
-}).array('images', 3);
+}).array('images', 3));
 
 /** 将内存中的商品图片上传到对象存储：products/product_<productId>_<index>.<ext>，返回 key 如 ['products/product_101_1.jpg'] */
 async function saveProductImages(files, productId) {
