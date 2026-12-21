@@ -20,7 +20,7 @@ import { useI18n } from '@/i18n';
 import { formRouteFor, visibleEntries } from '@/features/publish/registry';
 import { getPublishIcon } from '@/features/publish/icons';
 import { useViewer } from '@/features/publish/useViewer';
-import { setAfterLogin } from '@/features/auth/afterLogin';
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
 
 export default function PublishCenterScreen(): React.ReactElement {
   const router = useRouter();
@@ -40,17 +40,15 @@ export default function PublishCenterScreen(): React.ReactElement {
     [viewer]
   );
 
+  const login = useLoginSheet();
   const openForm = React.useCallback(
     (id: string) => {
       // 关闭发布中心 → 再进表单：返回时仍落回点击中央发布格之前的位置（4.9.2-②）
       const form = formRouteFor(id as Parameters<typeof formRouteFor>[0]);
       if (viewer.signedIn) router.push(form);
-      else {
-        setAfterLogin(() => router.push(form));
-        router.push('/login');
-      }
+      else login.ask('auth.sheet.publish', () => router.push(form));
     },
-    [router, viewer.signedIn]
+    [router, viewer.signedIn, login.ask]
   );
 
   return (
@@ -79,6 +77,7 @@ export default function PublishCenterScreen(): React.ReactElement {
         </View>
       }
     >
+      {login.sheet}
       {/* 原型 Publish：两列入口卡（仍 100% 由注册表驱动） */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space('space_3'), padding: theme.space('space_4') }}>
         {entries.map((entry) => {

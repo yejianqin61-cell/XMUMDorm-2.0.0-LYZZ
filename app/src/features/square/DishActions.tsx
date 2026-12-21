@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { setAfterLogin } from '@/features/auth/afterLogin';
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Heart from 'lucide-react-native/icons/heart';
@@ -52,8 +52,22 @@ function OwnedDishActions({ productId }: { productId: number }): React.ReactElem
     }).finally(() => { if (active()) setBusy(false); });
     return () => { cancelled = true; };
   }, [productId, owner, nonce, session.status, t]);
+  const login = useLoginSheet();
+  const favoriteAfterLogin = async () => {
+    try {
+      const status = await getProductFavoriteStatus(productId);
+      if (status?.favorited === false) {
+        await addFavoriteProduct(productId);
+        await invalidateCanteen().catch(() => undefined);
+      }
+    } catch {
+      // 失败时按钮按服务端真实状态显示，用户可再点
+    }
+    if (mounted.current) setNonce((value) => value + 1);
+  };
   const toggle = async () => {
-    if (session.status !== 'signedIn') { router.push('/login'); return; }
+    // 续做时先查状态再补收藏：接口是开关语义，已收藏的不能再点
+    if (session.status !== 'signedIn') { login.ask('auth.sheet.favorite', () => void favoriteAfterLogin()); return; }
     if (favorited === null || writeBusy.current || busy) return;
     writeBusy.current = true; setBusy(true); setError(null);
     const active = () => mounted.current && owner === timetableIdentity().epoch;
@@ -72,11 +86,11 @@ function OwnedDishActions({ productId }: { productId: number }): React.ReactElem
   const writeReview = () => {
     const open = () => router.push({ pathname: '/canteen/review/[id]', params: { id: String(productId) } });
     if (session.status === 'signedIn') { open(); return; }
-    setAfterLogin(open);
-    router.push('/login');
+    login.ask('auth.sheet.review', open);
   };
   const FavoriteHeart = React.useCallback((props: React.ComponentProps<typeof Heart>) => <Heart {...props} fill={favorited ? props.color : 'none'} />, [favorited]);
   return <View style={{ gap: theme.space('space_2') }}>
+    {login.sheet}
     <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
       <Button testID="dish-review" label={t('canteen.review.submit')} disabled={session.status === 'restoring'} onPress={writeReview} />
       <View style={{ alignItems: 'center' }}>

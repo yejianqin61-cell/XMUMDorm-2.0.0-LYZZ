@@ -246,6 +246,7 @@ export type ListScreenLabels = {
     kind: EmptyKind;
     title: string;
     description?: string;
+    illustration?: React.ReactNode;
     actionLabel: string;
     onAction: () => void;
   };
@@ -424,6 +425,8 @@ export function ListScreen<T>({
       <EmptyState
         kind={labels.empty.kind}
         title={labels.empty.title}
+        description={labels.empty.description}
+        illustration={labels.empty.illustration}
         actionLabel={labels.empty.actionLabel}
         onAction={labels.empty.onAction}
         testID={testID ? `${testID}-empty` : undefined}
