@@ -5,9 +5,8 @@
  *   1. **语言切换**（本地状态，⛔ 不请求后端；切完当前页立即跟着变）；
  *   2. **入口聚合**：指向已经能进去的页面。
  *
- * 账号注销入口随 issue 208 接新流程后加回（旧的立即软注销已废止，见 issue 207）。
- * ⛔ **未上线的入口不显示**（通知与推送 / 屏蔽用户 / 账号注销的三个页面都还没有，
- * 显示成"禁用占位"等于把用户送到一个不存在的页面）。这条与 `ME_ENTRIES` 的账本同一判据。
+ * ⛔ **未上线的入口不显示**（通知与推送页还没有，显示成"禁用占位"等于把用户送到一个不存在的页面）。
+ * 这条与 `ME_ENTRIES` 的账本同一判据。
  */
 
 import * as React from 'react';
@@ -55,6 +54,8 @@ export function SettingsScreen(): React.ReactElement {
 
         {session.isSignedIn ? <>
         <SectionHeader title={t('me.settings.account')} />
+        <ListItem testID="settings-blocks" title={t('me.block.list.title')} variant="nav" onPress={() => router.push('/me/blocks' as never)} />
+        <ListItem testID="settings-delete-account" title={t('me.deletion.title')} variant="nav" onPress={() => router.push('/me/delete-account' as never)} />
         <ListItem testID="settings-logout" title={t('auth.logout')} variant="action" onPress={() => void session.logout()} />
         </> : null}
 

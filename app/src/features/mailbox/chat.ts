@@ -29,6 +29,8 @@ export type ChatMessage = {
 };
 
 export type ChatThread = {
+  /** 对方；屏蔽入口用（issue 211） */
+  peer?: { id: number; name: string } | null;
   id: number;
   itemId: number;
   itemTitle: string | null;
@@ -76,11 +78,18 @@ export function normalizeChat(
       id: threadId,
       itemId: Number(payload.thread.item_id) || 0,
       itemTitle: asString(payload.thread.item_title),
+      peer: readPeer(payload.thread.peer),
     },
     messages: orderMessages(messages),
     hasMore: payload.hasMore === true,
     nextCursor: typeof payload.nextCursor === 'string' ? payload.nextCursor : null,
   };
+}
+
+function readPeer(value: unknown): { id: number; name: string } | null {
+  if (!isObject(value)) return null;
+  const id = Number(value.id);
+  return Number.isInteger(id) && id > 0 ? { id, name: asString(value.name) ?? '' } : null;
 }
 
 /** 顺序：按 `id` 升序（同秒 `created_at` 时 id 是唯一可靠的胜负手） */

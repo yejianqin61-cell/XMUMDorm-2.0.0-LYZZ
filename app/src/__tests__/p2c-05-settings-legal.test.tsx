@@ -69,9 +69,11 @@ describe('P2C-05 设置与法务三页', () => {
     expect(view.queryByTestId('settings-entry-posts')).toBeNull();
     // ⛔ 「设置」这一行指向页面自身 —— 齿轮已是唯一入口，冗余行不许回来
     expect(view.queryByTestId('settings-entry-settings')).toBeNull();
-    // 未上线的三页（通知与推送/屏蔽用户/账号注销）⛔ 不显示禁用占位
+    // 未上线的页（通知与推送）⛔ 不显示禁用占位
     expect(view.queryByText('通知与推送')).toBeNull();
-    expect(view.queryByText('屏蔽用户')).toBeNull();
+    // 已上线：屏蔽列表（issue 211）与注销（issue 208）
+    expect(view.getByTestId('settings-blocks')).toBeTruthy();
+    expect(view.getByTestId('settings-delete-account')).toBeTruthy();
   });
 
   it('TC-P3A4-04-1A · 退出清理会话；旧的立即软注销入口已撤下（#207）', async () => {

@@ -17,7 +17,7 @@ function messageFromRaw(data) {
  * 登录
  * @param {string} studentIdOrEmail - 邮箱或商家用户名（与登录页一致）
  * @param {string} password
- * @returns {Promise<{ success: boolean, message?: string, token?: string, data?: object, httpStatus?: number }>}
+ * @returns {Promise<{ success: boolean, message?: string, token?: string, data?: object, httpStatus?: number, code?: string, scheduledAt?: string }>}
  */
 export async function login(studentIdOrEmail, password) {
   const s = typeof studentIdOrEmail === 'string' ? studentIdOrEmail.trim() : '';

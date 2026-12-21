@@ -14,6 +14,8 @@ import {Avatar} from '@/components/ui/Avatar';
 import {Surface} from '@/components/ui/Surface';
 import {MediaCarousel} from '@/components/ui/MediaCarousel';
 import {ReportSheet} from '@/components/ui/ReportSheet';
+import {useBlockUser} from '@/features/blocks/useBlockUser';
+import {useViewerId} from '@/features/blocks/useViewerId';
 import {useToast} from '@/components/ui/Toast';
 import {DetailScreen} from '@/proto/P3';
 import {useI18n} from '@/i18n';
@@ -132,6 +134,9 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
   }catch(failure){if(request!==epoch.current)return;uncertain.current=true;const auth=classifyAuthFailure(failure);if(isSessionInvalid(auth))await session.handleAuthFailure(failure);if(request===epoch.current)setNotice(isSessionInvalid(auth)?'login':auth==='sanctioned'?'denied':'failed');}
   finally{if(request===epoch.current){lock.current=false;setBusy(false);}}
  };
+ const viewerId=useViewerId(session.isSignedIn);
+ const canBlock=!!(item?.sellerId&&viewerId&&item.sellerId!==viewerId);
+ const block=useBlockUser(item?.sellerId,item?.sellerName??'',()=>router.replace('/market' as never));
  const back=()=>published?router.replace('/market' as never):router.canGoBack()?router.back():router.replace('/market' as never);
  // 阶段B-04（丁 A-5）：只有卖家且服务端允许时才能标记已售；成功后刷详情并失效列表缓存
  const markSold=async()=>{if(!item||!item.canMarkSold||lock.current)return;lock.current=true;setBusy(true);setNotice(null);const request=epoch.current;
@@ -146,7 +151,7 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
   message={['failed','denied','invalid','login'].includes(report.state)?t(report.state==='login'?'screen.market.login':report.state==='denied'?'screen.market.denied':'screen.campus.report.failed'):undefined}
   action={report.state==='login'?{label:t('screen.market.login'),onPress:()=>{setReportOpen(false);router.push('/login');}}:undefined}
   labels={{title:t('screen.campus.read.report'),reason:t('screen.campus.report.reason'),detail:t('screen.campus.report.detail'),submit:t('screen.campus.read.report'),cancel:t('action.cancel')}}/>;
- return <DetailScreen testID="market-detail" title={item?.title??t('screen.market.detail')} author={{kind:'named',name:item?.sellerName??t('screen.market.seller')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
+ return <DetailScreen testID="market-detail" title={item?.title??t('screen.market.detail')} author={{kind:'named',name:item?.sellerName??t('screen.market.seller')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} onBlock={canBlock?{label:t('me.block.action'),onPress:block.ask}:undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
   empty={{kind:'noResult',title:t('screen.market.unavailable'),actionLabel:t('screen.market.back'),onAction:back}}
   hero={item&&item.images.length?<MediaCarousel zoomable testID="market-media" uris={item.images} alt={item.images.map(()=>item.title)} pageLabel={(i,n)=>`${i} / ${n}`}/>:undefined}
   body={item?<><View testID="market-detail-summary"><Text role="headline" emphasis="strong">{`RM ${item.price.toFixed(2)}`}</Text><Text role="label" colorToken="text-secondary">{t(item.status==='sold'?'screen.market.sold':'screen.market.on_sale')}</Text></View><Text role="body">{item.description}</Text>
@@ -154,6 +159,6 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
    <View testID="market-transaction-actions"><Button testID="market-want" disabled={busy} label={`${t(item.want?'screen.market.wanted':'screen.market.want')} · ${count??'—'}`} onPress={()=>void toggle()}/>
    {item.canMarkSold?<Button testID="market-mark-sold" disabled={busy} label={t('screen.market.markSold')} onPress={()=>void markSold()}/>:null}
    {item.canEdit?<Button testID="market-edit" disabled={busy} label={t('screen.market.edit')} onPress={()=>router.push(`/market/${item.id}/edit` as never)}/>:null}
-   {notice==='login'?<Button label={t('screen.market.login')} onPress={()=>router.push('/login')}/>:notice?<Text role="body">{t(notice==='denied'?'screen.market.denied':'screen.market.failed')}</Text>:null}</View>{reportPanel}</>:null}
+   {notice==='login'?<Button label={t('screen.market.login')} onPress={()=>router.push('/login')}/>:notice?<Text role="body">{t(notice==='denied'?'screen.market.denied':'screen.market.failed')}</Text>:null}</View>{block.dialog}{reportPanel}</>:null}
   labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
 }

@@ -13,6 +13,7 @@ import {UnderlineFilter} from '@/components/ui/UnderlineFilter';
 import {Button} from '@/components/ui/Button';
 import {Text} from '@/components/ui/Text';
 import {ReportSheet} from '@/components/ui/ReportSheet';
+import {useBlockUser} from '@/features/blocks/useBlockUser';
 import {useToast} from '@/components/ui/Toast';
 import {DetailScreen} from '@/proto/P3';
 import {useI18n} from '@/i18n';
@@ -126,6 +127,8 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
  React.useEffect(()=>{void load();return()=>{epoch.current++;};},[load]);
  React.useEffect(()=>{setReportOpen(false);setReportReason(null);setReportDetail('');},[errandId]);
  React.useEffect(()=>{if(report.state==='success'){setReportOpen(false);toast.show({message:t('screen.campus.report.success'),tone:'success'});}},[report.state,t,toast]);
+ const block=useBlockUser(item?.ownerId,item?.ownerName??'',()=>router.replace('/errand' as never));
+ const canBlock=!!(item&&viewer&&viewer.id!==item.ownerId&&viewer.role!=='admin');
  const manages=!!(item&&viewer&&(viewer.id===item.ownerId||viewer.role==='admin'));
  // 发布者/管理员切换状态；其他人认领待接单任务，或放弃自己认领的
  const canTake=!!(item&&viewer&&item.status!=='done'&&(manages||item.status==='open'||viewer.id===item.takerId));
@@ -161,7 +164,7 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
   message={['failed','denied','invalid','login'].includes(report.state)?t(report.state==='login'?'screen.errand.login':report.state==='denied'?'screen.errand.denied':'screen.campus.report.failed'):undefined}
   action={report.state==='login'?{label:t('screen.errand.login'),onPress:()=>{setReportOpen(false);router.push('/login');}}:undefined}
   labels={{title:t('screen.campus.read.report'),reason:t('screen.campus.report.reason'),detail:t('screen.campus.report.detail'),submit:t('screen.campus.read.report'),cancel:t('action.cancel')}}/>;
- return <DetailScreen testID="errand-detail" title={item?.title??t('screen.errand.detail')} author={{kind:'named',name:item?.ownerName??t('screen.errand.owner')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
+ return <DetailScreen testID="errand-detail" title={item?.title??t('screen.errand.detail')} author={{kind:'named',name:item?.ownerName??t('screen.errand.owner')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} onBlock={canBlock?{label:t('me.block.action'),onPress:block.ask}:undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
   empty={{kind:'noResult',title:t('screen.errand.unavailable'),actionLabel:t('screen.errand.back'),onAction:back}}
   body={item?<><View testID="errand-detail-summary" style={{gap:theme.space('space_2')}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text role="title" emphasis="strong" colorToken="text-brand">{`RM ${item.reward.toFixed(2)}`}</Text><Badge text={t(statusKeys[item.status as 'open'|'taken'|'done'])} tone={item.status==='open'?'success':item.status==='taken'?'brand':'neutral'}/></View>{item.location||formatErrandDeadline(item.deadline,locale)?<Surface rounded="radius_large" padding="space_3" style={{gap:theme.space('space_1')}}>{item.location?<Text role="body">{item.location}</Text>:null}{formatErrandDeadline(item.deadline,locale)?<Text role="caption" colorToken="text-secondary">{formatErrandDeadline(item.deadline,locale)}</Text>:null}</Surface>:null}</View><Text role="body">{item.description}</Text>
    <Surface testID="errand-contact-actions" rounded="radius_large" padding="space_3" style={{gap:theme.space('space_2')}}><Text role="caption" colorToken="text-secondary">{t('screen.errand.contact')}</Text>{item.contactInfo?<Text role="headline">{item.contactInfo}</Text>:<Text testID="errand-contact-hidden" role="body" colorToken="text-secondary">{t(session.isSignedIn?'screen.errand.contactAfterTake':'screen.errand.contactSignin')}</Text>}
@@ -172,7 +175,7 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
    {canDone?<Button testID="errand-done" disabled={busy||uncertain.current} label={t(item.status==='done'?'screen.errand.undo':'screen.errand.complete')} onPress={()=>setConfirm('done')}/>:null}
    {canDelete?<Button testID="errand-delete" variant="danger" disabled={busy||uncertain.current} label={t('screen.errand.delete')} onPress={()=>setConfirm('delete')}/>:null}
    {notice?<><Text role="body">{t(noticeKeys[notice])}</Text><Button testID="errand-detail-refresh" label={t('screen.errand.refresh')} onPress={()=>void load()}/></>:null}</View>
-   <AlertDialog testID="errand-confirm" visible={confirm!==null} title={t('screen.errand.detail')} body={t(confirm==='delete'?'screen.errand.deleteConfirm':'screen.errand.confirmBody')} confirmLabel={t('screen.errand.confirm')} cancelLabel={t('action.cancel')} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(confirm)void action(confirm);}}/>{reportPanel}
+   <AlertDialog testID="errand-confirm" visible={confirm!==null} title={t('screen.errand.detail')} body={t(confirm==='delete'?'screen.errand.deleteConfirm':'screen.errand.confirmBody')} confirmLabel={t('screen.errand.confirm')} cancelLabel={t('action.cancel')} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(confirm)void action(confirm);}}/>{block.dialog}{reportPanel}
   </>:null}
   labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
 }

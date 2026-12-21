@@ -513,7 +513,7 @@ router.get('/items/:id', async (req, res) => {
         views_count: item.views_count + 1, // 已自增
         images: (imgRows || []).map((x) => ({ url: assetUrl(x.file_path), sort_order: x.sort_order })),
         category: item.category,
-        sellerInfo: { name: item.sellerName },
+        sellerInfo: { id: item.seller_user_id, name: item.sellerName },
         viewer: {
           want: viewerWant,
           canEdit,

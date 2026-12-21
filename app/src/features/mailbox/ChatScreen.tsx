@@ -19,7 +19,7 @@
 import * as React from 'react';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { AppState, View } from 'react-native';
-import { useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
 
 import { ChatBubble } from '@/components/ui/ChatBubble';
 import { InputSheet } from '@/components/ui/InputSheet';
@@ -29,6 +29,9 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import type { AppError } from '@/i18n/errors';
 import { useI18n } from '@/i18n';
+import UserX from 'lucide-react-native/icons/user-x';
+import { IconButton } from '@/components/ui/IconButton';
+import { useBlockUser } from '@/features/blocks/useBlockUser';
 import {
   getMarketplaceThreadMessages,
   markMarketplaceThreadRead,
@@ -209,9 +212,21 @@ export function ChatScreen(): React.ReactElement {
   }, [dispatch, draft, threadAccessGranted, threadId]);
 
   const canSubmit = canSend(draft);
+  // 屏蔽后本会话从双方列表消失 → 回到消息列表
+  const block = useBlockUser(thread?.peer?.id, thread?.peer?.name ?? '', () => router.replace('/mailbox' as never));
 
   return (
-    <Screen testID="screen-chat" titleKey="mailbox.conversations.title" bottomMode="own">
+    <Screen
+      testID="screen-chat"
+      titleKey="mailbox.conversations.title"
+      bottomMode="own"
+      topBarActions={
+        thread?.peer ? (
+          <IconButton testID="chat-block" Icon={UserX} accessibilityLabel={t('me.block.action')} onPress={block.ask} />
+        ) : undefined
+      }
+    >
+      {block.dialog}
       <View style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: theme.space('space_4'), paddingBottom: theme.space('space_2') }}>
           <Text role="label" colorToken="text-secondary" numberOfLines={1}>

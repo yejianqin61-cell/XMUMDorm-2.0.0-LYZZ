@@ -84,7 +84,13 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
 
 export type LoginResult =
   | { ok: true }
-  | { ok: false; error: AppError; failure: AuthFailureKind };
+  | {
+      ok: false;
+      error: AppError;
+      failure: AuthFailureKind;
+      /** 账号处于注销冷静期时的预定执行时间（issue 208，AC-04） */
+      pendingDeletionAt?: string;
+    };
 
 export type SessionValue = {
   status: SessionStatus;
@@ -169,7 +175,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
         const result = await loginApi(identifier, password);
         if (!result.success || !result.token) {
           const failure = classifyAuthFailure({ status: result.httpStatus }, 'login');
-          return { ok: false, failure, error: authFailureToAppError(failure) };
+          const pendingDeletionAt =
+            result.code === 'ACCOUNT_PENDING_DELETION' && typeof result.scheduledAt === 'string'
+              ? result.scheduledAt
+              : undefined;
+          return { ok: false, failure, error: authFailureToAppError(failure), pendingDeletionAt };
         }
         await clearNamespace({ preserveWallDrafts: true });
         // 换账号：旧账号的 Moodle 快照不得进入新会话（审计 D-3）

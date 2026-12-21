@@ -27,6 +27,8 @@ const PUBLIC_ME_PATHS: readonly string[] = [
   '/me/legal',
   '/me/legal/terms',
   '/me/legal/privacy',
+  // 注销结果页在登出之后仍要留在原地；游客态由页面自己给登录入口
+  '/me/delete-account',
 ];
 
 /** 这个路径需要身份吗？ */

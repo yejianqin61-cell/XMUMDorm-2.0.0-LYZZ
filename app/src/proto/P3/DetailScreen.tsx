@@ -43,6 +43,7 @@ import Heart from 'lucide-react-native/icons/heart';
 import Bookmark from 'lucide-react-native/icons/bookmark';
 import MessageCircle from 'lucide-react-native/icons/message-circle';
 import Ellipsis from 'lucide-react-native/icons/ellipsis';
+import UserX from 'lucide-react-native/icons/user-x';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 
 /** 原型骨架的 ID 与落点（§5-3 要求可追溯） */
@@ -150,6 +151,8 @@ export type DetailScreenProps = {
   onToggleLike?: () => void;
   onToggleFavorite?: () => void;
   onReport?: () => void;
+  /** 屏蔽作者（issue 211）；不给就不出现 */
+  onBlock?: { label: string; onPress: () => void };
   onBack?: () => void;
   /** 评论区（可不给：如"跑腿详情永不出现输入框"那类页面） */
   comments?: DetailComments;
@@ -182,6 +185,7 @@ export function DetailScreen({
   onToggleLike,
   onToggleFavorite,
   onReport,
+  onBlock,
   onBack,
   comments,
   labels,
@@ -341,7 +345,7 @@ export function DetailScreen({
 
           {/* 互动条 */}
           {/* 视觉基线：分组靠表面色不靠横线；既没回调也没计数的动作不画（原先是一排点不动的灰按钮） */}
-          {!hideActions && (live.like || live.favorite || live.comment || onReport !== undefined) ? <View
+          {!hideActions && (live.like || live.favorite || live.comment || onReport !== undefined || onBlock !== undefined) ? <View
             style={{
               flexDirection: 'row',
               alignItems: 'center',
@@ -361,6 +365,18 @@ export function DetailScreen({
             {live.comment ? action('comment', labels.comment, undefined, false, interactions.commentCount) : null}
             <View style={{ flex: 1 }} />
             {onReport !== undefined ? action('report', labels.report, onReport, false) : null}
+            {onBlock !== undefined ? (
+              <Pressable
+                testID={testID ? `${testID}-block` : undefined}
+                onPress={onBlock.onPress}
+                accessibilityRole="button"
+                accessibilityLabel={onBlock.label}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1'), minHeight: theme.touchTarget, paddingHorizontal: theme.space('space_2') }}
+              >
+                <Icon source={UserX} size="body" tint="secondary" />
+                <Text role="caption" colorToken="text-secondary">{onBlock.label}</Text>
+              </Pressable>
+            ) : null}
           </View> : null}
         </View>
 

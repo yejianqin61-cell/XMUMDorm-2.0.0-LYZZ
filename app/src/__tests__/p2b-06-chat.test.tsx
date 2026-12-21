@@ -49,6 +49,8 @@ jest.mock('../../../shared/api/marketplace', () => ({
   listMyChatThreads: jest.fn(),
 }));
 jest.mock('../../../shared/api/users', () => ({ getMe: jest.fn() }));
+// 屏蔽入口（issue 211）只在会话失效时用到会话层
+jest.mock('@/features/auth/session', () => ({ useSession: () => ({ handleAuthFailure: jest.fn(), isSignedIn: true }) }));
 jest.mock('../../../shared/api/notifications', () => ({ getUnreadSummary: jest.fn() }));
 
 const api = {
