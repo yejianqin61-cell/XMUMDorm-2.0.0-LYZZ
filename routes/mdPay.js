@@ -30,8 +30,18 @@
  */
 
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const mdPay = require('../services/mdPay');
 const { createStore } = require('../services/mdPayStore');
+
+/** 单个 IP 的请求上限（#264） */
+const RATE_LIMITS = Object.freeze({
+  trialPerHour: 20,
+  redeemPer15Min: 30,
+  checkoutPer15Min: 30,
+  aiPerMinute: 60,
+  aiPerDay: 2000,
+});
 
 /**
  * 创建路由（依赖注入，便于测试）。
@@ -94,6 +104,24 @@ function createMdPayRouter({ query, config, httpRequest, now: nowFn } = {}) {
     }
     return res.status(200).json({ status: 0, data: payload });
   });
+
+  // ==========================================
+  // 按 IP 限流（#264）
+  // ==========================================
+  // 本模块不登录、身份只有客户端自报的 cid，换 cid 就能重复领试用、刷付费代理接口，
+  // 所以按 IP 限。必须挂在模式分发之前：代理模式与本地模式都要受限。
+  // 额度考虑了校园共用出口 IP，正常使用碰不到。
+  const limit = (windowMs, max) => rateLimit({
+    windowMs,
+    limit: max,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => fail(res, 429, 'rate_limited', '请求过于频繁，请稍后再试 / Too many requests'),
+  });
+  router.use('/trial', limit(60 * 60 * 1000, RATE_LIMITS.trialPerHour));
+  router.use('/redeem', limit(15 * 60 * 1000, RATE_LIMITS.redeemPer15Min)); // 兼防兑换码爆破
+  router.use('/checkout', limit(15 * 60 * 1000, RATE_LIMITS.checkoutPer15Min));
+  router.use(['/pronounce', '/feedback'], limit(60 * 1000, RATE_LIMITS.aiPerMinute), limit(24 * 60 * 60 * 1000, RATE_LIMITS.aiPerDay));
 
   router.use((req, res, next) => {
     const cfg = currentConfig();
