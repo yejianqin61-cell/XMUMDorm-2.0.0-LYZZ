@@ -20,6 +20,7 @@ import * as SecureStore from 'expo-secure-store';
 export const JWT_STORAGE_KEY = 'xmumdorm.jwt';
 
 let memoryToken: string | null = null;
+let revision = 0;
 
 /**
  * 令牌变化的订阅（P2B-01 加）。
@@ -80,38 +81,53 @@ export function tokenAccountId(value: string | null): string | null {
  *    否则会让根布局在启动时白屏。
  */
 export async function hydrateToken(): Promise<string | null> {
+  const start = revision;
   try {
     const stored = await SecureStore.getItemAsync(JWT_STORAGE_KEY);
-    memoryToken = stored ?? null;
-    notifyTokenChanged();
-    return memoryToken;
+    if (start !== revision) return memoryToken;
+    memoryToken = stored || null;
   } catch {
+    if (start !== revision) return memoryToken;
     memoryToken = null;
-    notifyTokenChanged();
-    return null;
+  }
+  notifyTokenChanged();
+  return memoryToken;
+}
+
+// 删除失败时用空值覆盖旧身份。迟到的补救不能清掉更新的会话。
+async function removeStoredToken(start: number): Promise<void> {
+  if (start !== revision) return;
+  try {
+    await SecureStore.deleteItemAsync(JWT_STORAGE_KEY);
+  } catch {
+    if (start !== revision) return;
+    try {
+      await SecureStore.setItemAsync(JWT_STORAGE_KEY, '');
+    } catch {
+      // 原生存储完全不可写时无法保证磁盘已清理。不要输出原生错误或明文备份。
+    }
   }
 }
 
 /** 登录成功后写入（同时更新内存镜像，登录后的第一个请求就能带上它） */
 export async function saveToken(token: string): Promise<void> {
+  const start = ++revision;
   memoryToken = token;
   notifyTokenChanged();
   try {
     await SecureStore.setItemAsync(JWT_STORAGE_KEY, token);
   } catch {
-    // 写不进去也不要回滚内存镜像：本次会话仍可用；下次冷启动需要重新登录
+    // 保留本次内存会话，但不能让上一个账号的凭据继续留在磁盘。
+    await removeStoredToken(start);
   }
 }
 
 /** 登出 / 会话失效时清除（**先清内存**：清完立刻生效，⛔ 不给"清了一半"的中间态） */
 export async function clearToken(): Promise<void> {
+  const start = ++revision;
   memoryToken = null;
   notifyTokenChanged();
-  try {
-    await SecureStore.deleteItemAsync(JWT_STORAGE_KEY);
-  } catch {
-    // 删不掉也只能继续：内存已清，请求不会再带旧令牌
-  }
+  await removeStoredToken(start);
 }
 
 /** 测试辅助：把镜像重置（生产代码不调用） */

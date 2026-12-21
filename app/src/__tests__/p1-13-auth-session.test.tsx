@@ -10,7 +10,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import * as React from 'react';
-import { waitFor } from '@testing-library/react-native';
+import { userEvent, waitFor } from '@testing-library/react-native';
+import storage from '@react-native-async-storage/async-storage';
 
 import { renderApp } from './helpers/renderApp';
 import { stripComments } from './helpers/sourceScan';
@@ -57,7 +58,11 @@ const router = require('expo-router').router as {
   back: jest.Mock;
   replace: jest.Mock;
 };
-const secureStore = require('expo-secure-store') as { __store: Map<string, string> };
+const secureStore = require('expo-secure-store') as {
+  __store: Map<string, string>;
+  setItemAsync: jest.Mock;
+  deleteItemAsync: jest.Mock;
+};
 
 const AUTH_DIR = path.resolve(__dirname, '../features/auth');
 const readAuth = (file: string): string => fs.readFileSync(path.join(AUTH_DIR, file), 'utf8');
@@ -114,6 +119,55 @@ describe('TC-P1-13-2A · 令牌读写与内存镜像', () => {
     await clearToken();
     expect(readTokenSync()).toBeNull();
     await expect(hydrateToken()).resolves.toBeNull();
+  });
+
+  it.each(['logout', 'replace'])('#215 · %s 操作失败后冷启动不能恢复旧身份', async (operation) => {
+    await saveToken('fixture-old');
+    if (operation === 'logout') {
+      secureStore.deleteItemAsync.mockRejectedValueOnce(new Error('fixture-delete'));
+      await clearToken();
+      expect(readTokenSync()).toBeNull();
+    } else {
+      secureStore.setItemAsync.mockRejectedValueOnce(new Error('fixture-write'));
+      await saveToken('fixture-new');
+      expect(readTokenSync()).toBe('fixture-new');
+    }
+    resetTokenMirrorForTests();
+    await expect(hydrateToken()).resolves.toBeNull();
+  });
+
+  it('#215 · 清理操作连续失败时内存仍然退出，不打印原生异常', async () => {
+    await saveToken('fixture-old');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      secureStore.deleteItemAsync.mockRejectedValueOnce(new Error('fixture-old'));
+      secureStore.setItemAsync.mockRejectedValueOnce(new Error('fixture-old'));
+      await clearToken();
+      expect(readTokenSync()).toBeNull();
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('fixture-old');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('#215 · 迟到的删除失败不能覆盖后续登录', async () => {
+    let fail!: () => void;
+    secureStore.deleteItemAsync.mockImplementationOnce(() => new Promise((_, reject) => {
+      fail = () => reject(new Error('fixture-delete'));
+    }));
+    const pending = clearToken();
+    await saveToken('fixture-new');
+    fail();
+    await pending;
+    await expect(hydrateToken()).resolves.toBe('fixture-new');
+  });
+
+  it('#215 · 退出前发起的读取不能恢复已退出会话', async () => {
+    await saveToken('fixture-old');
+    const pending = hydrateToken();
+    await clearToken();
+    await expect(pending).resolves.toBeNull();
+    expect(readTokenSync()).toBeNull();
   });
 
   it('SecureStore 抛错时降级为"无令牌"，⛔ 不抛（否则根布局启动即白屏）', async () => {
@@ -246,6 +300,26 @@ describe('TC-P1-13-6A · 集成：水合 / 登录 / 失效 / 登出', () => {
     await waitFor(() => expect(view.getByText(/status=signedIn/)).toBeTruthy());
     expect(readTokenSync()).toBe('jwt-new');
     expect(secureStore.__store.get(JWT_STORAGE_KEY)).toBe('jwt-new');
+    expect(JSON.stringify([jest.mocked(storage.setItem).mock.calls, jest.mocked(storage.multiSet).mock.calls])).not.toContain('jwt-new');
+  });
+
+  it.each(['response', 'exception'])('#215 · 登录 %s 不记录外部敏感字段', async (source) => {
+    const sensitive = 'fixture-jwt 00000000000';
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      if (source === 'response') {
+        loginApi.mockResolvedValue({ success: false, httpStatus: sensitive, message: sensitive });
+      } else {
+        loginApi.mockRejectedValue({ status: { detail: sensitive }, message: sensitive, headers: { Authorization: sensitive } });
+      }
+      const view = await renderApp(<SessionProvider><Probe /></SessionProvider>);
+      await waitFor(() => expect(view.getByText(/status=signedOut/)).toBeTruthy());
+      await userEvent.setup().press(view.getByTestId('act'));
+      expect(loginApi).toHaveBeenCalled();
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/fixture-jwt|00000000000/);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('登录失败（后端 200 + 无 token）→ 保持 signedOut，⛔ 不写令牌', async () => {
