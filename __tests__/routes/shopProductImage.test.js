@@ -31,7 +31,7 @@ beforeEach(()=>{
   storage.publicUrlForKey.mockImplementation(key=>'https://assets.example.com/'+key);
   query.mockImplementation(async sql=>{
     if(sql.includes('FROM shop_merchants'))return [{id:7,slug:'test'}];
-    if(sql.includes('SELECT status FROM users'))return [{status:'active'}];
+    if(sql.includes('SELECT status, deletion_scheduled_at FROM users'))return [{status:'active'}];
     if(sql.includes('SELECT role'))return [{role:'merchant',status:'active'}];
     if(sql.includes('shop_merchant_members'))return [{user_id:1}];
     return [];
@@ -55,11 +55,11 @@ test('local upload can be displayed across frontend/backend origins under Helmet
 });
 test('anonymous cannot upload',async()=>expect((await request(app).post('/api/shop/stores/test/admin/product-images')).status).toBe(401));
 test('student cannot upload',async()=>{
-  query.mockImplementation(async sql=>sql.includes('FROM shop_merchants')?[{id:7}]:sql.includes('SELECT role')?[{role:'student',status:'active'}]:sql.includes('SELECT status FROM users')?[{status:'active'}]:[]);
+  query.mockImplementation(async sql=>sql.includes('FROM shop_merchants')?[{id:7}]:sql.includes('SELECT role')?[{role:'student',status:'active'}]:sql.includes('SELECT status, deletion_scheduled_at FROM users')?[{status:'active'}]:[]);
   expect((await upload('student',png)).status).toBe(403);expect(storage.uploadBuffer).not.toHaveBeenCalled();
 });
 test('merchant cannot upload for another store',async()=>{
-  query.mockImplementation(async sql=>sql.includes('FROM shop_merchants')?[{id:8}]:sql.includes('SELECT role')?[{role:'merchant',status:'active'}]:sql.includes('SELECT status FROM users')?[{status:'active'}]:[]);
+  query.mockImplementation(async sql=>sql.includes('FROM shop_merchants')?[{id:8}]:sql.includes('SELECT role')?[{role:'merchant',status:'active'}]:sql.includes('SELECT status, deletion_scheduled_at FROM users')?[{status:'active'}]:[]);
   expect((await upload('merchant',png)).status).toBe(403);
 });
 test.each([['forged',Buffer.from('invalid'),'image/png'],['SVG with PNG MIME',Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'),'image/png']])('rejects %s image',async(_,bytes,type)=>{

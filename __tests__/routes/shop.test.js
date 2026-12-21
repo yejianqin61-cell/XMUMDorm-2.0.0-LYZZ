@@ -8,7 +8,7 @@ jest.mock('../../database', () => {
   const shopQuery = jest.fn();
   const accountQuery = jest.fn();
   return {
-    query: (sql, ...args) => sql === 'SELECT status FROM users WHERE id = ? LIMIT 1'
+    query: (sql, ...args) => sql === 'SELECT status, deletion_scheduled_at FROM users WHERE id = ? LIMIT 1'
       ? accountQuery(sql, ...args) : shopQuery(sql, ...args),
     shopQuery, accountQuery, pool: { getConnection: jest.fn() },
   };

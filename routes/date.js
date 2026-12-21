@@ -115,7 +115,7 @@ function createDateRouter({ query, auth, guards = [], sensitiveWordFilter, notif
 
   async function isBlockedEitherWay(a, b) {
     const rows = await query(
-      'SELECT 1 FROM date_blocks WHERE (user_id = ? AND blocked_user_id = ?) OR (user_id = ? AND blocked_user_id = ?) LIMIT 1',
+      'SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1',
       [a, b, b, a]
     );
     return !!(rows && rows.length);
@@ -205,8 +205,8 @@ function createDateRouter({ query, auth, guards = [], sensitiveWordFilter, notif
           WHERE p.visible = 1 AND u.role = 'student' AND u.status = 'active'
             AND p.user_id <> ?
             AND NOT EXISTS (SELECT 1 FROM date_likes l WHERE l.from_user_id = ? AND l.to_user_id = p.user_id)
-            AND NOT EXISTS (SELECT 1 FROM date_blocks b WHERE b.user_id = ? AND b.blocked_user_id = p.user_id)
-            AND NOT EXISTS (SELECT 1 FROM date_blocks b2 WHERE b2.user_id = p.user_id AND b2.blocked_user_id = ?)${extra}
+            AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = ? AND b.blocked_id = p.user_id)
+            AND NOT EXISTS (SELECT 1 FROM user_blocks b2 WHERE b2.blocker_id = p.user_id AND b2.blocked_id = ?)${extra}
           ORDER BY p.updated_at DESC, p.user_id DESC
           LIMIT ${PAGE_SIZE + 1}`,
         params
@@ -284,7 +284,7 @@ function createDateRouter({ query, auth, guards = [], sensitiveWordFilter, notif
            JOIN date_profiles p ON p.user_id = a.to_user_id
            JOIN users u ON u.id = p.user_id
           WHERE a.from_user_id = ? AND u.status = 'active'
-            AND NOT EXISTS (SELECT 1 FROM date_blocks x WHERE (x.user_id = ? AND x.blocked_user_id = p.user_id) OR (x.user_id = p.user_id AND x.blocked_user_id = ?))
+            AND NOT EXISTS (SELECT 1 FROM user_blocks x WHERE (x.blocker_id = ? AND x.blocked_id = p.user_id) OR (x.blocker_id = p.user_id AND x.blocked_id = ?))
           ORDER BY matched_at DESC, p.user_id DESC
           LIMIT 200`,
         [me, me, me]
@@ -302,11 +302,16 @@ function createDateRouter({ query, auth, guards = [], sensitiveWordFilter, notif
     const target = toUserId(req.params.userId);
     if (!target || target === me) return res.status(400).json({ status: -1, message: 'userId 不合法' });
     try {
-      await query('INSERT IGNORE INTO date_blocks (user_id, blocked_user_id) VALUES (?, ?)', [me, target]);
-      await query(
+      // 交友拉黑即全局屏蔽（#210）
+      const rows = await query('SELECT role FROM users WHERE id = ? LIMIT 1', [target]);
+      if (rows?.[0]?.role === 'admin') return res.status(400).json({ status: -1, message: '管理员与官方账号不能屏蔽' });
+      await query('INSERT IGNORE INTO user_blocks (blocker_id, blocked_id) VALUES (?, ?)', [me, target]);
+      for (const sql of [
         'DELETE FROM date_likes WHERE (from_user_id = ? AND to_user_id = ?) OR (from_user_id = ? AND to_user_id = ?)',
-        [me, target, target, me]
-      );
+        'DELETE FROM user_follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)',
+      ]) {
+        await query(sql, [me, target, target, me]);
+      }
       res.status(200).json({ status: 0, message: 'ok', data: null });
     } catch (e) {
       console.error('date block error:', e);

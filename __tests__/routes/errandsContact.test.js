@@ -2,6 +2,14 @@ const express = require('express');
 const supertest = require('supertest');
 const jwt = require('jsonwebtoken');
 
+// 屏蔽过滤（#210）另有专门用例；这里按「谁也没屏蔽谁」处理，不占用 query 的调用序列
+jest.mock('../../services/userBlocks', () => ({
+  ...jest.requireActual('../../services/userBlocks'),
+  blockedIds: async () => [],
+  blockedEitherIds: async () => [],
+  hasBlocked: async () => false,
+  blockedEitherWay: async () => false,
+}));
 jest.mock('../../database', () => ({ query: jest.fn() }));
 jest.mock('../../middleware/auth', () => (req, res, next) => {
   const id = Number(req.get('x-user'));

@@ -30,6 +30,7 @@ const { withImageSignatureCheck } = require('../utils/imageSignature');
 const path = require('path');
 const fs = require('fs');
 const ExcelJS = require('exceljs');
+const userBlocks = require('../services/userBlocks');
 
 const CLUB_CATEGORIES = new Set(['music', 'tech', 'culture', 'sport', 'art']);
 const ACTIVITY_STATUS = new Set(['upcoming', 'ongoing', 'ended']);
@@ -438,6 +439,11 @@ async function insertClubComment(req, res, next, targetType, targetId) {
       if (parentRow[0].parent_id != null) {
         return res.status(400).json({ status: -1, message: '仅支持二级评论，不能回复回复' });
       }
+    }
+
+    if (parentIdNum) {
+      const [parent] = (await query('SELECT user_id FROM club_comments WHERE id = ?', [parentIdNum])) || [];
+      if (await userBlocks.hasBlocked(parent?.user_id, userId)) return res.status(403).json(userBlocks.REJECTED);
     }
 
     const result = await query(
@@ -1838,7 +1844,7 @@ router.get('/activity/:id/comments', async (req, res, next) => {
   try {
     const id = toInt(req.params.id, 0);
     if (!id) return res.status(400).json({ status: -1, message: '参数错误' });
-    const list = await fetchClubCommentsTree('activity', id);
+    const list = userBlocks.filterComments(await fetchClubCommentsTree('activity', id), await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
     res.json({ status: 0, data: list });
   } catch (e) {
     next(e);
@@ -1950,7 +1956,7 @@ router.get('/post/:id/comments', async (req, res, next) => {
   try {
     const id = toInt(req.params.id, 0);
     if (!id) return res.status(400).json({ status: -1, message: '参数错误' });
-    const list = await fetchClubCommentsTree('post', id);
+    const list = userBlocks.filterComments(await fetchClubCommentsTree('post', id), await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
     res.json({ status: 0, data: list });
   } catch (e) {
     next(e);

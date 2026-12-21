@@ -5,6 +5,7 @@
 const jwt = require('jsonwebtoken');
 const { query } = require('../database');
 const { getJwtSecret } = require('../utils/jwtSecret');
+const { loadAccountState } = require('../services/accountState');
 
 
 
@@ -15,8 +16,8 @@ async function optionalAuth(req, _res, next) {
     const decoded = jwt.verify(token, getJwtSecret());
     const userId = Number(decoded?.id);
     if (!Number.isSafeInteger(userId) || userId <= 0) return next();
-    const rows = await query('SELECT status FROM users WHERE id = ? LIMIT 1', [userId]);
-    if (rows && rows.length === 1 && rows[0].status !== 'deactivated') req.user = decoded;
+    const state = await loadAccountState(query, userId);
+    if (state && !state.deactivated && !state.pendingDeletion) req.user = decoded;
   } catch (_error) {
     // 令牌无效或状态查不到：按游客处理（宁可少给，不可多给）
   }

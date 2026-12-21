@@ -84,8 +84,8 @@ describe('GET /api/date/cards', () => {
     expect(sql).not.toMatch(/p\.contact/);
     expect(sql).toContain("u.role = 'student' AND u.status = 'active'");
     expect(sql).toContain('date_likes l WHERE l.from_user_id = ?');
-    expect(sql).toContain('b.user_id = ? AND b.blocked_user_id = p.user_id');
-    expect(sql).toContain('b2.user_id = p.user_id AND b2.blocked_user_id = ?');
+    expect(sql).toContain('b.blocker_id = ? AND b.blocked_id = p.user_id');
+    expect(sql).toContain('b2.blocker_id = p.user_id AND b2.blocked_id = ?');
     expect(params).toEqual([9, 9, 9, 9, 'friends']);
   });
   it('非法筛选或游标返回 400', async () => {
@@ -157,8 +157,9 @@ describe('GET /api/date/matches 与拉黑', () => {
     const query = jest.fn().mockResolvedValue({ affectedRows: 1 });
     const res = await supertest(build({ query })).post('/api/date/blocks/3');
     expect(res.status).toBe(200);
-    expect(query.mock.calls[0][1]).toEqual([9, 3]);
-    expect(query.mock.calls[1][1]).toEqual([9, 3, 3, 9]);
+    expect(query.mock.calls[1][0]).toContain('INSERT IGNORE INTO user_blocks');
+    expect(query.mock.calls[1][1]).toEqual([9, 3]);
+    expect(query.mock.calls[2][1]).toEqual([9, 3, 3, 9]);
   });
 
   it('删除名片会连同我发出的招呼一起删', async () => {

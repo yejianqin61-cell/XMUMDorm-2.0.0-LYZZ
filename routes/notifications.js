@@ -13,6 +13,7 @@ const { query } = require('../database');
 const authenticateToken = require('../middleware/auth');
 const { assetUrl } = require('../utils/assets');
 const { simpleCache } = require('../utils/simpleCache');
+const userBlocks = require('../services/userBlocks');
 const {
   registerRowExcerptResolver,
   registerBatchExcerptResolver,
@@ -298,6 +299,9 @@ router.get('/', authenticateToken, async (req, res) => {
       where += ` AND n.post_id = ? AND n.type IN (${placeholders})`;
       params.push(postId, ...postTypes);
     }
+    const excluded = userBlocks.excludeSql('n.from_user_id', await userBlocks.blockedIds(req.user.id));
+    where += excluded.sql;
+    params.push(...excluded.params);
 
     const rowsPromise = (async () => {
       try {
@@ -360,12 +364,13 @@ router.get('/', authenticateToken, async (req, res) => {
 // ============================================
 router.get('/unread-summary', authenticateToken, async (req, res) => {
   try {
+    const excluded = userBlocks.excludeSql('from_user_id', await userBlocks.blockedIds(req.user.id));
     const rows = await query(
       `SELECT type, COUNT(*) AS cnt
        FROM notifications
-       WHERE user_id = ? AND is_read = 0
+       WHERE user_id = ? AND is_read = 0${excluded.sql}
        GROUP BY type`,
-      [req.user.id]
+      [req.user.id, ...excluded.params]
     );
     res.status(200).json({ status: 0, message: 'ok', data: buildUnreadSummary(rows) });
   } catch (e) {

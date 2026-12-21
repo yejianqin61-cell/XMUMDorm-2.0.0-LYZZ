@@ -1,4 +1,5 @@
 const express = require('express');
+const { loadAccountState } = require('../services/accountState');
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const { query } = require('../database');
@@ -24,8 +25,8 @@ function createPersonalRouter({ secret = process.env.CAMPUS_AGENT_SHARED_SECRET 
           || claims.exp <= clock || claims.exp <= claims.iat || claims.exp - claims.iat > 120) throw new Error('Invalid claims');
     } catch (_) { return res.status(401).json({ status: -1, message: '个人数据连接验证失败' }); }
     try {
-      const rows = await queryImpl('SELECT status FROM users WHERE id = ? LIMIT 1', [Number(claims.sub)]);
-      if (rows.length !== 1 || rows[0].status === 'deactivated') return res.status(403).json({ status: -1, message: '账号不可用' });
+      const state = await loadAccountState(queryImpl, Number(claims.sub));
+      if (!state || state.deactivated || state.pendingDeletion) return res.status(403).json({ status: -1, message: '账号不可用' });
     } catch (_) { return res.status(503).json({ status: -1, message: '账号状态暂时无法确认' }); }
     req.personalUserId = Number(claims.sub);
     return next();

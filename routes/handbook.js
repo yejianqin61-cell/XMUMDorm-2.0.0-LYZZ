@@ -22,6 +22,7 @@ const path = require('path');
 const fs = require('fs');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
 const { prepareImageUpload } = require('../services/imageProcessing');
+const userBlocks = require('../services/userBlocks');
 
 // -------------------- helpers --------------------
 function isAdmin(req) {
@@ -252,6 +253,10 @@ router.get('/articles', async (req, res) => {
       }
     }
 
+    const excluded = userBlocks.excludeSql('a.author_user_id', await userBlocks.blockedIds(viewerId));
+    where += excluded.sql;
+    params.push(...excluded.params);
+
     let orderBy = 'a.published_at DESC, a.id DESC';
     if (sort === 'hot') {
       orderBy = '(a.likes_count * 8 + a.saves_count * 10 + a.views_count) DESC, a.published_at DESC, a.id DESC';
@@ -341,6 +346,9 @@ router.get('/articles/:id', async (req, res) => {
     const canView =
       row.status === 'published' || viewerIsAdmin || (viewerId > 0 && Number(row.author_id) === viewerId);
     if (!canView) return res.status(404).json({ status: -1, message: '文章不存在或未发布' });
+    if ((await userBlocks.blockedIds(viewerId)).includes(Number(row.author_id))) {
+      return res.status(404).json({ status: -1, message: '文章不存在' });
+    }
 
     const tagRows = await query(
       `SELECT ht.id, ht.slug, ht.name_zh, ht.name_en
@@ -703,7 +711,7 @@ router.get('/articles/:id/comments', async (req, res) => {
       }
     }
 
-    res.status(200).json({ status: 0, message: 'ok', data: out });
+    res.status(200).json({ status: 0, message: 'ok', data: userBlocks.filterComments(out, await userBlocks.blockedIds(viewerId)) });
   } catch (e) {
     console.error('handbook comments list error:', e);
     res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
@@ -740,6 +748,11 @@ router.post('/articles/:id/comments', authenticateToken, checkSanction, sensitiv
       parentId = p.id;
     }
 
+    if (await userBlocks.hasBlocked(aRows?.[0]?.author_user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
+    if (req.body?.parent_id) {
+      const [parent] = (await query('SELECT user_id FROM handbook_comments WHERE id = ?', [req.body.parent_id])) || [];
+      if (await userBlocks.hasBlocked(parent?.user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
+    }
     const result = await query(
       'INSERT INTO handbook_comments (article_id, user_id, parent_id, content) VALUES (?, ?, ?, ?)',
       [id, req.user.id, parentId, content]
@@ -748,7 +761,7 @@ router.post('/articles/:id/comments', authenticateToken, checkSanction, sensitiv
     // 通知文章作者（排除自己评论）
     try {
       const authorId = a && a.author_user_id != null ? Number(a.author_user_id) : 0;
-      if (authorId && authorId !== Number(req.user.id)) {
+      if (authorId && authorId !== Number(req.user.id) && !(await userBlocks.hasBlocked(authorId, req.user.id))) {
         const tRows = await query('SELECT title FROM handbook_articles WHERE id = ? AND deleted_at IS NULL LIMIT 1', [id]);
         const title = tRows && tRows[0] ? tRows[0].title : null;
         const extra = JSON.stringify({
@@ -849,6 +862,7 @@ router.get('/me/saved', authenticateToken, async (req, res) => {
     const offset = (page - 1) * pageSize;
     const limitCount = pageSize + 1;
 
+    const excluded = userBlocks.excludeSql('a.author_user_id', await userBlocks.blockedIds(req.user.id));
     const rows = await query(
       `SELECT
         a.id, a.title, a.summary, a.cover_path, a.published_at, a.updated_at,
@@ -859,10 +873,10 @@ router.get('/me/saved', authenticateToken, async (req, res) => {
        INNER JOIN handbook_articles a ON a.id = s.article_id
        INNER JOIN handbook_tabs t ON t.id = a.tab_id
        LEFT JOIN users u ON u.id = a.author_user_id
-       WHERE s.user_id = ? AND a.deleted_at IS NULL AND a.status = 'published'
+       WHERE s.user_id = ? AND a.deleted_at IS NULL AND a.status = 'published'${excluded.sql}
        ORDER BY s.created_at DESC
        LIMIT ${limitCount} OFFSET ${offset}`,
-      [req.user.id]
+      [req.user.id, ...excluded.params]
     );
 
     const hasMore = (rows || []).length > pageSize;

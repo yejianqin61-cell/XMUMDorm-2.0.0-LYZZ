@@ -1,7 +1,6 @@
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContextState';
 import { useLanguage } from '../context/LanguageContextState';
-import { deactivateMyAccount } from '@shared/api/users';
 import './Settings.css';
 
 const Row = ({ children, onClick, danger = false }) => (
@@ -16,13 +15,6 @@ export default function Settings() {
   const { isLoggedIn, logout } = useAuth();
   const isZh = lang !== 'en';
   if (!isLoggedIn) return <Navigate to="/login" replace state={{ from: { pathname: '/myzone/settings' } }} />;
-  const deactivate = async () => {
-    if (!window.confirm(isZh ? '注销后将立即退出登录，且无法再次登录此账号。是否继续？' : 'You will be signed out immediately and cannot sign in again. Continue?')) return;
-    if (!window.confirm(isZh ? '请再次确认：确定注销账号吗？' : 'Please confirm again: deactivate this account?')) return;
-    await deactivateMyAccount();
-    logout();
-    navigate('/', { replace: true });
-  };
   return (
     <div className="settings-page">
       <div className="settings-content">
@@ -44,7 +36,7 @@ export default function Settings() {
           <h2>{isZh ? '账号' : 'Account'}</h2>
           <div className="settings-group">
             <Row onClick={() => { logout(); navigate('/', { replace: true }); }}>{isZh ? '退出登录' : 'Log out'}</Row>
-            <Row danger onClick={deactivate}>{isZh ? '注销账号' : 'Deactivate account'}</Row>
+            <Row danger onClick={() => navigate('/account/delete')}>{isZh ? '注销账号' : 'Delete account'}</Row>
           </div>
         </section>
       </div>

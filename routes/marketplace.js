@@ -25,6 +25,7 @@ const { withImageSignatureCheck } = require('../utils/imageSignature');
 const path = require('path');
 const fs = require('fs');
 const sanitizeHtml = require('sanitize-html');
+const userBlocks = require('../services/userBlocks');
 
 const MAX_IMAGES_PER_ITEM = 4;
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
@@ -157,6 +158,7 @@ function formatUserDisplayName(u) {
 
 async function notifyMarketplaceMessage({ toUserId, fromUserId, threadId, itemId, itemTitle, preview, path }) {
   try {
+    if (await userBlocks.hasBlocked(toUserId, fromUserId)) return;
     const extra = JSON.stringify({
       targetType: 'marketplace_thread',
       targetId: threadId,
@@ -266,6 +268,12 @@ router.get('/items', async (req, res) => {
     if (priceMax != null) {
       where.push('i.price <= ?');
       params.push(priceMax);
+    }
+
+    const excluded = userBlocks.excludeSql('i.seller_user_id', await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
+    if (excluded.params.length) {
+      where.push(excluded.sql.replace(/^ AND /, ''));
+      params.push(...excluded.params);
     }
 
     const sql = `
@@ -455,6 +463,9 @@ router.get('/items/:id', async (req, res) => {
        LIMIT 1`,
       [id]
     );
+    if (rows?.[0] && (await userBlocks.blockedIds(viewer?.id)).includes(Number(rows[0].seller_user_id))) {
+      return res.status(404).json({ status: -1, message: '商品不存在或已删除' });
+    }
     const item = rows && rows[0];
     if (!item) return res.status(404).json({ status: -1, message: '商品不存在或已删除' });
 
@@ -704,9 +715,10 @@ router.post('/items/:id/want', authenticateToken, async (req, res) => {
     const id = toInt(req.params.id, 0);
     if (!id) return res.status(400).json({ status: -1, message: 'id 不合法' });
 
-    const existRows = await query('SELECT id FROM marketplace_items WHERE id = ? AND deleted_at IS NULL LIMIT 1', [id]);
+    const existRows = await query('SELECT id, seller_user_id FROM marketplace_items WHERE id = ? AND deleted_at IS NULL LIMIT 1', [id]);
     if (!existRows || !existRows[0]) return res.status(404).json({ status: -1, message: '商品不存在或已删除' });
 
+    if (await userBlocks.hasBlocked(existRows[0].seller_user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
     const w = await query('SELECT 1 FROM marketplace_item_wants WHERE user_id = ? AND item_id = ? LIMIT 1', [req.user.id, id]);
     const exists = !!(w && w[0]);
     if (exists) {
@@ -772,6 +784,7 @@ router.get('/me/wants', authenticateToken, async (req, res) => {
     const pageSize = clamp(toInt(req.query.pageSize, 30), 1, 50);
     const offset = (page - 1) * pageSize;
 
+    const excluded = userBlocks.excludeSql('i.seller_user_id', await userBlocks.blockedIds(req.user.id));
     const sql = `
       SELECT
         i.id,
@@ -794,10 +807,10 @@ router.get('/me/wants', authenticateToken, async (req, res) => {
           GROUP BY item_id
         ) x ON x.item_id = ii.item_id AND x.min_sort = ii.sort_order
       ) img ON img.item_id = i.id
-      WHERE w.user_id = ? AND i.deleted_at IS NULL
+      WHERE w.user_id = ? AND i.deleted_at IS NULL${excluded.sql}
       ORDER BY w.created_at DESC, i.id DESC
       LIMIT ${pageSize + 1} OFFSET ${offset}`;
-    const rows = await query(sql, [req.user.id]);
+    const rows = await query(sql, [req.user.id, ...excluded.params]);
 
     const list = (rows || []).slice(0, pageSize).map((r) => ({
       id: r.id,
@@ -845,7 +858,8 @@ router.get('/items/:id/chat/thread', authenticateToken, async (req, res) => {
       'SELECT id, seller_user_id, buyer_user_id, last_message_at, seller_last_read_at, buyer_last_read_at FROM marketplace_chat_threads WHERE item_id = ? AND buyer_user_id = ? LIMIT 1',
       [itemId, req.user.id]
     );
-    const t = rows && rows[0];
+    let t = rows && rows[0];
+    if (t && (await userBlocks.blockedEitherWay(req.user.id, t.seller_user_id))) t = null;
     res.status(200).json({ status: 0, message: 'ok', data: t || null });
   } catch (e) {
     console.error('marketplace chat thread get error:', e);
@@ -867,6 +881,8 @@ router.post('/items/:id/chat/messages', authenticateToken, async (req, res) => {
     if (Number(it.seller_user_id) === Number(req.user.id)) {
       return res.status(400).json({ status: -1, message: '卖家不能以买家身份发起对话' });
     }
+
+    if (await userBlocks.blockedEitherWay(req.user.id, it.seller_user_id)) return res.status(403).json(userBlocks.REJECTED);
 
     // get or create thread
     let threadId = null;
@@ -919,6 +935,7 @@ router.get('/items/:id/chat/threads', authenticateToken, async (req, res) => {
     const isSeller = Number(it.seller_user_id) === Number(req.user.id);
     if (!isSeller) return res.status(403).json({ status: -1, message: '无权限' });
 
+    const excluded = userBlocks.excludeSql('t.buyer_user_id', await userBlocks.blockedEitherIds(req.user.id));
     const rows = await query(
       `SELECT
         t.id, t.buyer_user_id, t.last_message_at, t.seller_last_read_at,
@@ -933,10 +950,10 @@ router.get('/items/:id/chat/threads', authenticateToken, async (req, res) => {
         ) AS unread_count
        FROM marketplace_chat_threads t
        LEFT JOIN users u ON u.id = t.buyer_user_id
-       WHERE t.item_id = ?
+       WHERE t.item_id = ?${excluded.sql}
        ORDER BY t.last_message_at DESC, t.id DESC
        LIMIT 200`,
-      [itemId]
+      [itemId, ...excluded.params]
     );
 
     const list = (rows || []).map((r) => ({
@@ -985,6 +1002,12 @@ router.get('/chat/threads', authenticateToken, async (req, res) => {
         : [userId, userId, userId, userId, cursor.lastMessageAt, cursor.lastMessageAt, cursor.id]
       : [userId, userId, userId, userId];
 
+    // 任一方屏蔽，会话从双方列表里隐藏（解除后恢复）
+    const hidden = await userBlocks.blockedEitherIds(userId);
+    const notSeller = userBlocks.excludeSql('t.seller_user_id', hidden);
+    const notBuyer = userBlocks.excludeSql('t.buyer_user_id', hidden);
+    params.push(...notSeller.params, ...notBuyer.params);
+
     const rows = await query(
       `SELECT t.id, t.item_id, t.seller_user_id, t.buyer_user_id, t.last_message_at,
               t.seller_last_read_at, t.buyer_last_read_at,
@@ -1006,7 +1029,7 @@ router.get('/chat/threads', authenticateToken, async (req, res) => {
          JOIN marketplace_items i ON i.id = t.item_id
          LEFT JOIN users sb ON sb.id = t.seller_user_id
          LEFT JOIN users bb ON bb.id = t.buyer_user_id
-        WHERE (t.seller_user_id = ? OR t.buyer_user_id = ?)${cursorSql}
+        WHERE (t.seller_user_id = ? OR t.buyer_user_id = ?)${cursorSql}${notSeller.sql}${notBuyer.sql}
         ORDER BY t.last_message_at DESC, t.id DESC
         LIMIT ${limitNum + 1}`,
       params
@@ -1070,6 +1093,7 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
     );
     const t = thRows && thRows[0];
     if (!t) return res.status(404).json({ status: -1, message: '对话不存在' });
+    if (await userBlocks.blockedEitherWay(t.seller_user_id, t.buyer_user_id)) return res.status(404).json({ status: -1, message: '对话不存在' });
     const isParticipant = isThreadSeller(req, t) || isThreadBuyer(req, t);
     if (!isParticipant) return res.status(403).json({ status: -1, message: '无权限' });
 
@@ -1170,6 +1194,7 @@ router.post('/chat/threads/:threadId/messages', authenticateToken, async (req, r
     );
     const t = thRows && thRows[0];
     if (!t) return res.status(404).json({ status: -1, message: '对话不存在' });
+    if (await userBlocks.blockedEitherWay(t.seller_user_id, t.buyer_user_id)) return res.status(403).json(userBlocks.REJECTED);
     const isSeller = isThreadSeller(req, t);
     const isBuyer = isThreadBuyer(req, t);
     if (!isSeller && !isBuyer) return res.status(403).json({ status: -1, message: '无权限' });
@@ -1204,6 +1229,7 @@ router.post('/chat/threads/:threadId/read', authenticateToken, async (req, res) 
     const thRows = await query('SELECT id, seller_user_id, buyer_user_id FROM marketplace_chat_threads WHERE id = ? LIMIT 1', [threadId]);
     const t = thRows && thRows[0];
     if (!t) return res.status(404).json({ status: -1, message: '对话不存在' });
+    if (await userBlocks.blockedEitherWay(t.seller_user_id, t.buyer_user_id)) return res.status(403).json(userBlocks.REJECTED);
     const isSeller = isThreadSeller(req, t);
     const isBuyer = isThreadBuyer(req, t);
     if (!isSeller && !isBuyer) return res.status(403).json({ status: -1, message: '无权限' });
