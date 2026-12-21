@@ -5,7 +5,7 @@ const CONTENT = {
   zh: {
     back: '← 返回首页',
     title: '隐私政策',
-    updated: '最后更新：2026-06-08',
+    updated: '最后更新：2026-12-21',
     sections: [
       {
         title: '引言',
@@ -57,7 +57,7 @@ const CONTENT = {
         bullets: [
           '访问和修改：你可以随时在“我的空间”中查看和编辑你的个人资料。',
           '删除内容：你可以删除自己发布的帖子、评论和图片。',
-          '账号注销：如需注销账号，请联系我们。',
+          '账号注销：在「设置 → 注销账号」或网页 /account/delete 申请。7 天内可恢复；到期后删除个人数据并清除邮箱、学号、昵称、头像。公开内容默认匿名保留，也可选择一并删除。订单金额与商品记录保留，收货人信息清除。',
         ],
       },
       {
@@ -69,7 +69,7 @@ const CONTENT = {
   en: {
     back: '← Back Home',
     title: 'Privacy Policy',
-    updated: 'Last updated: June 8, 2026',
+    updated: 'Last updated: 2026-12-21',
     sections: [
       {
         title: 'Introduction',
@@ -121,7 +121,7 @@ const CONTENT = {
         bullets: [
           'Access and edit: you can review and update your profile at any time in My Zone.',
           'Delete content: you can remove your own posts, comments, and images.',
-          'Account deletion: contact us if you want to close your account.',
+          'Account deletion: request it in Settings or at /account/delete. You can restore the account within 7 days; after that your personal data is removed, including email, student ID, nickname and avatar. Public posts stay anonymously unless you choose to delete them. Order amounts and items are kept without recipient details.',
         ],
       },
       {

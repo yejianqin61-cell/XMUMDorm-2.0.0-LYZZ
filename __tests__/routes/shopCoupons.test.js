@@ -5,7 +5,7 @@ jest.mock('../../services/shopCoupons',()=>({ready:jest.fn().mockResolvedValue(t
 jest.mock('../../services/auditLog',()=>({logAudit:jest.fn().mockResolvedValue()}));
 const {query}=require('../../database'),coupons=require('../../services/shopCoupons');
 const app=express();app.use(express.json());app.use('/api/shop/stores/:slug',require('../../routes/shop'));
-const call=(method,url,role)=>{query.mockImplementation(async sql=>sql.includes('shop_merchants')?[{id:1,slug:'demo',enabled:1}]:sql.includes('SELECT status FROM users')?[{status:'active'}]:sql.includes('SELECT role')?[{role,status:'active'}]:sql.includes('shop_merchant_members')?(role==='merchant'?[{user_id:1}]:[]):[]);return request(app)[method]('/api/shop/stores/demo'+url).set('Authorization','Bearer '+jwt.sign({id:1,role},process.env.JWT_SECRET));};
+const call=(method,url,role)=>{query.mockImplementation(async sql=>sql.includes('shop_merchants')?[{id:1,slug:'demo',enabled:1}]:sql.includes('SELECT status, deletion_scheduled_at FROM users')?[{status:'active'}]:sql.includes('SELECT role')?[{role,status:'active'}]:sql.includes('shop_merchant_members')?(role==='merchant'?[{user_id:1}]:[]):[]);return request(app)[method]('/api/shop/stores/demo'+url).set('Authorization','Bearer '+jwt.sign({id:1,role},process.env.JWT_SECRET));};
 beforeEach(()=>{jest.clearAllMocks();coupons.list.mockResolvedValue({items:[],page:1});coupons.create.mockResolvedValue({id:1,code:'DEMOCODE1234'});});
 test('student cannot create coupons',async()=>{expect((await call('post','/admin/coupons','student').send({})).status).toBe(403);expect(coupons.create).not.toHaveBeenCalled();});
 test.each(['merchant','admin'])('%s may create a coupon scoped to the route merchant',async role=>{

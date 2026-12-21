@@ -63,9 +63,14 @@ export function updateAvatar(file) {
   return patch('/api/users/me/avatar', form);
 }
 
-/** 停用当前账号；账号数据按隐私政策的说明处理。 */
-export function deactivateMyAccount() {
-  return del('/api/users/me');
+/** 能否注销、被什么阻止（#207）。 */
+export function getDeletionStatus() {
+  return get('/api/users/me/deletion');
+}
+
+/** 申请注销（7 天冷静期）。 */
+export function requestAccountDeletion({ password, deleteContent = false }) {
+  return post('/api/users/me/deletion', { password, delete_content: deleteContent });
 }
 
 /** Authenticated directory; stable IDs share campus audience colleges. */

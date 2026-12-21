@@ -252,6 +252,21 @@ app.listen(PORT, process.env.HOST || undefined, async () => {
       console.warn('排行榜每周重置未启动:', e.message);
     }
 
+    // 账号注销：冷静期到期后执行匿名化（#207）
+    try {
+      const { runDueDeletions } = require('./services/accountDeletion');
+      const { deleteObject, isObjectStorageConfigured } = require('./services/objectStorage');
+      // 只删我们自己上传的头像对象；外链与默认头像不碰
+      const deleteFile = async (key) => {
+        if (isObjectStorageConfigured() && /^\/?avatars\//.test(key)) await deleteObject({ key });
+      };
+      const tick = () => runDueDeletions({ deleteFile }).catch((e) => console.warn('[account-deletion]', e.message || e));
+      setInterval(tick, 60 * 60 * 1000);
+      tick();
+    } catch (e) {
+      console.warn('账号注销任务未启动:', e.message);
+    }
+
     // Web Push：课前约 30 分钟提醒（吉隆坡时间，周次由 shared/config/semesters.js 自动跟进）
     try {
       const { runClassReminderTick } = require('./services/classReminderPush');

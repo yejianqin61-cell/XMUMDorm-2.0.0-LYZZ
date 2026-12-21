@@ -11,6 +11,7 @@ const router = express.Router();
 const path = require('path');
 const { query, pool } = require('../database');
 const academicIdentity = require('../services/academicIdentity');
+const accountDeletion = require('../services/accountDeletion');
 const authenticateToken = require('../middleware/auth');
 const { avatarUpload } = require('../middleware/upload');
 const { assetUrl } = require('../utils/assets');
@@ -474,17 +475,36 @@ router.delete('/:id/follow', authenticateToken, async (req, res) => {
   }
 });
 
-router.delete('/me', authenticateToken, async (req, res) => {
-  try {
-    const result = await query("UPDATE users SET status = 'deactivated' WHERE id = ? AND status <> 'deactivated'", [req.user.id]);
-    if (!result.affectedRows) {
-      return res.status(400).json({ status: -1, message: '账号已注销或不存在' });
-    }
+// 注销账号（#207）：旧的立即软注销已废止
+router.delete('/me', authenticateToken, (_req, res) => {
+  res.status(410).json({ status: -1, code: 'DELETION_FLOW_CHANGED', message: '请到网页「账号注销」页面完成注销' });
+});
 
-    simpleCache.delete(`users:me:v2:${req.user.id}`);
-    res.status(200).json({ status: 0, message: '账号已注销' });
+router.get('/me/deletion', authenticateToken, async (req, res) => {
+  try {
+    const blockers = await accountDeletion.getBlockers(req.user.id, req.user.role);
+    res.json({ status: 0, data: { eligible: blockers.length === 0, blockers, cooling_days: accountDeletion.COOLING_DAYS } });
   } catch (e) {
-    console.error('注销账号错误:', e);
+    console.error('查询注销状态错误:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
+router.post('/me/deletion', authenticateToken, async (req, res) => {
+  try {
+    const { password, delete_content: deleteContent } = req.body || {};
+    if (typeof password !== 'string' || !password) {
+      return res.status(400).json({ status: -1, message: '请输入密码' });
+    }
+    const result = await accountDeletion.requestDeletion(req.user.id, { password, deleteContent: deleteContent === true });
+    if (result.error) {
+      const { http, code, message, blockers } = result.error;
+      return res.status(http).json({ status: -1, code, message, ...(blockers && { data: { blockers } }) });
+    }
+    simpleCache.delete(`users:me:v2:${req.user.id}`);
+    res.status(201).json({ status: 0, message: '已申请注销', data: { scheduled_at: result.scheduledAt } });
+  } catch (e) {
+    console.error('申请注销错误:', e);
     res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
   }
 });

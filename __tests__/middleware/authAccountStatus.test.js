@@ -27,7 +27,7 @@ it('allows an active account with a valid token', async () => {
 
   expect(res.status).toBe(200);
   expect(res.body).toEqual({id: 7});
-  expect(query).toHaveBeenCalledWith('SELECT status FROM users WHERE id = ? LIMIT 1', [7]);
+  expect(query).toHaveBeenCalledWith('SELECT status, deletion_scheduled_at FROM users WHERE id = ? LIMIT 1', [7]);
 });
 
 it('rejects a deactivated account even when its old token still verifies', async () => {

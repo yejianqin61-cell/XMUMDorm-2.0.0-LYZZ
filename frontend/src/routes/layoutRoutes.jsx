@@ -60,6 +60,7 @@ const TodoList = lazy(() => import('../pages/TodoList'));
 const Holidays = lazy(() => import('../pages/Holidays'));
 const StudyCalendar = lazy(() => import('../pages/StudyCalendar'));
 const Settings = lazy(() => import('../pages/Settings'));
+const AccountDeletion = lazy(() => import('../pages/AccountDeletion'));
 const Disclaimer = lazy(() => import('../pages/Disclaimer'));
 const UserZone = lazy(() => import('../pages/UserZone'));
 const MyPosts = lazy(() => import('../pages/MyPosts'));
@@ -174,6 +175,7 @@ export const layoutRoutes = (
     <Route path="myzone/holidays" element={renderLazyRoute(Holidays)} />
     <Route path="myzone/calendar" element={renderLazyRoute(StudyCalendar)} />
     <Route path="myzone/settings" element={renderLazyRoute(Settings)} />
+    <Route path="account/delete" element={renderLazyRoute(AccountDeletion)} />
     <Route path="myzone/diary" element={renderLazyRoute(Diary)} />
     <Route path="mailbox" element={renderLazyRoute(Mailbox)} />
     <Route path="eat" element={<CanteenHome />} />

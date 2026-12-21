@@ -31,7 +31,7 @@ export async function login(studentIdOrEmail, password) {
   if (data.status === 0 && data.token) {
     return { success: true, token: data.token, data: data.data };
   }
-  return { success: false, message: messageFromRaw(data), httpStatus: data.__httpStatus };
+  return { success: false, message: messageFromRaw(data), httpStatus: data.__httpStatus, code: data.code, scheduledAt: data.data?.scheduled_at };
 }
 
 /**
@@ -113,4 +113,14 @@ export async function resetPassword(body) {
     return { success: true, message: data.message || '密码重置成功' };
   }
   return { success: false, message: messageFromRaw(data) };
+}
+
+/** 冷静期内撤销注销（#207）。 */
+export async function restoreAccount({ email, username, password }) {
+  const data = await requestRaw('/api/auth/restore-account', {
+    method: 'POST',
+    body: { email, username, password },
+    skipAuth: true,
+  });
+  return { success: data.status === 0, message: messageFromRaw(data) };
 }
