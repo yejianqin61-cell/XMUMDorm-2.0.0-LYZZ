@@ -153,7 +153,7 @@ export function Pressable({
       style={({ pressed }) => [
         box,
         pressed && effectiveFeedback === 'opacity' ? { opacity: 0.6 } : null,
-        pressed && effectiveFeedback === 'scale' ? { transform: [{ scale: 0.97 }] } : null,
+        pressed && effectiveFeedback === 'scale' ? { opacity: 0.85, transform: [{ scale: 0.97 }] } : null,
         pressed && effectiveFeedback === 'none' && !disabled ? { opacity: 1 } : null,
       ]}
     >

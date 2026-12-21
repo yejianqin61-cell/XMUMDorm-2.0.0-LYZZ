@@ -82,6 +82,8 @@ export function Button({
 
   return (
     <Pressable
+      // 按压缩放（issue 164）；系统减弱动态效果时退回透明度，⛔ 不能变成没有反馈
+      feedback={theme.reduceMotion ? 'opacity' : 'scale'}
       testID={testID}
       // ⛔ 两道保险：既不给 handler，**handler 内部也再判一次** ——
       //    "loading 时不得提交"是防重复提交的核心承诺，不能只靠"没传函数"

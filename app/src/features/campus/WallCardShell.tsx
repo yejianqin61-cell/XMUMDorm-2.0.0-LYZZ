@@ -23,6 +23,7 @@
 import * as React from 'react';
 import { View } from 'react-native';
 import Bookmark from 'lucide-react-native/icons/bookmark';
+import { Pop } from '@/components/ui/Pop';
 import Heart from 'lucide-react-native/icons/heart';
 import MessageCircle from 'lucide-react-native/icons/message-circle';
 
@@ -192,13 +193,15 @@ function WallActionStat({
   const theme = useTheme();
   const content = (
     <>
-      <Icon
-        source={source}
-        size="body"
-        {...(onPress === undefined
-          ? { colorOverride: muted }
-          : { tint: selected ? 'brand' : 'secondary' })}
-      />
+      <Pop active={selected === true}>
+        <Icon
+          source={source}
+          size="body"
+          {...(onPress === undefined
+            ? { colorOverride: muted }
+            : { tint: selected ? 'brand' : 'secondary' })}
+        />
+      </Pop>
       {count === undefined ? null : (
         <Text role="caption" style={{ color: selected ? theme.color['text-brand'].value : muted }}>
           {String(count)}
