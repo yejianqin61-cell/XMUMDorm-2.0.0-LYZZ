@@ -134,6 +134,9 @@ app.use(express.static(publicDir));
 // 10.3 将 Rate Limit 应用于所有 /api 开头的接口
 app.use('/api', apiLimiter);
 
+// 只读开关（READ_ONLY_MODE=1 时拒绝写请求）
+app.use('/api', require('./middleware/readOnlyMode'));
+
 // 10.4 /api 请求耗时日志（不需要断点就能定位“卡”在哪）
 app.use('/api', (req, res, next) => {
   const start = Date.now();

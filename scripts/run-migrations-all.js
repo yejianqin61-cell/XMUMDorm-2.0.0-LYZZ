@@ -53,6 +53,8 @@ const MIGRATIONS = [
   { file: '007_product_favorites.sql', dir: path.join(ROOT, 'migrations') },
   { file: '008_email_verification_codes.sql', dir: path.join(ROOT, 'migrations') },
   { file: '031_canteen_banners.sql', dir: path.join(ROOT, 'migrations') },
+  // 032 依赖 011 建的 tags 表，全新库上缺它会整体失败
+  { file: '011_post_tags.sql', dir: path.join(ROOT, 'migrations') },
   { file: '032_food_square_tag.sql', dir: path.join(ROOT, 'migrations') },
 ];
 
