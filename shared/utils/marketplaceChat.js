@@ -67,6 +67,19 @@ export function isReadByPeer(message, peerLastReadAt) {
   return Number.isFinite(read) && Number.isFinite(sent) && read >= sent;
 }
 
+/**
+ * 把增量轮询结果并进首屏缓存：会话信息用新的，历史游标沿用旧的。
+ * @param {{thread?: object, list?: object[], hasMore?: boolean, nextCursor?: string|null}} previous
+ */
+export function appendChatIncrement(previous, increment) {
+  const seen = new Set((previous.list || []).map((m) => m.id));
+  return {
+    ...previous,
+    thread: increment?.thread || previous.thread,
+    list: [...(previous.list || []), ...(increment?.list || []).filter((m) => !seen.has(m.id))],
+  };
+}
+
 /** 会话列表里的未读总数 */
 export function sumUnread(threads = []) {
   return (threads || []).reduce((sum, t) => sum + (Number(t?.unread_count) || 0), 0);

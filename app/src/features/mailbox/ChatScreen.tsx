@@ -10,14 +10,12 @@
  *   · **轮询**：4s，进入开始、**离开即停**、后台停（`shouldPoll` 是纯函数，可断言）
  *   · **上限 1200 由客户端拦**（服务端是**静默截断**，用户看不见）
  *
- * ⚠️ 两个如实登记的缺口：
- *   1. 消息接口现在提供历史游标；本页仍先使用当前页的 `id > lastSeen` 过滤轮询增量，
- *      历史页合并留给 Phase 2 后续任务；
- *   2. 读会话时把 `marketplace_chat` 通知一并标已读，否则**读完了角标还在**。
+ * ⚠️ 读会话时把 `marketplace_chat` 通知一并标已读，否则**读完了角标还在**。
  */
 
 import * as React from 'react';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
+import { isReadByPeer } from '../../../../shared/utils/marketplaceChat';
 import { AppState, View } from 'react-native';
 import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
 
@@ -116,7 +114,11 @@ export function ChatScreen(): React.ReactElement {
         }
         const payload = await getMarketplaceThreadMessages(
           threadId,
-          mode === 'history' ? { cursor: historyCursor } : undefined
+          mode === 'history'
+            ? { cursor: historyCursor }
+            : mode === 'poll'
+              ? { sinceId: lastSeenRef.current }
+              : undefined
         );
         // 自己的 id 只在第一次拉；之后从 state 里读（⛔ 不在每次轮询里重复请求）
         let me = viewerId;
@@ -147,7 +149,7 @@ export function ChatScreen(): React.ReactElement {
           dispatch({ type: 'append:success', hasMore: normalized.hasMore });
         } else if (fresh.length > 0) {
           setMessages((previous) => mergeMessages(previous, fresh));
-          lastSeenRef.current = lastSeenId([...messages, ...fresh]);
+          lastSeenRef.current = Math.max(lastSeenRef.current, lastSeenId(fresh));
         }
         // 有新消息 → 标已读 + 重新拉未读汇总（⛔ 不本地递减角标）
         if (fresh.some((message) => !message.mine)) {
@@ -162,7 +164,7 @@ export function ChatScreen(): React.ReactElement {
         if (mode === 'initial') setFocusReady(true);
       }
     },
-    [dispatch, historyCursor, messages, refreshUnread, threadAccessGranted, threadId, viewerId]
+    [dispatch, historyCursor, refreshUnread, threadAccessGranted, threadId, viewerId]
   );
 
   React.useEffect(() => {
@@ -196,13 +198,13 @@ export function ChatScreen(): React.ReactElement {
     try {
       const result = await sendMarketplaceThreadMessage(threadId, text);
       const id = Number((result as { id?: number } | null)?.id) || Date.now();
-      // 乐观显示自己那条（⛔ 不等下一次轮询）；下一轮轮询按 id 去重
+      // 乐观显示自己那条（⛔ 不等下一次轮询）；下一轮轮询按 id 去重。
+      // ⛔ 不推进游标：对方在此之前发出、还没拉到的消息 id 更小，会被跳过。
       setMessages((previous) =>
         mergeMessages(previous, [
           { id, mine: true, content: text, createdAt: null, senderName: null },
         ])
       );
-      lastSeenRef.current = Math.max(lastSeenRef.current, id);
       setDraft('');
     } catch (error) {
       dispatch({ type: 'append:failure', error: toMailboxError(error) });
@@ -261,7 +263,7 @@ export function ChatScreen(): React.ReactElement {
               content={message.content}
               senderLabel={message.mine ? undefined : message.senderName ?? undefined}
               timeLabel={message.createdAt ? formatPostTime(message.createdAt, { locale }) : undefined}
-              read={message.mine && message.id <= lastSeenRef.current}
+              read={message.mine && isReadByPeer({ created_at: message.createdAt }, thread?.peerLastReadAt)}
               readLabel={t('mailbox.chat.read')}
             />
           )}

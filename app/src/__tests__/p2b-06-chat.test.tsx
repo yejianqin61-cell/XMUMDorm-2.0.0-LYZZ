@@ -218,6 +218,8 @@ describe('P2B-06 M-12 私信会话', () => {
       await waitFor(() =>
         expect(api.marketplace.sendMarketplaceThreadMessage).toHaveBeenCalledWith(11, '你好')
       );
+      // 刚发出去的消息不能显示「已读」（对方还没读）
+      expect(view.queryByText(zh['mailbox.chat.read'])).toBeNull();
     });
 
     // 阶段B-02（丁 A-1）：授权以消息端点为准，不再用首批会话列表做预检

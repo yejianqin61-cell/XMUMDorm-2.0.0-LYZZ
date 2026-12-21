@@ -97,7 +97,11 @@ export function sellerListItemChatThreads(itemId) {
 }
 
 export function getMarketplaceThreadMessages(threadId, params = {}) {
-  const query = params.cursor ? `?cursor=${encodeURIComponent(params.cursor)}` : '';
+  const query = params.cursor
+    ? `?cursor=${encodeURIComponent(params.cursor)}`
+    : params.sinceId != null
+      ? `?since_id=${encodeURIComponent(params.sinceId)}`
+      : '';
   return get(`/api/marketplace/chat/threads/${threadId}/messages${query}`);
 }
 
