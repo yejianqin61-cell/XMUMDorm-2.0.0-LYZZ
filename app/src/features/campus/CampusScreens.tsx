@@ -38,6 +38,8 @@ import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { asPost, asWall, errorFor, type Post } from './campusModel';
+import { useBlockUser } from '@/features/blocks/useBlockUser';
+import { useViewerId } from '@/features/blocks/useViewerId';
 import { TreeholeFeed } from './TreeholeFeed';
 import { WallFeed, WALL_SNAPSHOT_KEY, type WallFeedSnapshot } from './WallFeed';
 import { TreeholePostDetail } from './TreeholePostDetail';
@@ -241,6 +243,11 @@ export function CampusDetailScreen({
 
   const actions = useCampusActions(post, kind);
 
+  // 匿名的万能墙不提供屏蔽（屏蔽 spec R5）
+  const viewerId = useViewerId(kind !== 'wall' && isSignedIn);
+  const authorId = kind !== 'wall' ? post?.author?.id : undefined;
+  const canBlock = Boolean(authorId && viewerId && authorId !== viewerId);
+
   /**
    * 详情里的点赞 / 收藏 / 评论数回写信息流快照：
    * 返回列表时不应看到旧计数；快照键与删除回执共用同一个。
@@ -348,6 +355,8 @@ export function CampusDetailScreen({
     else if (router.canGoBack()) router.back();
     else router.replace((kind === 'wall' ? '/?tab=wall' : '/') as never);
   }, [kind, published, router]);
+
+  const block = useBlockUser(authorId, post?.author?.nickname || post?.author?.username || '', backToFeed);
 
   const removeWallPost = React.useCallback(async (): Promise<void> => {
     if (
@@ -704,7 +713,9 @@ export function CampusDetailScreen({
               )}
             </View>
 
+            {block.dialog}
             <DetailSheetHost
+              blockAction={canBlock ? { label: t('me.block.action'), onPress: () => { setMenuOpen(false); block.ask(); } } : undefined}
               menuOpen={menuOpen}
               onCloseMenu={() => setMenuOpen(false)}
               onReport={() => {
@@ -898,6 +909,7 @@ function DetailSheetHost({
   onEdit,
   editLabel,
   shareAction,
+  blockAction,
   reportOpen,
   reportReasons,
   reportReason,
@@ -921,6 +933,8 @@ function DetailSheetHost({
   deleteAction?: { label: string; onPress: () => void; disabled?: boolean };
   /** 万能墙：分享深链（树洞不传） */
   shareAction?: { label: string; onPress: () => void };
+  /** 实名内容且不是自己发的才给（匿名墙不传） */
+  blockAction?: { label: string; onPress: () => void };
   reportOpen: boolean;
   reportReasons: readonly { value: string; label: string }[];
   reportReason: string | null;
@@ -947,12 +961,14 @@ function DetailSheetHost({
           ...(deleteAction ? [{ key: 'delete', label: deleteAction.label, disabled: deleteAction.disabled }] : []),
           ...(shareAction ? [{ key: 'share', label: shareAction.label }] : []),
           { key: 'report', label: menuLabels.report },
+          ...(blockAction ? [{ key: 'block', label: blockAction.label, danger: true }] : []),
         ]}
         onSelect={(key) => {
           if (key === 'edit') onEdit?.();
           if (key === 'delete') deleteAction?.onPress();
           if (key === 'share') shareAction?.onPress();
           if (key === 'report') onReport();
+          if (key === 'block') blockAction?.onPress();
         }}
         onCancel={onCloseMenu}
         cancelLabel={menuLabels.cancel}

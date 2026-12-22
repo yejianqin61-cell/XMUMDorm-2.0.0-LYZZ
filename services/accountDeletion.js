@@ -122,6 +122,7 @@ const PRIVATE_DELETES = [
   'DELETE FROM shop_cart_items WHERE user_id = ?',
   'DELETE FROM todos WHERE user_id = ?',
   'DELETE FROM class_reminder_sent WHERE user_id = ?',
+  'DELETE FROM push_devices WHERE user_id = ?',
   'DELETE FROM timetable_courses WHERE user_id = ?',
   'DELETE FROM timetable_import_logs WHERE user_id = ?',
   'DELETE FROM diaries WHERE user_id = ?',

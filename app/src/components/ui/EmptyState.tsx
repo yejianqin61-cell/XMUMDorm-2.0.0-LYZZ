@@ -39,6 +39,8 @@ export type EmptyStateProps = {
   /** 可选补充（≤30 汉字）；⛔ 不写说明性旁白 */
   description?: string;
   /** 唯一的动作（动词开头，≤6 汉字） */
+  /** 插图位：不给就用按 `kind` 选的图标 */
+  illustration?: React.ReactNode;
   actionLabel: string;
   onAction: () => void;
   style?: StyleProp<ViewStyle>;
@@ -49,6 +51,7 @@ export function EmptyState({
   kind,
   title,
   description,
+  illustration,
   actionLabel,
   onAction,
   style,
@@ -70,7 +73,7 @@ export function EmptyState({
       ]}
     >
       {/* 空态图标：装饰性（语义由 title 表达）→ 不进无障碍树 */}
-      <Icon source={EMPTY_ICON[kind]} size="hero" tint="secondary" />
+      {illustration ?? <Icon source={EMPTY_ICON[kind]} size="hero" tint="secondary" />}
       <Text role="headline" emphasis="strong" colorToken="text-primary" align="center">
         {title}
       </Text>

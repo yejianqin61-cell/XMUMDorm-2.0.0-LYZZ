@@ -139,3 +139,11 @@ describe('services/userBlocks', () => {
     expect(tree[0].replies).toHaveLength(2);
   });
 });
+
+describe('二手详情返回卖家 id（App 屏蔽入口用，issue 211）', () => {
+  it('sellerInfo.id', async () => {
+    rows = [['FROM marketplace_items i', [{ id: 5, seller_user_id: OTHER, sellerName: 's', price: 1, views_count: 0 }]]];
+    const res = await request(app).get('/api/marketplace/items/5');
+    expect(res.body.data.sellerInfo).toEqual({ id: OTHER, name: 's' });
+  });
+});

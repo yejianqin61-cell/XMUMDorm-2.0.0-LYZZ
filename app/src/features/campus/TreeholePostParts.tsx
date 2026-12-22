@@ -8,6 +8,7 @@
  *    ⛔ 不再出现"作者名与帖子标题同字号、正文与时间同色"（P0-5 的层级塌陷）。
  */
 
+import { Pop } from '@/components/ui/Pop';
 import * as React from 'react';
 import { View } from 'react-native';
 import MessageCircle from 'lucide-react-native/icons/message-circle';
@@ -201,7 +202,9 @@ export function TreeholeActionBar({
           style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}
         >
           {/* 点赞态双通道：图标变色 + 状态，⛔ 不只靠颜色 */}
-          <Icon source={ThumbsUp} size="inline" tint={liked ? 'brand' : 'secondary'} />
+          <Pop active={liked}>
+            <Icon source={ThumbsUp} size="inline" tint={liked ? 'brand' : 'secondary'} />
+          </Pop>
           <Text
             role="caption"
             colorToken={liked ? 'text-brand' : 'text-secondary'}

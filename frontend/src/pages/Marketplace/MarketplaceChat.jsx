@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContextState';
 import { getMarketplaceThreadMessages, markMarketplaceThreadRead, sendMarketplaceThreadMessage } from '@shared/api/marketplace';
 import {
   MARKETPLACE_CHAT_MAX_LEN,
+  appendChatIncrement,
   chatDayKey,
   chatDayLabel,
   isReadByPeer,
@@ -57,7 +58,13 @@ function MarketplaceChat() {
   const q = useQuery({
     enabled: !!isLoggedIn && !!threadId,
     queryKey: ['marketplace', 'chat', 'thread', threadId],
-    queryFn: () => getMarketplaceThreadMessages(threadId),
+    // 首次拉最新一页，之后只拉比缓存里最后一条新的
+    queryFn: async () => {
+      const previous = queryClient.getQueryData(['marketplace', 'chat', 'thread', threadId]);
+      const last = previous?.list?.[previous.list.length - 1];
+      if (!last) return getMarketplaceThreadMessages(threadId);
+      return appendChatIncrement(previous, await getMarketplaceThreadMessages(threadId, { sinceId: last.id }));
+    },
     staleTime: 2 * 1000,
     refetchInterval: 4 * 1000,
   });

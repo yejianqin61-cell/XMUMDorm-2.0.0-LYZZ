@@ -6,7 +6,7 @@
  *   · 写消息：`MARKETPLACE_CHAT_MAX_LEN = 1200`，而且是**静默截断**（`:67-72`）。
  *
  * 由此推出本文件的三条规则：
- *   1. 历史游标由服务端提供；轮询仍可按 `id > lastSeen` 过滤当前页；
+ *   1. 历史游标由服务端提供；轮询带 `since_id`，只取比服务端给过的最后一条新的消息；
  *   2. **顺序按 `id` 断胜负**（同秒 `created_at` 很常见，而 id 是自增的插入序）；
  *   3. **上限由客户端拦**（服务端会静默截断，用户会以为发全了）。
  *
@@ -29,6 +29,10 @@ export type ChatMessage = {
 };
 
 export type ChatThread = {
+  /** 对方；屏蔽入口用（issue 211） */
+  peer?: { id: number; name: string } | null;
+  /** 对方读到的时间；判「已读」用 */
+  peerLastReadAt?: string | null;
   id: number;
   itemId: number;
   itemTitle: string | null;
@@ -76,11 +80,19 @@ export function normalizeChat(
       id: threadId,
       itemId: Number(payload.thread.item_id) || 0,
       itemTitle: asString(payload.thread.item_title),
+      peer: readPeer(payload.thread.peer),
+      peerLastReadAt: asString(payload.thread.peer_last_read_at),
     },
     messages: orderMessages(messages),
     hasMore: payload.hasMore === true,
     nextCursor: typeof payload.nextCursor === 'string' ? payload.nextCursor : null,
   };
+}
+
+function readPeer(value: unknown): { id: number; name: string } | null {
+  if (!isObject(value)) return null;
+  const id = Number(value.id);
+  return Number.isInteger(id) && id > 0 ? { id, name: asString(value.name) ?? '' } : null;
 }
 
 /** 顺序：按 `id` 升序（同秒 `created_at` 时 id 是唯一可靠的胜负手） */

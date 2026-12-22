@@ -1,4 +1,5 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import {View} from 'react-native';
 import {ContactCopy} from './ContactCopy';
@@ -13,6 +14,7 @@ import {UnderlineFilter} from '@/components/ui/UnderlineFilter';
 import {Button} from '@/components/ui/Button';
 import {Text} from '@/components/ui/Text';
 import {ReportSheet} from '@/components/ui/ReportSheet';
+import {useBlockUser} from '@/features/blocks/useBlockUser';
 import {useToast} from '@/components/ui/Toast';
 import {DetailScreen} from '@/proto/P3';
 import {useI18n} from '@/i18n';
@@ -28,13 +30,7 @@ import {AlertDialog} from '@/components/ui/AlertDialog';
 import {errandTimeLeft,formatErrandDeadline,readErrandPage,readErrandDetail,type ErrandItem} from './model';
 type Filters={type?:string;status?:string};
 type Snapshot={rows:readonly ErrandItem[];page:number;hasMore:boolean;scrollOffset:number};
-function errorFor(error:unknown):AppError {
- const e=error as {status?:number;name?:string}|null;
- if(e?.status===404)return {kind:'content'};
- if(e?.status===401||e?.status===403)return {kind:'permission'};
- if(e?.name==='AbortError')return {kind:'timeout'};
- return {kind:error instanceof TypeError?'unreachable':'unknown'};
-}
+const errorFor=(error:unknown):AppError=>toAppError(error);
 const typeKeys={all:'screen.errand.all',delivery:'screen.errand.delivery',purchase:'screen.errand.purchase',urgent:'screen.errand.urgent'} as const;
 const statusKeys={all:'screen.errand.all',open:'screen.errand.open',taken:'screen.errand.taken',done:'screen.errand.done'} as const;
 const noticeKeys={failed:'screen.errand.failed',login:'screen.errand.login',denied:'screen.errand.denied',conflict:'screen.errand.conflict'} as const;
@@ -46,6 +42,7 @@ export function ErrandListScreen({ embedded = false }: { embedded?: boolean } = 
  const clearType=()=>{const next={...filters,type:undefined};client.removeQueries({queryKey:['bing-errand','list',next]});select(next);};
  const clearStatus=()=>{const next={...filters,status:undefined};client.removeQueries({queryKey:['bing-errand','list',next]});select(next);};
  const hasFilters=filters.type!==undefined||filters.status!==undefined;
+ const clearAll=()=>{client.removeQueries({queryKey:['bing-errand','list',{}]});select({});};
  // 2026-10-18 所有者裁决：两行筛选**随内容滚走**（放进 ListScreen 的 listHeader），
  // ⛔ 不再固定在顶部；"Task type / Task status" 这两行分区文字也去掉。
  const header=<View testID="errand-filters" style={{paddingTop:theme.space('space_2'),gap:theme.space('space_2')}}>
@@ -58,10 +55,10 @@ export function ErrandListScreen({ embedded = false }: { embedded?: boolean } = 
   </View>:null}
  </View>;
  return <FeatureScreen embedded={embedded} titleKey="screen.errand.title" showMailbox={false} testID="errand-screen">
-  <ErrandFeed key={JSON.stringify(filters)} filters={filters} header={header}/>
+  <ErrandFeed key={JSON.stringify(filters)} filters={filters} header={header} onClear={hasFilters?clearAll:undefined}/>
  </FeatureScreen>;
 }
-function ErrandFeed({filters,header}:{filters:Filters;header:React.ReactNode}):React.ReactElement {
+function ErrandFeed({filters,header,onClear}:{filters:Filters;header:React.ReactNode;onClear?:()=>void}):React.ReactElement {
  const {t,locale}=useI18n();const theme=useTheme();const router=useRouter();const client=getQueryClient();
  const key=React.useMemo(()=>['bing-errand','list',filters] as const,[filters]);
  const initial=React.useRef(client.getQueryData<Snapshot>(key));
@@ -99,7 +96,7 @@ function ErrandFeed({filters,header}:{filters:Filters;header:React.ReactNode}):R
   {rows.length>0&&pagination.errorScope==='refresh'?<Button testID="errand-refresh-retry" label={t('screen.errand.refreshFailed')} onPress={refresh}/>:null}
   <ListScreen key={revision} testID="errand-list" data={[...rows].sort((a,b)=>Number(b.type==='urgent')-Number(a.type==='urgent'))} keyExtractor={r=>String(r.id)} pagination={pagination} listHeader={header} restoredScrollOffset={revision===0?initial.current?.scrollOffset??0:0} onScrollOffset={onScroll} scrollToTopSignal={scrollTopSignal}
    onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
-   labels={{retryLabel:t('action.retry'),endLabel: t('screen.list.end'),empty:{kind:'noResult',title:t('screen.errand.empty'),actionLabel:t('action.retry'),onAction:refresh}}}
+   labels={{retryLabel:t('action.retry'),endLabel: t('screen.list.end'),empty:onClear?{kind:'noResult',title:t('screen.errand.empty'),actionLabel:t('action.clear'),onAction:onClear}:{kind:'firstRun',title:t('screen.errand.emptyFirst'),actionLabel:t('action.goPublish'),onAction:()=>router.push('/publish-center' as never)}}}
    renderItem={r=>{const typeKey=typeKeys[r.type as keyof typeof typeKeys]??typeKeys.all;const left=r.status==='open'?errandTimeLeft(r.deadline,Date.now()):null;const deadline=formatErrandDeadline(r.deadline,locale);return <View style={{marginBottom:theme.space('space_3'),paddingHorizontal:theme.space('space_4')}}><EntityCard domain="errand" testID={`errand-row-${r.id}`} title={r.title} subtitle={[r.location,deadline].filter(Boolean).join(' · ')||undefined} badges={<><Badge text={t(typeKey)} tone={r.type==='urgent'?'warning':'neutral'}/><Badge text={t(statusKeys[r.status as 'open'|'taken'|'done'])} tone={r.status==='open'?'success':r.status==='taken'?'brand':'neutral'}/>{left?<Badge text={t(leftKeys[left.unit],{n:left.n})} tone={left.unit==='overdue'?'neutral':'warning'}/>:null}</>} metrics={[`RM ${r.reward.toFixed(2)}`]} style={{alignSelf:'stretch'}} onPress={()=>router.push(`/errand/${r.id}` as never)}/></View>;}}/>
   <FloatingBackToTop visible={offset>480} onPress={()=>setScrollTopSignal(value=>value+1)} label={t('action.backToTop')} testID="errand-back-to-top"/>
  </View>;
@@ -126,6 +123,8 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
  React.useEffect(()=>{void load();return()=>{epoch.current++;};},[load]);
  React.useEffect(()=>{setReportOpen(false);setReportReason(null);setReportDetail('');},[errandId]);
  React.useEffect(()=>{if(report.state==='success'){setReportOpen(false);toast.show({message:t('screen.campus.report.success'),tone:'success'});}},[report.state,t,toast]);
+ const block=useBlockUser(item?.ownerId,item?.ownerName??'',()=>router.replace('/errand' as never));
+ const canBlock=!!(item&&viewer&&viewer.id!==item.ownerId&&viewer.role!=='admin');
  const manages=!!(item&&viewer&&(viewer.id===item.ownerId||viewer.role==='admin'));
  // 发布者/管理员切换状态；其他人认领待接单任务，或放弃自己认领的
  const canTake=!!(item&&viewer&&item.status!=='done'&&(manages||item.status==='open'||viewer.id===item.takerId));
@@ -161,7 +160,7 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
   message={['failed','denied','invalid','login'].includes(report.state)?t(report.state==='login'?'screen.errand.login':report.state==='denied'?'screen.errand.denied':'screen.campus.report.failed'):undefined}
   action={report.state==='login'?{label:t('screen.errand.login'),onPress:()=>{setReportOpen(false);router.push('/login');}}:undefined}
   labels={{title:t('screen.campus.read.report'),reason:t('screen.campus.report.reason'),detail:t('screen.campus.report.detail'),submit:t('screen.campus.read.report'),cancel:t('action.cancel')}}/>;
- return <DetailScreen testID="errand-detail" title={item?.title??t('screen.errand.detail')} author={{kind:'named',name:item?.ownerName??t('screen.errand.owner')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
+ return <DetailScreen testID="errand-detail" title={item?.title??t('screen.errand.detail')} author={{kind:'named',name:item?.ownerName??t('screen.errand.owner')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} onBlock={canBlock?{label:t('me.block.action'),onPress:block.ask}:undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
   empty={{kind:'noResult',title:t('screen.errand.unavailable'),actionLabel:t('screen.errand.back'),onAction:back}}
   body={item?<><View testID="errand-detail-summary" style={{gap:theme.space('space_2')}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text role="title" emphasis="strong" colorToken="text-brand">{`RM ${item.reward.toFixed(2)}`}</Text><Badge text={t(statusKeys[item.status as 'open'|'taken'|'done'])} tone={item.status==='open'?'success':item.status==='taken'?'brand':'neutral'}/></View>{item.location||formatErrandDeadline(item.deadline,locale)?<Surface rounded="radius_large" padding="space_3" style={{gap:theme.space('space_1')}}>{item.location?<Text role="body">{item.location}</Text>:null}{formatErrandDeadline(item.deadline,locale)?<Text role="caption" colorToken="text-secondary">{formatErrandDeadline(item.deadline,locale)}</Text>:null}</Surface>:null}</View><Text role="body">{item.description}</Text>
    <Surface testID="errand-contact-actions" rounded="radius_large" padding="space_3" style={{gap:theme.space('space_2')}}><Text role="caption" colorToken="text-secondary">{t('screen.errand.contact')}</Text>{item.contactInfo?<Text role="headline">{item.contactInfo}</Text>:<Text testID="errand-contact-hidden" role="body" colorToken="text-secondary">{t(session.isSignedIn?'screen.errand.contactAfterTake':'screen.errand.contactSignin')}</Text>}
@@ -172,7 +171,7 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
    {canDone?<Button testID="errand-done" disabled={busy||uncertain.current} label={t(item.status==='done'?'screen.errand.undo':'screen.errand.complete')} onPress={()=>setConfirm('done')}/>:null}
    {canDelete?<Button testID="errand-delete" variant="danger" disabled={busy||uncertain.current} label={t('screen.errand.delete')} onPress={()=>setConfirm('delete')}/>:null}
    {notice?<><Text role="body">{t(noticeKeys[notice])}</Text><Button testID="errand-detail-refresh" label={t('screen.errand.refresh')} onPress={()=>void load()}/></>:null}</View>
-   <AlertDialog testID="errand-confirm" visible={confirm!==null} title={t('screen.errand.detail')} body={t(confirm==='delete'?'screen.errand.deleteConfirm':'screen.errand.confirmBody')} confirmLabel={t('screen.errand.confirm')} cancelLabel={t('action.cancel')} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(confirm)void action(confirm);}}/>{reportPanel}
+   <AlertDialog testID="errand-confirm" visible={confirm!==null} title={t('screen.errand.detail')} body={t(confirm==='delete'?'screen.errand.deleteConfirm':'screen.errand.confirmBody')} confirmLabel={t('screen.errand.confirm')} cancelLabel={t('action.cancel')} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(confirm)void action(confirm);}}/>{block.dialog}{reportPanel}
   </>:null}
   labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
 }

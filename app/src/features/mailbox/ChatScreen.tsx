@@ -10,16 +10,15 @@
  *   · **轮询**：4s，进入开始、**离开即停**、后台停（`shouldPoll` 是纯函数，可断言）
  *   · **上限 1200 由客户端拦**（服务端是**静默截断**，用户看不见）
  *
- * ⚠️ 两个如实登记的缺口：
- *   1. 消息接口现在提供历史游标；本页仍先使用当前页的 `id > lastSeen` 过滤轮询增量，
- *      历史页合并留给 Phase 2 后续任务；
- *   2. 读会话时把 `marketplace_chat` 通知一并标已读，否则**读完了角标还在**。
+ * ⚠️ 读会话时把 `marketplace_chat` 通知一并标已读，否则**读完了角标还在**。
  */
 
+import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
+import { isReadByPeer } from '../../../../shared/utils/marketplaceChat';
 import { AppState, View } from 'react-native';
-import { useLocalSearchParams, useFocusEffect } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
 
 import { ChatBubble } from '@/components/ui/ChatBubble';
 import { InputSheet } from '@/components/ui/InputSheet';
@@ -29,6 +28,9 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import type { AppError } from '@/i18n/errors';
 import { useI18n } from '@/i18n';
+import UserX from 'lucide-react-native/icons/user-x';
+import { IconButton } from '@/components/ui/IconButton';
+import { useBlockUser } from '@/features/blocks/useBlockUser';
 import {
   getMarketplaceThreadMessages,
   markMarketplaceThreadRead,
@@ -54,12 +56,7 @@ import { useUnread } from './useUnread';
  * 阶段B-02（丁 A-1）：授权以**消息端点自己**的结果为准 —— 403 无权、404 不存在、
  * 其它归网络类。⛔ 不再用"首批会话列表是否包含本线程"做预检（那会把旧线程拦死）。
  */
-function chatLoadError(error: unknown): AppError {
-  const status = (error as { status?: number } | null)?.status;
-  if (status === 401 || status === 403) return { kind: 'permission' };
-  if (status === 404) return { kind: 'content' };
-  return toMailboxError(error);
-}
+const chatLoadError = (error: unknown): AppError => toAppError(error);
 
 export function ChatScreen(): React.ReactElement {
   const { t, locale } = useI18n();
@@ -113,7 +110,11 @@ export function ChatScreen(): React.ReactElement {
         }
         const payload = await getMarketplaceThreadMessages(
           threadId,
-          mode === 'history' ? { cursor: historyCursor } : undefined
+          mode === 'history'
+            ? { cursor: historyCursor }
+            : mode === 'poll'
+              ? { sinceId: lastSeenRef.current }
+              : undefined
         );
         // 自己的 id 只在第一次拉；之后从 state 里读（⛔ 不在每次轮询里重复请求）
         let me = viewerId;
@@ -144,7 +145,7 @@ export function ChatScreen(): React.ReactElement {
           dispatch({ type: 'append:success', hasMore: normalized.hasMore });
         } else if (fresh.length > 0) {
           setMessages((previous) => mergeMessages(previous, fresh));
-          lastSeenRef.current = lastSeenId([...messages, ...fresh]);
+          lastSeenRef.current = Math.max(lastSeenRef.current, lastSeenId(fresh));
         }
         // 有新消息 → 标已读 + 重新拉未读汇总（⛔ 不本地递减角标）
         if (fresh.some((message) => !message.mine)) {
@@ -159,7 +160,7 @@ export function ChatScreen(): React.ReactElement {
         if (mode === 'initial') setFocusReady(true);
       }
     },
-    [dispatch, historyCursor, messages, refreshUnread, threadAccessGranted, threadId, viewerId]
+    [dispatch, historyCursor, refreshUnread, threadAccessGranted, threadId, viewerId]
   );
 
   React.useEffect(() => {
@@ -193,13 +194,13 @@ export function ChatScreen(): React.ReactElement {
     try {
       const result = await sendMarketplaceThreadMessage(threadId, text);
       const id = Number((result as { id?: number } | null)?.id) || Date.now();
-      // 乐观显示自己那条（⛔ 不等下一次轮询）；下一轮轮询按 id 去重
+      // 乐观显示自己那条（⛔ 不等下一次轮询）；下一轮轮询按 id 去重。
+      // ⛔ 不推进游标：对方在此之前发出、还没拉到的消息 id 更小，会被跳过。
       setMessages((previous) =>
         mergeMessages(previous, [
           { id, mine: true, content: text, createdAt: null, senderName: null },
         ])
       );
-      lastSeenRef.current = Math.max(lastSeenRef.current, id);
       setDraft('');
     } catch (error) {
       dispatch({ type: 'append:failure', error: toMailboxError(error) });
@@ -209,9 +210,21 @@ export function ChatScreen(): React.ReactElement {
   }, [dispatch, draft, threadAccessGranted, threadId]);
 
   const canSubmit = canSend(draft);
+  // 屏蔽后本会话从双方列表消失 → 回到消息列表
+  const block = useBlockUser(thread?.peer?.id, thread?.peer?.name ?? '', () => router.replace('/mailbox' as never));
 
   return (
-    <Screen testID="screen-chat" titleKey="mailbox.conversations.title" bottomMode="own">
+    <Screen
+      testID="screen-chat"
+      titleKey="mailbox.conversations.title"
+      bottomMode="own"
+      topBarActions={
+        thread?.peer ? (
+          <IconButton testID="chat-block" Icon={UserX} accessibilityLabel={t('me.block.action')} onPress={block.ask} />
+        ) : undefined
+      }
+    >
+      {block.dialog}
       <View style={{ flex: 1 }}>
         <View style={{ paddingHorizontal: theme.space('space_4'), paddingBottom: theme.space('space_2') }}>
           <Text role="label" colorToken="text-secondary" numberOfLines={1}>
@@ -246,7 +259,7 @@ export function ChatScreen(): React.ReactElement {
               content={message.content}
               senderLabel={message.mine ? undefined : message.senderName ?? undefined}
               timeLabel={message.createdAt ? formatPostTime(message.createdAt, { locale }) : undefined}
-              read={message.mine && message.id <= lastSeenRef.current}
+              read={message.mine && isReadByPeer({ created_at: message.createdAt }, thread?.peerLastReadAt)}
               readLabel={t('mailbox.chat.read')}
             />
           )}

@@ -16,6 +16,7 @@
  *
  */
 
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -85,6 +86,7 @@ export function DishDetail(): React.ReactElement {
   const badge = useMailboxBadge();
   const router = useRouter();
   const session = useSession();
+  const login = useLoginSheet();
   const owner = timetableIdentity().epoch;
   const [reply, setReply] = React.useState<{ productId: number; parentId: number; owner: number } | null>(null);
   const params = useLocalSearchParams<{ id?: string }>();
@@ -235,6 +237,7 @@ export function DishDetail(): React.ReactElement {
               </View>
             </Surface>
 
+            {login.sheet}
             <SectionHeader title={t('canteen.comments')} />
             {comments.length === 0 ? (
               <Text role="caption" colorToken="text-muted" testID="dish-no-comments">
@@ -242,8 +245,13 @@ export function DishDetail(): React.ReactElement {
               </Text>
             ) : (
               <DishCommentThread comments={comments} onReply={(parentId) => {
-                if (session.status !== 'signedIn') { router.push('/login'); return; }
-                if (comments.some((comment) => comment.id === parentId && comment.parentId === null)) setReply({ productId, parentId, owner });
+                const canReply = comments.some((comment) => comment.id === parentId && comment.parentId === null);
+                if (session.status !== 'signedIn') {
+                  // 登录后身份号会变，续做时现取
+                  login.ask('auth.sheet.reply', canReply ? () => setReply({ productId, parentId, owner: timetableIdentity().epoch }) : undefined);
+                  return;
+                }
+                if (canReply) setReply({ productId, parentId, owner });
               }} />
             )}
 

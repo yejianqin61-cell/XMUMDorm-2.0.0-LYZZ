@@ -104,3 +104,32 @@ describe('marketplace chat message history cursor', () => {
     expect([...new Set(ids)].sort((a, b) => a - b)).toEqual(Array.from({ length: 501 }, (_, index) => index + 1));
   });
 });
+
+describe('marketplace chat since_id 增量（issue 226）', () => {
+  beforeEach(() => query.mockReset());
+  const thread = { id: 11, item_id: 5, seller_user_id: 7, buyer_user_id: 9, item_title: '键盘' };
+
+  it('只查更新的消息，按 id 升序返回，不给历史游标', async () => {
+    query.mockResolvedValueOnce([thread]);
+    query.mockResolvedValueOnce([message(6), message(7)]);
+    const res = await supertest(app()).get('/api/marketplace/chat/threads/11/messages?since_id=5');
+    expect(res.status).toBe(200);
+    expect(res.body.data.list.map((m) => m.id)).toEqual([6, 7]);
+    expect(res.body.data.nextCursor).toBeNull();
+    expect(query.mock.calls[1][0]).toContain('m.id > ?');
+    expect(query.mock.calls[1][0]).toContain('ORDER BY m.id ASC');
+    expect(query.mock.calls[1][1]).toEqual([11, 5]);
+  });
+
+  it.each(['-1', 'abc', '1.5', ''])('since_id=%s 返回 400', async (value) => {
+    const res = await supertest(app()).get(`/api/marketplace/chat/threads/11/messages?since_id=${value}`);
+    expect(res.status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('since_id 与 cursor 不能同时给', async () => {
+    const cursor = Buffer.from(JSON.stringify({ createdAt: '2026-10-09 10:00:50', id: 50 })).toString('base64url');
+    const res = await supertest(app()).get(`/api/marketplace/chat/threads/11/messages?since_id=1&cursor=${cursor}`);
+    expect(res.status).toBe(400);
+  });
+});

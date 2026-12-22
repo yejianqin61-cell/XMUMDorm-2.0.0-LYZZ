@@ -10,6 +10,7 @@
  * 分页是**服务端窗口游标**（`cursor`/`older`），不是页码 —— 与树洞的 `page` 分页分开维护。
  */
 
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -23,6 +24,7 @@ import { useI18n } from '@/i18n';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
 import {
+  getConfession,
   getConfessionWindow,
   toggleConfessionFavorite,
   toggleConfessionLike,
@@ -248,13 +250,27 @@ function WallFeedSession({
 
   const pendingInteraction = React.useRef(new Set<number>());
 
+  const login = useLoginSheet();
+  const refreshRef = React.useRef<() => void>(() => undefined);
+  /** 登录后续做：先按本人身份查一次，没点过才补点（接口是开关语义） */
+  const interactAfterLogin = async (id: number, kind: 'like' | 'favorite'): Promise<void> => {
+    try {
+      const detail = (await getConfession(id)) as { liked?: unknown; favorited?: unknown } | null;
+      if (kind === 'like' && detail?.liked === false) await toggleConfessionLike(id);
+      if (kind === 'favorite' && detail?.favorited === false) await toggleConfessionFavorite(id);
+    } catch {
+      toast.show({ message: t(kind === 'like' ? 'screen.campus.write.likeFailed' : 'wall.feed.favoriteFailed'), tone: 'danger' });
+    }
+    refreshRef.current();
+  };
+
   /**
    * 信息流点赞 / 收藏：先乐观改这一行，失败回滚并提示。
    * 未登录时只引导去登录，不发请求（权限最终仍由后端校验）。
    */
   const toggleInteraction = async (id: number, kind: 'like' | 'favorite'): Promise<void> => {
     if (!isSignedIn) {
-      router.push('/login' as never);
+      login.ask(kind === 'like' ? 'auth.sheet.like' : 'auth.sheet.favorite', () => void interactAfterLogin(id, kind));
       return;
     }
     if (pendingInteraction.current.has(id)) return;
@@ -298,6 +314,7 @@ function WallFeedSession({
   };
 
   const refresh = () => void load('refresh');
+  refreshRef.current = refresh;
   const append = () => void load('append');
 
   return (
@@ -334,8 +351,8 @@ function WallFeedSession({
         empty: {
           kind: 'firstRun',
           title: t('wall.feed.emptyReal'),
-          actionLabel: t('action.refresh'),
-          onAction: refresh,
+          actionLabel: t('action.goPublish'),
+          onAction: () => router.push('/publish-center' as never),
         },
       }}
       renderItem={(row) => (

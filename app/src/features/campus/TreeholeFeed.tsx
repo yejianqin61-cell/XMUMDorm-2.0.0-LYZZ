@@ -369,7 +369,7 @@ function TreeholeFeedData({
       ? { label: t('action.clear'), onAction: onClearSearch }
       : tagId !== null
         ? { label: t('action.clear'), onAction: onClearTagFilter }
-        : { label: t('action.refresh'), onAction: refresh };
+        : { label: t('action.goPublish'), onAction: () => router.push('/publish-center' as never) };
 
   const listHeader = (
     <View>

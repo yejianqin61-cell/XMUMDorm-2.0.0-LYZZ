@@ -1,4 +1,4 @@
-import { get, post } from './request';
+import { del, get, post, put } from './request';
 
 export function getPushVapidPublicKey() {
   return get('/api/push/vapid-public-key', { skipAuth: true });
@@ -15,4 +15,13 @@ export function unsubscribePushEndpoint(endpoint) {
 
 export function testPushNotification() {
   return post('/api/push/test', {});
+}
+
+/** 原生设备绑定（#223）。 */
+export function registerPushDevice(installationId, body) {
+  return put(`/api/push/devices/${encodeURIComponent(installationId)}`, body);
+}
+
+export function unregisterPushDevice(installationId, revision) {
+  return del(`/api/push/devices/${encodeURIComponent(installationId)}?revision=${encodeURIComponent(revision)}`);
 }

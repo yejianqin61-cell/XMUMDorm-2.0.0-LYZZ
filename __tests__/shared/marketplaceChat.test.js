@@ -1,4 +1,5 @@
 import {
+  appendChatIncrement,
   chatDayKey,
   chatDayLabel,
   isReadByPeer,
@@ -70,5 +71,15 @@ describe('杂项', () => {
     expect(itemStatusLabel('on_sale', true)).toBe('在售');
     expect(itemStatusLabel('reserved', true)).toBe('已预订');
     expect(itemStatusLabel('sold', false)).toBe('Sold');
+  });
+});
+
+describe('appendChatIncrement', () => {
+  it('追加新消息、按 id 去重，历史游标沿用旧值', () => {
+    const previous = { thread: { id: 1, peer_last_read_at: null }, list: [{ id: 1 }, { id: 2 }], hasMore: true, nextCursor: 'abc' };
+    const next = appendChatIncrement(previous, { thread: { id: 1, peer_last_read_at: 'x' }, list: [{ id: 2 }, { id: 3 }], hasMore: false, nextCursor: null });
+    expect(next.list.map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(next.thread.peer_last_read_at).toBe('x');
+    expect(next).toMatchObject({ hasMore: true, nextCursor: 'abc' });
   });
 });

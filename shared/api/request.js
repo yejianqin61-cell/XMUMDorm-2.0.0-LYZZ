@@ -95,6 +95,7 @@ async function requestJson(path, options, signal) {
   }
 
   const res = await fetch(url, fetchOptions);
+  if (res.status === 204) return null;
   let data;
   const contentType = res.headers.get('content-type');
   if (contentType && contentType.includes('application/json')) {
@@ -181,6 +182,11 @@ export function get(path, options = {}) {
 /** POST 请求 */
 export function post(path, body, options = {}) {
   return request(path, { ...options, method: 'POST', body });
+}
+
+/** PUT 请求 */
+export function put(path, body, options = {}) {
+  return request(path, { ...options, method: 'PUT', body });
 }
 
 /** PATCH 请求 */

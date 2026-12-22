@@ -513,7 +513,7 @@ router.get('/items/:id', async (req, res) => {
         views_count: item.views_count + 1, // 已自增
         images: (imgRows || []).map((x) => ({ url: assetUrl(x.file_path), sort_order: x.sort_order })),
         category: item.category,
-        sellerInfo: { name: item.sellerName },
+        sellerInfo: { id: item.seller_user_id, name: item.sellerName },
         viewer: {
           want: viewerWant,
           canEdit,
@@ -1076,6 +1076,11 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
     if (!threadId) return res.status(400).json({ status: -1, message: 'threadId 不合法' });
     const cursor = req.query.cursor == null ? null : decodeChatCursor(req.query.cursor);
     if (req.query.cursor != null && !cursor) return res.status(400).json({ status: -1, message: 'cursor 不合法' });
+    // since_id：只要比它新的消息（轮询用），与历史游标二选一
+    const sinceId = req.query.since_id == null ? null : Number(req.query.since_id);
+    if (sinceId !== null && (cursor || !/^\d+$/.test(String(req.query.since_id)) || !Number.isSafeInteger(sinceId))) {
+      return res.status(400).json({ status: -1, message: 'since_id 不合法' });
+    }
 
     const thRows = await query(
       `SELECT t.id, t.item_id, t.seller_user_id, t.buyer_user_id, t.seller_last_read_at, t.buyer_last_read_at,
@@ -1100,21 +1105,25 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
     const messageParams = [threadId];
     const cursorWhere = cursor
       ? ' AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))'
-      : '';
+      : sinceId !== null
+        ? ' AND m.id > ?'
+        : '';
     if (cursor) messageParams.push(cursor.createdAt, cursor.createdAt, cursor.id);
+    else if (sinceId !== null) messageParams.push(sinceId);
     const rows = await query(
       `SELECT m.id, m.thread_id, m.sender_user_id, m.content, m.created_at,
         u.username, u.nickname, u.avatar
        FROM marketplace_chat_messages m
        LEFT JOIN users u ON u.id = m.sender_user_id
        WHERE m.thread_id = ?${cursorWhere}
-       ORDER BY m.created_at DESC, m.id DESC
+       ORDER BY ${sinceId !== null ? 'm.id ASC' : 'm.created_at DESC, m.id DESC'}
        LIMIT ${MARKETPLACE_CHAT_PAGE_SIZE + 1}`,
       messageParams
     );
     const pageRows = rows || [];
     const hasMore = pageRows.length > MARKETPLACE_CHAT_PAGE_SIZE;
-    const visibleRows = pageRows.slice(0, MARKETPLACE_CHAT_PAGE_SIZE).reverse();
+    const visibleRows = pageRows.slice(0, MARKETPLACE_CHAT_PAGE_SIZE);
+    if (sinceId === null) visibleRows.reverse();
     const list = visibleRows.map((r) => ({
       id: r.id,
       sender_user_id: r.sender_user_id,
@@ -1168,7 +1177,7 @@ router.get('/chat/threads/:threadId/messages', authenticateToken, async (req, re
         },
         list,
         hasMore,
-        nextCursor: hasMore ? encodeChatCursor(pageRows[MARKETPLACE_CHAT_PAGE_SIZE - 1]) : null,
+        nextCursor: hasMore && sinceId === null ? encodeChatCursor(pageRows[MARKETPLACE_CHAT_PAGE_SIZE - 1]) : null,
       },
     });
   } catch (e) {

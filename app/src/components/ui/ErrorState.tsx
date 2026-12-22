@@ -46,6 +46,7 @@ export const ERROR_ICON: Record<AppErrorKind, IconComponent> = {
   content: FileX,
   conflict: RefreshCw,
   service: ServerOff,
+  server: ServerOff,
   unknown: CircleAlert,
 };
 

@@ -16,7 +16,7 @@
  */
 
 import * as React from 'react';
-import { ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 
 import { useTheme } from '@/design-system/theme';
@@ -246,6 +246,7 @@ export type ListScreenLabels = {
     kind: EmptyKind;
     title: string;
     description?: string;
+    illustration?: React.ReactNode;
     actionLabel: string;
     onAction: () => void;
   };
@@ -355,6 +356,17 @@ export function ListScreen<T>({
    * ⚠️ 为什么不用 `initialScrollIndex`：那只在列表**首次挂载**时生效，
    *    而列表要等第一页数据回来才挂载 —— 时机对不上就会静默失效。
    */
+  // 首屏渐入（issue 164）：只在"先看到骨架屏、数据后到"时播一次；有缓存直接显示
+  const waited = React.useRef(screenState === 'loading');
+  if (screenState === 'loading') waited.current = true;
+  const fade = React.useRef(new Animated.Value(1)).current;
+  React.useLayoutEffect(() => {
+    if (screenState !== 'data' || !waited.current || theme.reduceMotion) return;
+    waited.current = false;
+    fade.setValue(0);
+    Animated.timing(fade, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+  }, [screenState, theme.reduceMotion, fade]);
+
   const listRef = React.useRef<{ scrollToOffset?: (p: { offset: number; animated?: boolean }) => void } | null>(null);
   const restoredRef = React.useRef(false);
   React.useEffect(() => {
@@ -413,6 +425,8 @@ export function ListScreen<T>({
       <EmptyState
         kind={labels.empty.kind}
         title={labels.empty.title}
+        description={labels.empty.description}
+        illustration={labels.empty.illustration}
         actionLabel={labels.empty.actionLabel}
         onAction={labels.empty.onAction}
         testID={testID ? `${testID}-empty` : undefined}
@@ -424,6 +438,7 @@ export function ListScreen<T>({
     <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
       {tabs}
         {filterChips}
+      <Animated.View style={{ flex: 1, minHeight: 0, opacity: fade }}>
       <FlashList
         style={{ flex: 1, minHeight: 0 }}
         ref={listRef as never}
@@ -476,6 +491,7 @@ export function ListScreen<T>({
         }
         contentContainerStyle={{ paddingBottom: theme.space('space_4') }}
       />
+      </Animated.View>
     </View>
   );
 }

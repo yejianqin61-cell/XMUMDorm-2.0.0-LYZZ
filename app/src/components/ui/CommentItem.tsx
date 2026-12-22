@@ -14,6 +14,7 @@
 
 import * as React from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pop } from './Pop';
 import Heart from 'lucide-react-native/icons/heart';
 import Trash from 'lucide-react-native/icons/trash';
 import CornerDownRight from 'lucide-react-native/icons/corner-down-right';
@@ -244,7 +245,9 @@ export function CommentItem({
               style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}
             >
               {/* 点赞态**同时有图标与数字**（⛔ 不只靠颜色） */}
-              <Icon source={Heart} size="inline" tint={liked ? 'brand' : 'secondary'} />
+              <Pop active={liked === true}>
+                <Icon source={Heart} size="inline" tint={liked ? 'brand' : 'secondary'} />
+              </Pop>
               <Text role="caption" colorToken={liked ? 'text-brand' : 'text-secondary'}>
                 {typeof likeCount === 'number' ? String(likeCount) : ''}
               </Text>

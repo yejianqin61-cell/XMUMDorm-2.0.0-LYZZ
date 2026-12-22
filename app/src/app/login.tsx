@@ -21,7 +21,10 @@ import { Input } from '@/components/ui/Input';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { useSession } from '@/features/auth/session';
+import { takeAfterLogin } from '@/features/auth/afterLogin';
 import { LoginLayout } from '@/features/auth/LoginLayout';
+import { formatDay } from '@/features/me/formatDay';
+import { restoreAccount } from '../../../shared/api/auth';
 
 export default function LoginScreen(): React.ReactElement {
   // 登录入口统一英文；子树内的错误摘要和共享控件使用同一语言，退出后不影响 App 设置。
@@ -41,6 +44,9 @@ function LoginContent(): React.ReactElement {
   };
   const session = useSession();
 
+  // 没登录就离开：待续的动作作废
+  React.useEffect(() => () => void takeAfterLogin(), []);
+
   const [identifier, setIdentifier] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [showPassword, setShowPassword] = React.useState(false);
@@ -51,6 +57,27 @@ function LoginContent(): React.ReactElement {
     string | undefined
   >(undefined);
 
+  /** 注销冷静期：登录被拒时给出「恢复账号」（issue 208，AC-04） */
+  const [pendingDeletionAt, setPendingDeletionAt] = React.useState<string | null>(null);
+
+  const restore = async (): Promise<void> => {
+    if (submitting) return;
+    setSubmitting(true);
+    const id = identifier.trim();
+    try {
+      const restored = await restoreAccount(
+        id.includes('@') ? { email: id, password, username: undefined } : { username: id, password, email: undefined }
+      );
+      if (!restored.success) throw new Error(restored.message);
+      setPendingDeletionAt(null);
+      setSubmitting(false);
+      await submit();
+    } catch {
+      setSubmitting(false);
+      setError({ kind: 'service', target: t('auth.restore') });
+    }
+  };
+
   const submit = async (): Promise<void> => {
     if (submitting) return; // 防重复提交
     if (identifier.trim() === '') {
@@ -60,12 +87,19 @@ function LoginContent(): React.ReactElement {
     setIdentifierError(undefined);
     setSubmitting(true);
     setError(null);
+    setPendingDeletionAt(null);
     const result = await session.login(identifier, password);
     setSubmitting(false);
     if (result.ok) {
       // 成功后**不弹对话框**（宪法 10.4）：直接回上一屏
+      const resume = takeAfterLogin();
       if (router.canGoBack()) router.back();
       else router.replace('/(tabs)');
+      resume?.();
+      return;
+    }
+    if (result.pendingDeletionAt) {
+      setPendingDeletionAt(result.pendingDeletionAt);
       return;
     }
     setError({ ...result.error, target: t('auth.login') });
@@ -78,6 +112,16 @@ function LoginContent(): React.ReactElement {
         title={t('auth.failed')}
         formError={error}
       />
+
+      {pendingDeletionAt ? (
+        <InlineNotice
+          testID="login-pending-deletion"
+          tone="warning"
+          message={t('auth.pendingDeletion', { date: formatDay(pendingDeletionAt) })}
+          actionLabel={t('auth.restore')}
+          onAction={() => void restore()}
+        />
+      ) : null}
 
       {/* 会话过期被送到这里的（`A-01` 的门）：要说清**为什么**，⛔ 不是普通的"未登录" */}
       {session.status === 'expired' ? (
