@@ -3,6 +3,7 @@
  * 布局见 docs/archive/app/task/login-curve-ui/00-实施计划.md。
  */
 
+import { Text } from '@/components/ui/Text';
 import * as React from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -132,6 +133,11 @@ function LoginContent(): React.ReactElement {
           message={t('auth.expired')}
         />
       ) : null}
+
+      {/* issue 160 验收：首屏有一句产品价值 */}
+      <Text testID="login-tagline" role="body" colorToken="text-secondary" style={{ textAlign: 'center' }}>
+        {t('auth.tagline')}
+      </Text>
 
       <View style={{ gap: theme.space('space_8') }}>
         <Input

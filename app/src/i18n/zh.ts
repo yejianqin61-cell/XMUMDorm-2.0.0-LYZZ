@@ -372,6 +372,7 @@ export const zh = {
   'auth.privacy': '隐私政策',
   'auth.password': '密码',
   'auth.login': '登录',
+  'auth.tagline': '课表、食堂、二手，一处搞定',
   'auth.sheet.title': '登录后可以{action}',
   'auth.sheet.publish': '发布',
   'auth.sheet.review': '写评价',

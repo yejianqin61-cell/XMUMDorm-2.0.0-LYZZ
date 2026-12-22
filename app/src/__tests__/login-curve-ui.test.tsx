@@ -85,6 +85,11 @@ describe('登录曲面页面', () => {
     );
   });
 
+  it('首屏有一句产品价值（issue 160）', async () => {
+    const view = await renderApp(<LoginScreen />);
+    expect(view.getByTestId('login-tagline')).toHaveTextContent('Classes, canteen and marketplace in one place');
+  });
+
   it.each([
     ['login-to-register', '/register'],
     ['login-to-reset', '/reset-password'],
