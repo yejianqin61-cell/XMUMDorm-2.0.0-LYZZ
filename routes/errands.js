@@ -14,6 +14,7 @@ const authenticateToken = require('../middleware/auth');
 const optionalAuth = require('../middleware/optionalAuth');
 const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
+const { publishLimitError } = require('../utils/publishLimits');
 const { requireCurrentTerms } = require('../services/termsAcceptance');
 const sanitizeHtml = require('sanitize-html');
 const userBlocks = require('../services/userBlocks');
@@ -288,6 +289,8 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiv
 
     if (!userId) return res.status(401).json({ status: -1, message: '请先登录' });
     if (!title) return res.status(400).json({ status: -1, message: '标题不能为空' });
+    const limit = publishLimitError({ title, amount: reward });
+    if (limit) return res.status(400).json({ status: -1, message: limit });
     if (!contactInfo) return res.status(400).json({ status: -1, message: '联系方式不能为空' });
 
     const deadlineValue = deadline && !Number.isNaN(deadline.getTime()) ? deadline : null;
