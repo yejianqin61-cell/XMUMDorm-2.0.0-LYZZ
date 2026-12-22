@@ -48,7 +48,7 @@ export async function register(body) {
   if (data.status === 0 && data.token) {
     return { success: true, token: data.token, data: data.data };
   }
-  return { success: false, message: messageFromRaw(data) };
+  return { success: false, code: typeof data.code === 'string' ? data.code : undefined, message: messageFromRaw(data) };
 }
 
 /**
@@ -74,7 +74,7 @@ export async function sendVerificationCode(email) {
       verificationCode: typeof data.verification_code === 'string' ? data.verification_code : undefined,
     };
   }
-  return { success: false, message: messageFromRaw(data) };
+  return { success: false, code: typeof data.code === 'string' ? data.code : undefined, message: messageFromRaw(data) };
 }
 
 /**

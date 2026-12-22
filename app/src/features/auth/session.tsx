@@ -90,6 +90,8 @@ export type LoginResult =
       failure: AuthFailureKind;
       /** 账号处于注销冷静期时的预定执行时间（issue 208，AC-04） */
       pendingDeletionAt?: string;
+      /** 注册失败时服务端的 `code`（issue 161） */
+      code?: string;
     };
 
 export type SessionValue = {
@@ -218,6 +220,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
           return {
             ok: false,
             failure: 'badCredentials',
+            code: (result as { code?: string }).code,
             error: authFailureToAppError('badCredentials'),
           };
         }

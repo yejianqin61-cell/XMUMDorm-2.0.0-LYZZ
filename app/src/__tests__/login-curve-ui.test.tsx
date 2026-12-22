@@ -93,7 +93,8 @@ describe('登录曲面页面', () => {
   ])('%s 可进入 %s', async (testID, route) => {
     const view = await renderApp(<LoginScreen />);
     await userEvent.setup().press(view.getByTestId(testID));
-    expect(router.push).toHaveBeenCalledWith(route);
+    // 注册页替换登录页（issue 161）：注册完直接回到进登录页之前的地方
+    expect(testID === 'login-to-register' ? router.replace : router.push).toHaveBeenCalledWith(route);
   });
 
   it('登录未完成时重复点击只发送一个请求', async () => {

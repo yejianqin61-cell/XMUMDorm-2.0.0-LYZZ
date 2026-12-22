@@ -86,6 +86,7 @@ router.post('/send-verification-code', async (req, res) => {
       if (now.getTime() - lastTime.getTime() < 60 * 1000) {
         return res.status(429).json({
           status: -1,
+          code: 'SEND_TOO_OFTEN',
           message: '发送太频繁，请稍后再试'
         });
       }
@@ -100,6 +101,7 @@ router.post('/send-verification-code', async (req, res) => {
     if (dailyCount >= 10) {
       return res.status(429).json({
         status: -1,
+          code: 'SEND_LIMIT',
         message: '当日验证码发送次数已达上限，请明天再试'
       });
     }

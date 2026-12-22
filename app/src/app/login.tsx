@@ -44,8 +44,9 @@ function LoginContent(): React.ReactElement {
   };
   const session = useSession();
 
-  // 没登录就离开：待续的动作作废
-  React.useEffect(() => () => void takeAfterLogin(), []);
+  // 没登录就离开：待续的动作作废（去注册不算离开，动作带过去）
+  const keepResume = React.useRef(false);
+  React.useEffect(() => () => { if (!keepResume.current) takeAfterLogin(); }, []);
 
   const [identifier, setIdentifier] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -199,7 +200,10 @@ function LoginContent(): React.ReactElement {
             borderColor: theme.color['border-strong'].value,
             minHeight: theme.touchTarget + theme.space('space_1'),
           }}
-          onPress={() => router.push('/register')}
+          onPress={() => {
+            keepResume.current = true;
+            router.replace('/register');
+          }}
         />
       </View>
       <View
