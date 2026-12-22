@@ -273,7 +273,9 @@ export function DetailScreen({
     comment: interactions.commentCount !== undefined,
   };
 
-  if (state !== 'content') {
+  // 加载中但已有首图（从列表带来的）：先出图，正文位置放骨架，图片不重挂
+  const heroLoading = state === 'loading' && Boolean(hero);
+  if (state !== 'content' && !heroLoading) {
     return (
       <Screen topMode={topMode} {...headerSlot} testID={testID} style={style}>
         {topMode === 'topbar' || topMode === 'overlay' ? null : header}
@@ -304,7 +306,7 @@ export function DetailScreen({
       {topMode === 'topbar' || topMode === 'overlay' ? null : header}
       <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: theme.space('space_8') }}>
         {hero}
-        <View style={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
+        {heroLoading ? <LoadingState testID={testID ? `${testID}-loading` : undefined} /> : <View style={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
           <Text role="title" emphasis="strong" colorToken="text-primary">
             {title}
           </Text>
@@ -378,10 +380,10 @@ export function DetailScreen({
               </Pressable>
             ) : null}
           </View> : null}
-        </View>
+        </View>}
 
         {/* 评论区：只有给数据时才渲染（跑腿详情之类没有评论） */}
-        {comments && !hideComments ? (
+        {comments && !hideComments && !heroLoading ? (
           <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_2') }}>
             <Text role="headline" emphasis="strong" colorToken="text-primary">
               {comments.title}

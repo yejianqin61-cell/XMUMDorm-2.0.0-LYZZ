@@ -16,11 +16,11 @@
 
 import * as React from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
-import { Image } from 'expo-image';
 
 import { useTheme } from '@/design-system/theme';
 import { textStyleForRole } from '@/design-system/typography';
 import { Pressable } from './Pressable';
+import { SharedImage } from './SharedImage';
 import { Surface } from './Surface';
 import { Text } from './Text';
 
@@ -28,6 +28,8 @@ export type GridCardProps = {
   title: string;
   /** 主图；无图时保留同尺寸空位（网格不能因为缺图塌一行） */
   mediaUri?: string | null;
+  /** 与详情页首图衔接的转场标签（见 `SharedImage`） */
+  sharedTag?: string;
   /** 图片画幅（宽/高）；默认 4:3 —— 半屏宽下约 128dp 高，一屏能放下 3 排 */
   mediaAspect?: number;
   /** 压在图片左上角的角标（如「已售」）；不传就不渲染 */
@@ -44,6 +46,7 @@ export type GridCardProps = {
 export function GridCard({
   title,
   mediaUri,
+  sharedTag,
   mediaAspect = 4 / 3,
   badge,
   meta,
@@ -79,7 +82,8 @@ export function GridCard({
           }}
         >
           {hasMedia ? (
-            <Image
+            <SharedImage
+              sharedTag={sharedTag}
               source={{ uri: mediaUri }}
               contentFit="cover"
               accessible={false}

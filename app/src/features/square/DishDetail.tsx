@@ -48,6 +48,7 @@ import { canteenCacheKey } from './canteen';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { canteenRevision } from './canteenCache';
 import { CanteenMedia } from './CanteenMedia';
+import { sharedFor } from '@/components/ui/SharedImage';
 import { ReviewScreen } from './ReviewScreen';
 import { DishCommentThread } from './DishCommentThread';
 import { useSession } from '@/features/auth/session';
@@ -64,7 +65,7 @@ type ExtraComments = {
 
 const NO_EXTRA: ExtraComments = { list: [], page: 0, hasMore: false };
 
-function DishImages({ images, name }: { images: readonly string[]; name: string }): React.ReactElement {
+function DishImages({ images, name, sharedTag }: { images: readonly string[]; name: string; sharedTag: string }): React.ReactElement {
   const theme = useTheme();
   if (images.length === 0) return <CanteenMedia testID="dish-images" uri={null} name={name}
     style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} />;
@@ -74,7 +75,7 @@ function DishImages({ images, name }: { images: readonly string[]; name: string 
     {Array.from({ length: rows }, (_, row) => <View key={row} style={{ flexDirection: 'row', gap: theme.space('space_1') }}>
       {Array.from({ length: columns }, (_, column) => {
         const index = row * columns + column;
-        return index < images.length ? <CanteenMedia key={index} uri={images[index]} name={name}
+        return index < images.length ? <CanteenMedia key={index} uri={images[index]} name={name} sharedTag={index === 0 ? sharedTag : undefined}
           testID={`dish-images-${index}`} style={{ flex: 1, width: undefined, height: undefined, aspectRatio: 1 }} />
           : <View key={index} style={{ flex: 1 }} />;
       })}
@@ -119,6 +120,9 @@ export function DishDetail(): React.ReactElement {
     return () => { pagingVersion.current += 1; pagingBusy.current = false; };
   }, [productId, detail.data]);
 
+  // 数据没到时先用列表带来的图，转场才接得上
+  const opened = sharedFor(`dish-${productId}`);
+  const heroImages = detail.data?.product.images ?? (detail.loading ? opened.uris : []);
   const firstPage = detail.data?.comments ?? null;
   const comments = React.useMemo(
     () => mergeCommentPages(firstPage?.list ?? [], extra.list),
@@ -169,6 +173,7 @@ export function DishDetail(): React.ReactElement {
     >
       <ScrollView testID="dish-scroll" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
         {detail.stale ? <OfflineBanner testID="dish-stale" variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={detail.reload} /> : null}
+        {heroImages.length > 0 ? <DishImages key="images" images={heroImages} name={detail.data?.product.name ?? opened.name} sharedTag={`dish-${productId}`} /> : null}
         {detail.loading && detail.data === null ? (
           <LoadingState testID="dish-loading" />
         ) : detail.error !== null && detail.data === null ? (
@@ -183,7 +188,7 @@ export function DishDetail(): React.ReactElement {
           />
         ) : (
           <>
-            <DishImages images={detail.data.product.images} name={detail.data.product.name} />
+            {heroImages.length === 0 ? <DishImages images={[]} name={detail.data.product.name} sharedTag="" /> : null}
 
             <View style={{ gap: theme.space('space_2') }}>
               <Text role="title" emphasis="strong" colorToken="text-primary">

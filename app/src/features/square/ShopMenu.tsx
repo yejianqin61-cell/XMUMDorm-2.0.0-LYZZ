@@ -26,6 +26,7 @@ import { AddDishScreen, type AddDishLabels } from './AddDishScreen';
 import { Button } from '@/components/ui/Button';
 import type { PickResult } from '@/components/ui/MediaPicker';
 import { CanteenMedia } from './CanteenMedia';
+import { rememberShared } from '@/components/ui/SharedImage';
 
 export function ShopMenu({ contribution }: { contribution?: { labels: AddDishLabels; pickImage?: () => Promise<PickResult> } } = {}): React.ReactElement {
   const badge = useMailboxBadge();
@@ -75,9 +76,9 @@ export function ShopMenu({ contribution }: { contribution?: { labels: AddDishLab
                 onRefresh={products.reload} onEndReached={() => undefined}
                 labels={{ empty: { kind: 'noResult', title: t('canteen.noDishes'), actionLabel: t('action.refresh'), onAction: products.reload } }}
                 renderItem={(product) => <EntityCard testID={`shop-product-${product.id}`} domain="food" title={product.name} subtitle={product.categoryName ?? undefined}
-                  badges={<CanteenMedia uri={product.images[0] ?? null} name={product.name} testID={`shop-product-media-${product.id}`} style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} />}
+                  badges={<CanteenMedia sharedTag={`dish-${product.id}`} uri={product.images[0] ?? null} name={product.name} testID={`shop-product-media-${product.id}`} style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} />}
                   metrics={[product.price === null ? t('canteen.valueNone') : t('canteen.priceValue', { price: product.price }), product.score === null ? t('canteen.scoreNone') : t('canteen.score', { score: product.score })]}
-                  onPress={() => openProduct(product.id)} />}
+                  onPress={() => { rememberShared(`dish-${product.id}`, product.images, product.name); openProduct(product.id); }} />}
                 listHeader={<View style={{ gap: theme.space('space_2') }}>
                   {hot.loading && hot.data === null ? <LoadingState testID="shop-hot-loading" /> :
                     hot.error && hot.data === null ? <ErrorState testID="shop-hot-error" error={hot.error} onAction={hot.reload} /> :
