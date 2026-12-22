@@ -215,8 +215,7 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
       if (result.success) return;
       const failed = serverFieldError(result.code);
       if (!failed) throw { kind: 'server' };
-      setServerError(failed);
-      throw { kind: 'validation', params: { field: t(failed.key) } };
+      throw { fieldErrorKeys: { [failed.field]: failed.key } };
     },
   });
 
@@ -319,13 +318,13 @@ function AccountStep({ draft, serverError, setServerError, goTo, onRegistered }:
       if (result.ok) return;
       const failed = serverFieldError(result.code);
       if (!failed) throw result.error;
-      setServerError(failed);
       // 邮箱 / 验证码的问题回第 1 步改，用户名和密码保留
       if (failed.field !== 'username') {
+        setServerError(failed);
         draft.current.code = '';
         goTo(1);
       }
-      throw { kind: 'validation', params: { field: t(failed.key) } };
+      throw { fieldErrorKeys: { [failed.field]: failed.key } };
     },
   });
 
