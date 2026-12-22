@@ -251,7 +251,6 @@ function WallFeedSession({
   const pendingInteraction = React.useRef(new Set<number>());
 
   const login = useLoginSheet();
-  const refreshRef = React.useRef<() => void>(() => undefined);
   /** 登录后续做：先按本人身份查一次，没点过才补点（接口是开关语义） */
   const interactAfterLogin = async (id: number, kind: 'like' | 'favorite'): Promise<void> => {
     try {
@@ -261,7 +260,8 @@ function WallFeedSession({
     } catch {
       toast.show({ message: t(kind === 'like' ? 'screen.campus.write.likeFailed' : 'wall.feed.favoriteFailed'), tone: 'danger' });
     }
-    refreshRef.current();
+    // 登录后信息流按身份重挂，本实例的刷新函数已失效 → 丢掉快照，让在屏的那一份重读
+    client.removeQueries({ queryKey: WALL_SNAPSHOT_KEY });
   };
 
   /**
@@ -314,10 +314,11 @@ function WallFeedSession({
   };
 
   const refresh = () => void load('refresh');
-  refreshRef.current = refresh;
   const append = () => void load('append');
 
   return (
+    <>
+    {login.sheet}
     <ListScreen
       testID={testID}
       data={rows}
@@ -365,5 +366,6 @@ function WallFeedSession({
         />
       )}
     />
+    </>
   );
 }

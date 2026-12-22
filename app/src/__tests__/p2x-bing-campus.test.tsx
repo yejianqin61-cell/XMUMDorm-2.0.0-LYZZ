@@ -332,10 +332,28 @@ describe('树洞列表', () => {
     await waitFor(() => expect(view.getByTestId('campus-row-7-like')).toBeTruthy());
     await fireEvent.press(view.getByTestId('campus-row-7-like'));
     expect(toggleLike).not.toHaveBeenCalled();
-    await waitFor(() => expect(view.getByTestId('campus-row-7-notice')).toBeTruthy());
+    // issue 160：先弹提示层说清原因，再进登录页
+    expect(view.getByText('登录后可以点赞')).toBeTruthy();
     expect(view.getByTestId('campus-row-7-like').props.accessibilityState.selected).toBe(false);
-    await fireEvent.press(view.getByText('登录'));
+    await fireEvent.press(view.getByTestId('login-sheet-login'));
     expect(routerMock.push).toHaveBeenCalledWith('/login');
+  });
+});
+
+describe('万能墙游客互动（issue 160）', () => {
+  it.each(['like', 'save'])('游客点 %s 要弹出登录提示层，不写接口', async (action) => {
+    mockSession.isSignedIn = false;
+    wall.mockResolvedValue({
+      items: [{ id: 7, content: '匿名内容', template_key: 'bigtype', created_at: '2026-10-01T00:00:00Z', like_count: 0, liked: false }],
+      has_older: false,
+      oldest_cursor: null,
+    });
+    const view = await renderApp(<WallFeed />);
+    await waitFor(() => expect(view.getByTestId(`wall-row-7-${action}`)).toBeTruthy());
+    await fireEvent.press(view.getByTestId(`wall-row-7-${action}`));
+    expect(view.getByTestId('login-sheet-login')).toBeTruthy();
+    expect(toggleConfessionLike).not.toHaveBeenCalled();
+    mockSession.isSignedIn = true;
   });
 });
 
