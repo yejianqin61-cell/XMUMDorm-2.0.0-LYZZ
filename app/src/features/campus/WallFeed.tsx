@@ -10,6 +10,7 @@
  * 分页是**服务端窗口游标**（`cursor`/`older`），不是页码 —— 与树洞的 `page` 分页分开维护。
  */
 
+import { tapFeedback } from '@/shared/haptics';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import * as React from 'react';
 import { View } from 'react-native';
@@ -288,6 +289,7 @@ function WallFeedSession({
         if (data?.confession_id !== id || typeof data?.liked !== 'boolean') {
           throw new Error('Invalid like response');
         }
+        if (data.liked) tapFeedback();
         patchRow(id, {
           liked: data.liked,
           ...(typeof data.like_count === 'number' ? { like_count: Math.max(0, data.like_count) } : {}),
@@ -298,6 +300,7 @@ function WallFeedSession({
         if (data?.confession_id !== id || typeof data?.favorited !== 'boolean') {
           throw new Error('Invalid favorite response');
         }
+        if (data.favorited) tapFeedback();
         patchRow(id, { favorited: data.favorited });
       }
     } catch {

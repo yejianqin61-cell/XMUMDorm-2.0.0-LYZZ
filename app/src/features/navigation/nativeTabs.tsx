@@ -23,6 +23,7 @@
  * ⛔ 任何情况下**不得**退回自绘 Tab 栏（宪法 4.3）。
  */
 
+import { tapFeedback } from '@/shared/haptics';
 import * as React from 'react';
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
 
@@ -65,16 +66,13 @@ export function NativeTabBar({
           name={tab.route}
           disabled={tab.isAction}
           accessibilityLabel={labels[tab.key]}
-          listeners={
-            tab.isAction
-              ? {
-                  tabPress: () => {
-                    // 只有动作型格位会走到这里；导航已被 `disabled` 拦下（选中态不变）
-                    onActionPress();
-                  },
-                }
-              : undefined
-          }
+          listeners={{
+            tabPress: () => {
+              tapFeedback('select');
+              // 动作型格位：导航已被 `disabled` 拦下（选中态不变），这里打开发布中心
+              if (tab.isAction) onActionPress();
+            },
+          }}
         >
           <NativeTabs.Trigger.Icon sf={tab.icon.ios} md={tab.icon.android} />
           {tab.key === 'mailbox' && unreadCount > 0 ? (
