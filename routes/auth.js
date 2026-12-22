@@ -55,7 +55,7 @@ function merchantInviteMatches(input) {
 // 功能: 发送邮箱验证码到指定邮箱（@xmu.edu.my）
 router.post('/send-verification-code', async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = campusEmail(req.body.email);
 
     // 验证邮箱格式
     // 修改时间: 2025-01-26
@@ -129,6 +129,56 @@ router.post('/send-verification-code', async (req, res) => {
       status: -1,
       message: '服务器错误，请稍后重试'
     });
+  }
+});
+
+// ============================================
+// 注册验证码核对（#161）：第 1 步只核对，注册时再核对一次并消耗
+// ============================================
+const MAX_CODE_ATTEMPTS = 5;
+// ponytail: 次数记在进程内存（单实例部署够用）；扩到多实例时改成表字段
+const codeAttempts = new Map();
+
+const campusEmail = (value) => String(value || '').trim().toLowerCase();
+const fail = (res, code, message) => res.status(400).json({ status: -1, code, message });
+
+/** 返回 `{ id }` 或 `{ code, message }`；连错 MAX_CODE_ATTEMPTS 次把该验证码作废 */
+async function checkRegisterCode(email, verificationCode) {
+  const rows = await query(
+    `SELECT id, code_hash, expires_at, used_at
+     FROM email_verification_codes
+     WHERE email = ? AND scene = 'register'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [email]
+  );
+  const latest = rows && rows[0];
+  if (!latest) return { code: 'CODE_MISSING', message: '验证码不存在或已过期' };
+  if (latest.used_at) return { code: 'CODE_USED', message: '验证码已被使用，请重新获取' };
+  if (new Date(latest.expires_at).getTime() <= Date.now()) return { code: 'CODE_EXPIRED', message: '验证码已过期，请重新获取' };
+  if (await bcrypt.compare(String(verificationCode), latest.code_hash)) return { id: latest.id };
+  const attempts = (codeAttempts.get(latest.id) || 0) + 1;
+  codeAttempts.set(latest.id, attempts);
+  if (attempts < MAX_CODE_ATTEMPTS) return { code: 'CODE_WRONG', message: '验证码错误' };
+  await query('UPDATE email_verification_codes SET used_at = NOW() WHERE id = ?', [latest.id]);
+  codeAttempts.delete(latest.id);
+  return { code: 'CODE_LOCKED', message: '验证码错误次数过多，请重新获取' };
+}
+
+router.post('/verify-code', async (req, res) => {
+  try {
+    const email = campusEmail(req.body && req.body.email);
+    const verificationCode = req.body && req.body.verification_code;
+    if (!email || !verificationCode) return fail(res, 'CODE_MISSING', '邮箱和验证码不能为空');
+    if (!email.endsWith('@xmu.edu.my')) return fail(res, 'EMAIL_DOMAIN', '邮箱必须是 @xmu.edu.my 格式');
+    const existing = await query('SELECT id FROM users WHERE email = ?', [email]);
+    if (existing.length > 0) return fail(res, 'EMAIL_TAKEN', '该邮箱已被注册');
+    const checked = await checkRegisterCode(email, verificationCode);
+    if (checked.code) return fail(res, checked.code, checked.message);
+    res.status(200).json({ status: 0, message: '验证通过' });
+  } catch (error) {
+    console.error('核对验证码错误:', error);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
   }
 });
 
@@ -262,7 +312,8 @@ router.post('/register', async (req, res) => {
     // 修改时间: 2025-01-26
     // 非商家: { role: 'student', email, username, password, verification_code }
     // 商家: { role: 'merchant', username, password, invite_code }
-    const { role, email, username, password, verification_code, invite_code } = req.body;
+    const { role, username, password, verification_code, invite_code } = req.body;
+    const email = req.body.email ? campusEmail(req.body.email) : req.body.email;
 
     // 2. 验证角色
     // 修改时间: 2025-01-26
@@ -302,45 +353,14 @@ router.post('/register', async (req, res) => {
           message: '请输入邮箱验证码'
         });
       }
-      const rows = await query(
-        `SELECT id, code_hash, expires_at, used_at
-         FROM email_verification_codes
-         WHERE email = ? AND scene = 'register'
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [email]
-      );
-      if (!rows || rows.length === 0) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码不存在或已过期'
-        });
-      }
-      const latest = rows[0];
-      if (latest.used_at) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码已被使用，请重新获取'
-        });
-      }
-      if (new Date(latest.expires_at).getTime() <= Date.now()) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码已过期，请重新获取'
-        });
-      }
-      const ok = await bcrypt.compare(String(verification_code), latest.code_hash);
-      if (!ok) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码错误'
-        });
-      }
+      const latest = await checkRegisterCode(email, verification_code);
+      if (latest.code) return fail(res, latest.code, latest.message);
 
       // 3.4 验证密码强度
       if (password.length < 6) {
         return res.status(400).json({
           status: -1,
+          code: 'PASSWORD_SHORT',
           message: '密码长度至少为6个字符'
         });
       }
@@ -355,6 +375,7 @@ router.post('/register', async (req, res) => {
       if (existingEmail.length > 0) {
         return res.status(400).json({
           status: -1,
+          code: 'EMAIL_TAKEN',
           message: '该邮箱已被注册'
         });
       }
@@ -369,6 +390,7 @@ router.post('/register', async (req, res) => {
       if (existingUsername.length > 0) {
         return res.status(400).json({
           status: -1,
+          code: 'USERNAME_TAKEN',
           message: '该用户名已被使用'
         });
       }

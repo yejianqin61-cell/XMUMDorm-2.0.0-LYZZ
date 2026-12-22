@@ -78,6 +78,20 @@ export async function sendVerificationCode(email) {
 }
 
 /**
+ * 注册第 1 步：只核对验证码（不消耗，#161）。失败时带服务端的 `code`。
+ * @returns {Promise<{ success: boolean, code?: string, message?: string }>}
+ */
+export async function verifyRegisterCode(email, verificationCode) {
+  const data = await requestRaw('/api/auth/verify-code', {
+    method: 'POST',
+    body: { email, verification_code: verificationCode },
+    skipAuth: true,
+  });
+  if (data.status === 0) return { success: true };
+  return { success: false, code: typeof data.code === 'string' ? data.code : undefined, message: messageFromRaw(data) };
+}
+
+/**
  * 发送重置密码验证码
  * @param {string} email
  * @returns {Promise<{ success: boolean, message?: string, verificationCode?: string }>}
