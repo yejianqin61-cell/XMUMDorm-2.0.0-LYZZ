@@ -19,15 +19,17 @@ import { stripComments } from './helpers/sourceScan';
 import { zh } from '@/i18n';
 import { SessionProvider } from '@/features/auth/session';
 import { SessionGate, SessionSplash } from '@/features/auth/SessionGate';
+import { takeAfterLogin } from '@/features/auth/afterLogin';
 import { PROTECTED_ROUTE_PREFIXES, loginNoticeKeyFor, resolveGateAction, routeRequiresAuth } from '@/features/auth/gate';
 
 jest.mock('expo-router', () => {
-  const state = { replaced: [] as unknown[], pathname: '/' };
+  const state = { replaced: [] as unknown[], pathname: '/', params: {} as Record<string, string>, pushed: [] as unknown[] };
   return {
     __state: state,
     usePathname: () => state.pathname,
+    useGlobalSearchParams: () => state.params,
     useRouter: () => ({
-      push: jest.fn(),
+      push: (target: unknown) => state.pushed.push(target),
       replace: (target: unknown) => state.replaced.push(target),
       back: jest.fn(),
       canGoBack: () => true,
@@ -35,7 +37,7 @@ jest.mock('expo-router', () => {
   };
 });
 
-const routerState = require('expo-router').__state as { replaced: unknown[]; pathname: string };
+const routerState = require('expo-router').__state as { replaced: unknown[]; pathname: string; params: Record<string, string>; pushed: unknown[] };
 
 const SRC_ROOT = path.resolve(__dirname, '..');
 const readSrc = (rel: string): string => fs.readFileSync(path.join(SRC_ROOT, rel), 'utf8');
@@ -133,6 +135,25 @@ describe('P2C2-01 A-01 启动与会话水合', () => {
       expect(view.queryByTestId('session-splash')).toBeNull();
       // 未登录 + 要身份的路由 → 送去登录页
       await waitFor(() => expect(routerState.replaced).toContain('/login'));
+    });
+  });
+
+  describe('C-20 · 深链登录后回原页', () => {
+    it('游客打开受保护页：记下路径与查询参数，登录后回去', async () => {
+      routerState.replaced.length = 0;
+      routerState.pushed.length = 0;
+      routerState.pathname = '/mailbox/chat/3';
+      routerState.params = { id: '3', from: 'push' };
+      takeAfterLogin();
+      await renderApp(
+        <SessionProvider>
+          <SessionGate topInset={24} bottomInset={48} />
+        </SessionProvider>
+      );
+      await waitFor(() => expect(routerState.replaced).toContain('/login'));
+      takeAfterLogin()?.();
+      expect(routerState.pushed).toEqual(['/mailbox/chat/3?from=push']);
+      routerState.params = {};
     });
   });
 
