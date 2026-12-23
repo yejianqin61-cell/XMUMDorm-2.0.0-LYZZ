@@ -125,3 +125,22 @@ export function listMyChatThreads(params = {}) {
   return get(`/api/marketplace/chat/threads${query ? `?${query}` : ''}`);
 }
 
+
+// =========================
+// 留言与点赞（#176）
+// =========================
+export function getMarketplaceComments(itemId) {
+  return get(`/api/marketplace/items/${itemId}/comments`);
+}
+
+export function postMarketplaceComment(itemId, content) {
+  return post(`/api/marketplace/items/${itemId}/comments`, { content });
+}
+
+export function deleteMarketplaceComment(commentId) {
+  return del(`/api/marketplace/comments/${commentId}`);
+}
+
+export function toggleMarketplaceLike(itemId) {
+  return post(`/api/marketplace/items/${itemId}/like`, {});
+}
