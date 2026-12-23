@@ -480,6 +480,9 @@ export const zh = {
   // ── 广场「今日」tab（2026-10-18）────────────────────────────────────
   'square.today.courses': '今日课表',
   'square.today.ongoing': '进行中',
+  'square.today.remaining': '还剩 {n} 分钟',
+  'square.today.startsInMinutes': '{n} 分钟后',
+  'square.today.startsInHours': '{n} 小时后',
   'square.today.checkin': '去签到',
   'square.today.title': '今天',
   'square.today.hot': '校园在热议',

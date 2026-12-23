@@ -142,4 +142,30 @@ describe('P3A6 今日 pane', () => {
     expect(view.getByTestId('today-courses-loading')).toBeTruthy();
     expect(view.queryByText('今天没有课')).toBeNull();
   });
+
+  it('游客：登录引导之外，今天截止的作业仍排在时间轴上', async () => {
+    mockTimetable = { week: null, source: null, loading: false, error: { kind: 'signin', target: '课表' }, reload: jest.fn() };
+    mockAgenda = { synced: true, deadlines: [deadline('Lab 4', Date.now())] };
+    const view = await renderApp(<TodayPane />);
+    expect(view.getByTestId('today-courses-signin')).toBeTruthy();
+    expect(view.getByTestId('today-deadline-0')).toBeTruthy();
+  });
+
+  it('进行中显示剩余分钟，下一节显示多久后开始', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask', 'nextTick'] });
+    jest.setSystemTime(new Date('2026-11-26T02:12:00Z'));
+    try {
+      mockTimetable.week = weekWith([
+        { ...meeting('10:00:00', 'CS101'), endTime: '11:00:00' },
+        meeting('12:30:00', 'CS102'),
+        meeting('18:00:00', 'CS103'),
+      ]);
+      const view = await renderApp(<TodayPane />);
+      expect(view.getByText('进行中 · 还剩 48 分钟')).toBeTruthy();
+      expect(view.getByText(/2 小时后/)).toBeTruthy();
+      expect(view.queryByText(/8 小时后/)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

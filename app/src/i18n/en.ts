@@ -472,6 +472,9 @@ export const en: Record<MessageKey, string> = {
   'square.module.clubs': 'Clubs',
   // Square "Today" tab (2026-10-18)
   'square.today.ongoing': 'Now',
+  'square.today.remaining': '{n} min left',
+  'square.today.startsInMinutes': 'in {n} min',
+  'square.today.startsInHours': 'in {n} h',
   'square.today.checkin': 'Check in',
   'square.today.title': 'Today',
   'square.today.hot': 'Trending',
