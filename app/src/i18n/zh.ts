@@ -382,6 +382,7 @@ export const zh = {
   'auth.sheet.follow': '关注',
   'auth.sheet.join': '报名',
   'auth.sheet.comment': '评论',
+  'auth.sheet.claim': '接单',
   'auth.sheet.chat': '私信',
   'auth.showPassword': '显示密码',
   'auth.hidePassword': '隐藏密码',

@@ -170,3 +170,10 @@ it('跑腿列表卸载时解绑查询缓存订阅',async()=>{
   expect(unsubscribe).toHaveBeenCalledTimes(1);
  }finally{subscribe.mockRestore();}
 });
+it('详情有状态步进；游客点接单先看到登录面板，不调用接口',async()=>{
+ mockSession.isSignedIn=false;detail.mockResolvedValue({...full,contactInfo:'',contactHidden:true});
+ const v=await renderApp(<ErrandDetailScreen errandId="2"/>);await waitFor(()=>expect(v.getByTestId('errand-claim-signin')).toBeTruthy());
+ expect(v.getByTestId('errand-step-open-current')).toBeTruthy();
+ await fireEvent.press(v.getByTestId('errand-claim-signin'));
+ expect(v.getByTestId('login-sheet-login')).toBeTruthy();expect(take).not.toHaveBeenCalled();
+});

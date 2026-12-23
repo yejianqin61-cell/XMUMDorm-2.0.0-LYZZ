@@ -374,6 +374,7 @@ export const en: Record<MessageKey, string> = {
   'auth.sheet.follow': 'follow',
   'auth.sheet.join': 'sign up',
   'auth.sheet.comment': 'comment',
+  'auth.sheet.claim': 'claim tasks',
   'auth.sheet.chat': 'message',
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
