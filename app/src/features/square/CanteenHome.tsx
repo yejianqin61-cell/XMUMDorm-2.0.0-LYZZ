@@ -26,7 +26,15 @@ import { CanteenRankings } from './CanteenRankings';
 import { PickResultCard, type PickedMeal } from './PickResultCard';
 import type { RankingTab } from './canteenRankingModel';
 
-export function CanteenHome({ embedded = false, rankingTabs = [{ key: 'hotProducts', labelKey: 'canteen.dishes' }] }: { embedded?: boolean; rankingTabs?: readonly RankingTab[] } = {}): React.ReactElement {
+const ALL_RANKINGS: readonly RankingTab[] = [
+  { key: 'hotProducts', labelKey: 'canteen.ranking.hotProducts' },
+  { key: 'topShops', labelKey: 'canteen.ranking.topShops' },
+  { key: 'busyShops', labelKey: 'canteen.ranking.busyShops' },
+  { key: 'newProducts', labelKey: 'canteen.ranking.newProducts' },
+  { key: 'activeUsers', labelKey: 'canteen.ranking.activeUsers' },
+];
+
+export function CanteenHome({ embedded = false, rankingTabs = ALL_RANKINGS }: { embedded?: boolean; rankingTabs?: readonly RankingTab[] } = {}): React.ReactElement {
   const badge = useMailboxBadge();
   const theme = useTheme();
   const { t } = useI18n();
@@ -44,6 +52,8 @@ export function CanteenHome({ embedded = false, rankingTabs = [{ key: 'hotProduc
         key: String(region.id),
         label: region.name,
         icon: MapPin,
+        // 区域没有配图：用区域代号做字母牌（原型 Canteen）；代号太长就取名称首字
+        glyph: region.code && region.code.length <= 2 ? region.code.toUpperCase() : region.name.slice(0, 1),
         onPress: () =>
           router.push({ pathname: '/canteen/region/[id]', params: { id: String(region.id), name: region.name } }),
       })),
@@ -75,7 +85,6 @@ export function CanteenHome({ embedded = false, rankingTabs = [{ key: 'hotProduc
     <FeatureScreen embedded={embedded} testID="screen-canteen" titleKey="canteen.title" bottomMode="own" {...badge}>
       <FoodArticleFeed header={<View style={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
         <SearchField testID="canteen-home-search" appearance="full" value={query} onChangeText={setQuery} placeholder={t('canteen.search.placeholder')} clearLabel={t('action.clear')} onSubmit={() => router.push({ pathname: '/canteen/search', params: { query: query.trim() } })} />
-        <CanteenRankings tabs={rankingTabs} />
         {regions.stale ? <OfflineBanner testID="canteen-stale" variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={regions.reload} /> : null}
         {regions.loading && regions.data === null ? (
           <LoadingState testID="canteen-loading" />
@@ -92,7 +101,7 @@ export function CanteenHome({ embedded = false, rankingTabs = [{ key: 'hotProduc
         ) : (
           <>
             <SectionHeader title={t('canteen.regions')} />
-            <QuickActionGrid testID="canteen-regions" actions={actions} />
+            <QuickActionGrid testID="canteen-regions" actions={actions} columns={Math.min(actions.length, 5)} />
           </>
         )}
 
@@ -102,12 +111,13 @@ export function CanteenHome({ embedded = false, rankingTabs = [{ key: 'hotProduc
         <Button
           testID="canteen-pick"
           label={t('canteen.pick')}
-          variant="secondary"
+          variant="primary"
           loading={picking}
           onPress={() => {
             void pickForMe();
           }}
         />
+        <CanteenRankings tabs={rankingTabs} />
       </View>} />
     </FeatureScreen>
   );
