@@ -988,6 +988,11 @@ async function resolveContentUrl(targetType, targetId) {
         return { url: `/about/club/post/${id}`, label: labels.club_post };
       case 'marketplace':
         return { url: `/about/second-hand/item/${id}`, label: labels.marketplace };
+      case 'marketplace_comment': {
+        const mc = await query('SELECT item_id FROM marketplace_item_comments WHERE id = ?', [id]);
+        const itemId = mc[0]?.item_id;
+        return { url: itemId ? `/about/second-hand/item/${itemId}` : null, label: itemId ? `二手留言 → 商品#${itemId}` : '二手留言' };
+      }
       case 'errand':
         return { url: `/about/errands/${id}`, label: labels.errand };
       case 'handbook_article':
@@ -1180,6 +1185,14 @@ const CONTENT_MODULES = {
     listFields: 'mi.id, mi.title, u.username, mi.created_at, mi.deleted_at, mi.status',
     listOrder: 'mi.created_at DESC',
     tableAlias: 'mi',
+    hasComments: true,
+    commentTable: 'marketplace_item_comments',
+    commentIdField: 'id',
+    commentParentField: 'item_id',
+    commentUserField: 'user_id',
+    commentContentField: 'content',
+    commentTimeField: 'created_at',
+    commentDeletedField: 'deleted_at',
   },
   errand: {
     label: '跑腿帖子',
@@ -1328,7 +1341,7 @@ router.get('/contents/:module/:id', async (req, res) => {
          ORDER BY ${cAlias}.${mod.commentTimeField} DESC
          LIMIT 100`,
         commentParams
-      );
+      ).catch((e) => { if (e.code === 'ER_NO_SUCH_TABLE') return []; throw e; });
     }
 
     res.json({ status: 0, data: { ...item, comments, moduleLabel: mod.label } });

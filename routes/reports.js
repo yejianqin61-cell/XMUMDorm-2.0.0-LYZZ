@@ -30,7 +30,7 @@ router.post('/', authenticateToken, async (req, res) => {
 
     const validTargets = [
       'post', 'comment', 'product_comment', 'club_activity', 'club_post',
-      'marketplace', 'errand', 'handbook_article', 'handbook_comment',
+      'marketplace', 'marketplace_comment', 'errand', 'handbook_article', 'handbook_comment',
       'trending_post', 'campus_post',
       'trending_comment', 'campus_comment', 'club_comment',
       'confession', 'confession_comment',
@@ -138,6 +138,9 @@ async function findReportedUser(targetType, targetId) {
       break;
     case 'marketplace':
       sql = 'SELECT seller_user_id AS user_id FROM marketplace_items WHERE id = ?';
+      break;
+    case 'marketplace_comment':
+      sql = 'SELECT user_id FROM marketplace_item_comments WHERE id = ?';
       break;
     case 'errand':
       sql = 'SELECT owner_user_id AS user_id FROM errands WHERE id = ?';
