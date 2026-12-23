@@ -116,7 +116,8 @@ it('想要响应缺少计数时重读详情，不重复切换',async()=>{
 it('游客想要只提示登录，不调用写接口',async()=>{
  mockSession.isSignedIn=false;detail.mockResolvedValue({...full,actions:{want:false}});
  const v=await renderApp(<MarketDetailScreen itemId="1"/>);await waitFor(()=>expect(v.getByTestId('market-want')).toBeTruthy());
- await fireEvent.press(v.getByTestId('market-want'));expect(v.getByText('登录后操作')).toBeTruthy();expect(want).not.toHaveBeenCalled();
+ await fireEvent.press(v.getByTestId('market-want'));// issue 160：先弹提示层说清原因
+ expect(v.getByText('登录后可以标记想要')).toBeTruthy();expect(v.getByTestId('login-sheet-login')).toBeTruthy();expect(want).not.toHaveBeenCalled();
 });
 it('切换分类后旧请求晚到不会覆盖新分类',async()=>{
  let finish:(x:unknown)=>void=()=>{};list.mockReturnValueOnce(new Promise(r=>{finish=r;})).mockResolvedValue({list:[{...row,id:2}],hasMore:false});

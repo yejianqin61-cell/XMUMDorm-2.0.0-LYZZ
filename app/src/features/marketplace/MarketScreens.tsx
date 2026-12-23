@@ -1,4 +1,6 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
+import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import {View} from 'react-native';
@@ -123,7 +125,8 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
  React.useEffect(()=>{void load();return()=>{epoch.current++;};},[load]);
  React.useEffect(()=>{setReportOpen(false);setReportReason(null);setReportDetail('');},[itemId]);
  React.useEffect(()=>{if(report.state==='success'){setReportOpen(false);toast.show({message:t('screen.campus.report.success'),tone:'success'});}},[report.state,t,toast]);
- const toggle=async()=>{if(!item||lock.current)return;if(uncertain.current){await load();return;}if(!session.isSignedIn){setNotice('login');return;}if(!item.canWant){setNotice('denied');return;}
+ const login=useLoginSheet();const loadRef=React.useRef(load);loadRef.current=load;
+ const toggle=async()=>{if(!item||lock.current)return;if(uncertain.current){await load();return;}if(!session.isSignedIn){login.ask('auth.sheet.want',()=>void resumeIfOff(async()=>readMarketDetail(await getMarketplaceItemDetail(item.id)).want,()=>toggleMarketplaceWant(item.id),()=>loadRef.current()));return;}if(!item.canWant){setNotice('denied');return;}
   lock.current=true;setBusy(true);setNotice(null);const request=epoch.current;
   try{const data=await toggleMarketplaceWant(item.id);if(request!==epoch.current)return;if(typeof data?.want!=='boolean')throw new Error('Invalid want response');setItem(current=>current?{...current,want:data.want}:null);setCount(safeCount(data.wants_count));
    if(safeCount(data.wants_count)===null){try{const raw=await getMarketplaceItemDetail(item.id);const refreshed=readMarketDetail(raw);if(request===epoch.current&&refreshed.id===item.id){setItem(refreshed);setCount(safeCount(raw.wants_count));}}catch{/* Successful toggle is not repeated if count refresh fails. */}}
@@ -156,6 +159,6 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
    <View testID="market-transaction-actions"><Button testID="market-want" disabled={busy} label={`${t(item.want?'screen.market.wanted':'screen.market.want')} · ${count??'—'}`} onPress={()=>void toggle()}/>
    {item.canMarkSold?<Button testID="market-mark-sold" disabled={busy} label={t('screen.market.markSold')} onPress={()=>void markSold()}/>:null}
    {item.canEdit?<Button testID="market-edit" disabled={busy} label={t('screen.market.edit')} onPress={()=>router.push(`/market/${item.id}/edit` as never)}/>:null}
-   {notice==='login'?<Button label={t('screen.market.login')} onPress={()=>router.push('/login')}/>:notice?<Text role="body">{t(notice==='denied'?'screen.market.denied':'screen.market.failed')}</Text>:null}</View>{block.dialog}{reportPanel}</>:null}
+   {notice==='login'?<Button label={t('screen.market.login')} onPress={()=>router.push('/login')}/>:notice?<Text role="body">{t(notice==='denied'?'screen.market.denied':'screen.market.failed')}</Text>:null}</View>{block.dialog}{reportPanel}{login.sheet}</>:null}
   labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
 }
