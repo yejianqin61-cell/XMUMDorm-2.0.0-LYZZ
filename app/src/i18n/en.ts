@@ -364,7 +364,6 @@ export const en: Record<MessageKey, string> = {
   'auth.identifier': 'School email',
   'auth.password': 'Password',
   'auth.login': 'Sign in',
-  'auth.tagline': 'Classes, canteen and marketplace in one place',
   'auth.sheet.title': 'Sign in to {action}',
   'auth.sheet.publish': 'post',
   'auth.sheet.review': 'write a review',
