@@ -20,15 +20,14 @@ it('offers a labelled heart favorite action with a visible state', async () => {
   expect(view.getByTestId('favorite-heart-glyph').props.fill).toBe('none');
   expect(view.getByTestId('dish-favorite').props.accessibilityLabel).toBe('收藏');
 });
-it('renders the actions bar in the screen footer slot, outside the scrolling content', async () => {
+it('puts the favorite heart by the name and floats the review button over the content', async () => {
   const view = await renderApp(<DishDetail />);
   await waitFor(() => expect(view.getByText('Rice')).toBeTruthy());
-  expect(within(view.getByTestId('screen-footer')).getByTestId('dish-actions-footer')).toBeTruthy();
-  expect(within(view.getByTestId('dish-scroll')).queryByTestId('dish-actions-footer')).toBeNull();
-  expect(view.queryByTestId('dish-actions-overlay')).toBeNull();
+  expect(within(view.getByTestId('dish-scroll')).getByTestId('dish-favorite')).toBeTruthy();
+  expect(within(view.getByTestId('dish-scroll')).queryByTestId('dish-review')).toBeNull();
+  expect(view.getByTestId('dish-review').props.accessibilityLabel).toBeTruthy();
   const scrollStyle = StyleSheet.flatten(view.getByTestId('dish-scroll').props.contentContainerStyle);
-  expect(scrollStyle.paddingBottom).toBeUndefined();
-  expect(scrollStyle.padding).toBeTruthy();
+  expect(scrollStyle.paddingBottom).toBeGreaterThan(0);
   expect(view.getByTestId('dish-images-placeholder')).toBeTruthy();
 });
 it('keeps dish images readable when one image fails to load', async () => {

@@ -4,9 +4,11 @@ import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import Heart from 'lucide-react-native/icons/heart';
+import Pencil from 'lucide-react-native/icons/pencil';
 import { IconButton } from '@/components/ui/IconButton';
 import { Text } from '@/components/ui/Text';
-import { Button } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { Pressable } from '@/components/ui/Pressable';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { useSession } from '@/features/auth/session';
 import { timetableIdentity } from '@/features/tools/cacheIdentity';
@@ -18,13 +20,12 @@ import { addFavoriteProduct, removeFavoriteProduct, getProductFavoriteStatus } f
 import { invalidateCanteen } from './canteenCache';
 
 /** Private favorite reads stay separate from the public dish cache. */
-export function DishActions({ productId }: { productId: number }): React.ReactElement {
+export function DishActions({ productId, children }: { productId: number; children?: React.ReactNode }): React.ReactElement {
   const session = useSession();
-  return <OwnedDishActions key={`${productId}:${timetableIdentity().epoch}:${session.status}`} productId={productId} />;
+  return <OwnedDishActions key={`${productId}:${timetableIdentity().epoch}:${session.status}`} productId={productId}>{children}</OwnedDishActions>;
 }
-function OwnedDishActions({ productId }: { productId: number }): React.ReactElement {
+function OwnedDishActions({ productId, children }: { productId: number; children?: React.ReactNode }): React.ReactElement {
   const session = useSession();
-  const router = useRouter();
   const { t } = useI18n();
   const theme = useTheme();
   const [favorited, setFavorited] = React.useState<boolean | null>(null);
@@ -85,16 +86,11 @@ function OwnedDishActions({ productId }: { productId: number }): React.ReactElem
       if (active()) setError({ ...toToolsError(failure, auth), target: t('canteen.favorite.title'), params: { rule: t('canteen.favorite.serverRule') } });
     } finally { writeBusy.current = false; if (active() && !rereading) setBusy(false); }
   };
-  const writeReview = () => {
-    const open = () => router.push({ pathname: '/canteen/review/[id]', params: { id: String(productId) } });
-    if (session.status === 'signedIn') { open(); return; }
-    login.ask('auth.sheet.review', open);
-  };
   const FavoriteHeart = React.useCallback((props: React.ComponentProps<typeof Heart>) => <Heart {...props} fill={favorited ? props.color : 'none'} />, [favorited]);
   return <View style={{ gap: theme.space('space_2') }}>
     {login.sheet}
-    <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
-      <Button testID="dish-review" label={t('canteen.review.submit')} disabled={session.status === 'restoring'} onPress={writeReview} />
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space('space_2') }}>
+      <View style={{ flex: 1, minWidth: 0 }}>{children}</View>
       <View style={{ alignItems: 'center' }}>
         <IconButton testID="dish-favorite" Icon={FavoriteHeart} disabled={busy || session.status === 'restoring' || (session.status === 'signedIn' && favorited === null)} accessibilityLabel={t(favorited ? 'canteen.favorite.remove' : 'canteen.favorite.add')} onPress={() => void toggle()} />
         <Text role="caption" colorToken="text-secondary">{t(favorited ? 'canteen.favorite.remove' : 'canteen.favorite.add')}</Text>
@@ -102,4 +98,29 @@ function OwnedDishActions({ productId }: { productId: number }): React.ReactElem
     </View>
     {error ? <ErrorState testID="dish-favorite-error" error={error} onAction={() => setNonce((value) => value + 1)} /> : null}
   </View>;
+}
+
+/** 右下角悬浮「写点评」（原型 Dish）。这是本页动作，不是发布入口。 */
+export function DishReviewButton({ productId }: { productId: number }): React.ReactElement {
+  const session = useSession();
+  const router = useRouter();
+  const { t } = useI18n();
+  const theme = useTheme();
+  const login = useLoginSheet();
+  const writeReview = () => {
+    const open = () => router.push({ pathname: '/canteen/review/[id]', params: { id: String(productId) } });
+    if (session.status === 'signedIn') { open(); return; }
+    login.ask('auth.sheet.review', open);
+  };
+  const size = theme.space('space_12') + theme.space('space_2');
+  return <>
+    {login.sheet}
+    <View pointerEvents="box-none" style={{ position: 'absolute', right: theme.space('space_4'), bottom: theme.space('space_4') }}>
+      <Pressable testID="dish-review" accessibilityLabel={t('canteen.review.submit')} disabled={session.status === 'restoring'} onPress={writeReview}
+        style={{ width: size, height: size, borderRadius: theme.radius('radius_full'), backgroundColor: theme.color['action-accent'].value,
+          borderWidth: theme.borderWidth('border_width_brutal'), borderColor: theme.color['border-strong'].value }}>
+        <Icon source={Pencil} size="large" tint="onAccent" />
+      </Pressable>
+    </View>
+  </>;
 }
