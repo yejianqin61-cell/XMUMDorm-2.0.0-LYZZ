@@ -1,5 +1,6 @@
 import * as React from 'react';
 
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { Button } from '@/components/ui/Button';
 import { CommentComposer } from '@/components/ui/CommentComposer';
 import type { CommentNode } from '@/components/ui/CommentThread';
@@ -82,6 +83,7 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
   const { t } = useI18n();
   const router = useRouter();
   const session = useSession();
+  const login = useLoginSheet();
   const [nodes, setNodes] = React.useState<CommentNode[]>([]);
   const [draft, setDraft] = React.useState('');
   const [reply, setReply] = React.useState<CommentNode | null>(null);
@@ -136,7 +138,8 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
     const parent = replyRef.current;
     if (!content || locked.current.send) return;
     if (!session.isSignedIn) {
-      setNotice('login');
+      // 草稿留在框里，登录后由本人再发
+      login.ask('auth.sheet.comment');
       return;
     }
     const request = epoch.current;
@@ -169,10 +172,11 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
         setSending(false);
       }
     }
-  }, [session, target, targetId]);
+  }, [session, target, targetId, login.ask]);
 
   const body = (
     <>
+      {login.sheet}
       {notice === 'login' ? <Button label={t('screen.campus.write.login')} onPress={() => router.push('/login' as never)} /> : null}
       {notice === 'denied' ? <Text role="body">{t('screen.campus.write.denied')}</Text> : null}
       {notice === 'sendFailed' ? <Text role="body">{t('screen.campus.write.sendFailed')}</Text> : null}

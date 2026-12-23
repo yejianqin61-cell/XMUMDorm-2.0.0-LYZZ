@@ -114,7 +114,9 @@ export function OtpInput({
           style={{
             // 保留完整原生命中区域；只隐藏文字，不能把输入框缩小或整体透明化。
             ...StyleSheet.absoluteFill,
-            color: 'transparent',
+            // Android 新架构把全零的 `transparent` 当成"没设颜色"，首格会叠出一串小号数字；
+            // 用带 RGB 分量的零透明度颜色（值不为 0）才真的看不见
+            color: `${theme.color['text-primary'].value}00`,
             backgroundColor: 'transparent',
           }}
         />

@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
+import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import { Button } from '@/components/ui/Button';
 import { CommentComposer } from '@/components/ui/CommentComposer';
 import type { CommentNode } from '@/components/ui/CommentThread';
@@ -7,7 +9,7 @@ import { useListPagination } from '@/components/ui/ListScreen';
 import { useRouter } from 'expo-router';
 import { useSession } from '@/features/auth/session';
 import { useI18n } from '@/i18n';
-import { createHandbookComment, listHandbookComments, toggleHandbookLike } from '../../../../shared/api/handbook';
+import { createHandbookComment, getHandbookArticleDetail, listHandbookComments, toggleHandbookLike } from '../../../../shared/api/handbook';
 
 type GuideArticle = { id: number; viewer?: { liked?: boolean }; liked?: boolean; likes_count?: number; comment_count?: number };
 type RawComment = { id?: unknown; content?: unknown; parent_id?: unknown; created_at?: unknown; author?: { nickname?: unknown; username?: unknown }; replies?: unknown };
@@ -56,9 +58,14 @@ export function useGuideActions(article: GuideArticle | null) {
   dispatch({ type: 'append:success', hasMore: false }); void loadComments();
   return () => { ++epoch.current; };
  }, [article, dispatch, loadComments]);
- const requiresLogin = () => { if (session.isSignedIn) return true; setNotice('login'); return false; };
+ const login = useLoginSheet();
+ const likeAfterLogin = (id: number) => void resumeIfOff(
+  async () => { const row = (await getHandbookArticleDetail(id)) as GuideArticle | null; return row?.viewer?.liked ?? row?.liked; },
+  async () => { const result = await toggleHandbookLike(id); setLiked(result?.liked === true); setLikeCount(asCount(result?.likes_count)); }
+ );
  const toggleLike = async () => {
-  if (!article || busy.current.like || !requiresLogin()) return;
+  if (!article || busy.current.like) return;
+  if (!session.isSignedIn) { login.ask('auth.sheet.like', () => likeAfterLogin(article.id)); return; }
   busy.current.like = true; const request = epoch.current; setNotice(null);
   try { const result = await toggleHandbookLike(article.id); if (request !== epoch.current) return;
    if (result?.article_id !== article.id || typeof result?.liked !== 'boolean') throw new Error('Invalid handbook like response');
@@ -67,7 +74,8 @@ export function useGuideActions(article: GuideArticle | null) {
   finally { if (request === epoch.current) busy.current.like = false; }
  };
  const send = async () => {
-  const content = draft.trim(); if (!article || busy.current.send || !requiresLogin() || !content) return;
+  const content = draft.trim(); if (!article || busy.current.send || !content) return;
+  if (!session.isSignedIn) { login.ask('auth.sheet.comment'); return; }
   busy.current.send = true; const request = epoch.current; const target = reply; setSending(true); setNotice(null);
   try { const payload = target ? { content, parent_id: Number(target.id) } : { content }; const result = await createHandbookComment(article.id, payload);
    if (request !== epoch.current) return; const node = asNode(result, target ? Number(target.id) : null);
@@ -76,6 +84,7 @@ export function useGuideActions(article: GuideArticle | null) {
   finally { if (request === epoch.current) { busy.current.send = false; setSending(false); } }
  };
  const body = <>
+  {login.sheet}
   {notice === 'login' ? <Button label={t('screen.campus.write.login')} onPress={() => router.push('/login' as never)} /> : null}
   {notice === 'likeFailed' ? <Text role="body">{t('screen.campus.write.likeFailed')}</Text> : null}
   {notice === 'sendFailed' ? <Text role="body">{t('screen.campus.write.sendFailed')}</Text> : null}

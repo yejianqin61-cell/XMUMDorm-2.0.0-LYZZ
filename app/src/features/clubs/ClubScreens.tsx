@@ -1,4 +1,6 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
+import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import { toAppError } from '@/i18n/toAppError';
 import type { AppError } from '@/i18n/errors';
 import * as React from 'react';
@@ -25,7 +27,7 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import type { MessageKey } from '@/i18n';
 import { DetailScreen } from '@/proto/P3';
-import { addClubMember, deleteClubActivity, deleteClubPost, getActivityDetail, getClubPostDetail, getClubProfile, listClubs, listMyClubs, removeClubMember } from '../../../../shared/api/clubs';
+import { toggleClubFollow, toggleClubLike, addClubMember, deleteClubActivity, deleteClubPost, getActivityDetail, getClubPostDetail, getClubProfile, listClubs, listMyClubs, removeClubMember } from '../../../../shared/api/clubs';
 import { readClubActivityDetail, readClubPage, readClubPostDetail, readClubProfile, CLUB_CATEGORIES, type ClubActivityDetail, type ClubCategory, type ClubPostDetail, type ClubProfile, type ClubSummary } from './model';
 import { useClubActivityRegistration, type ClubActivityRegistrationState } from './useClubActivityRegistration';
 import { useClubComments } from './useClubComments';
@@ -247,6 +249,19 @@ export function ClubProfileScreen({ clubId }: { clubId: string }): React.ReactEl
     void load();
   }, [load]);
 
+  const session = useSession();
+  const login = useLoginSheet();
+  const loadRef = React.useRef(load);
+  loadRef.current = load;
+  const toggleFollow = (): void => {
+    if (session.isSignedIn) void follow.toggle();
+    else if (id !== null) login.ask('auth.sheet.follow', () => void resumeIfOff(
+      async () => readClubProfile(await getClubProfile(id)).basicInfo.viewer.following,
+      () => toggleClubFollow(id),
+      () => loadRef.current()
+    ));
+  };
+
   const backToDiscovery = (): void => router.replace('/clubs' as never);
   if (id === null) {
     return (
@@ -278,8 +293,9 @@ export function ClubProfileScreen({ clubId }: { clubId: string }): React.ReactEl
           testID="club-profile-follow"
           label={t(follow.following ? 'clubs.unfollow' : 'clubs.follow')}
           disabled={follow.state === 'working'}
-          onPress={() => void follow.toggle()}
+          onPress={toggleFollow}
         />
+        {login.sheet}
         <ClubActionNotice state={follow.state} testID="club-profile-follow-notice" onLogin={() => router.push('/login')} />
         {joinInfo.contactText ? <Text role="body">{joinInfo.contactText}</Text> : null}
         <Text role="caption">{t('clubs.members', { n: members.length })}</Text>
@@ -499,6 +515,17 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
     finally { setLoading(false); }
   }, [id]);
   React.useEffect(() => { void load(); }, [load]);
+  const login = useLoginSheet();
+  const loadRef = React.useRef(load);
+  loadRef.current = load;
+  const toggleLike = (): void => {
+    if (session.isSignedIn) void like.toggle();
+    else if (id !== null) login.ask('auth.sheet.like', () => void resumeIfOff(
+      async () => readClubActivityDetail(await getActivityDetail(id)).viewer.liked,
+      () => toggleClubLike('activity', id),
+      () => loadRef.current()
+    ));
+  };
   const back = (): void => {
     if (router.canGoBack()) router.back();
     else router.replace(detail ? `/clubs/${detail.clubId}` as never : '/clubs' as never);
@@ -522,10 +549,14 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
       author={{ kind: 'named', name: detail.clubName }}
       metaLabel={detail.time ?? undefined}
       onBack={back}
-      onToggleLike={() => void like.toggle()}
+      onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}
       hero={detail.images.length > 0 ? <MediaGrid testID="club-activity-media" variant="hero" uris={detail.images} /> : undefined}
-      body={<><ClubActionNotice state={like.state} testID="club-like-notice" onLogin={() => router.push('/login')} /><Text role="body">{detail.summary}</Text><Button testID="club-activity-registration" label={t(current.registered ? 'clubs.cancelRegistration' : 'clubs.register')} loading={registration.state === 'working'} onPress={() => void (current.registered ? registration.cancel() : registration.register())} /><Text testID="club-activity-registration-count" role="caption" colorToken="text-muted">{t('clubs.registrationCount', { n: current.count })}</Text><ClubActionNotice state={registration.state} testID="club-activity-registration-notice" onLogin={() => router.push('/login')} />{detail.viewer.canManage ? <><Button testID="club-activity-export-registrations" label={t('clubs.exportRegistrations')} loading={exporting} onPress={() => void exportRegistrations()} />{exportFailed ? <Text role="body" colorToken="text-danger">{t('clubs.exportFailed')}</Text> : null}</> : null}{comments.body}</>}
+      body={<>{login.sheet}<ClubActionNotice state={like.state} testID="club-like-notice" onLogin={() => router.push('/login')} /><Text role="body">{detail.summary}</Text><Button testID="club-activity-registration" label={t(current.registered ? 'clubs.cancelRegistration' : 'clubs.register')} loading={registration.state === 'working'} onPress={() => {
+        // 报名是承诺类操作：只说明原因，登录后回到本页由本人再点
+        if (!session.isSignedIn) login.ask('auth.sheet.join');
+        else void (current.registered ? registration.cancel() : registration.register());
+      }} /><Text testID="club-activity-registration-count" role="caption" colorToken="text-muted">{t('clubs.registrationCount', { n: current.count })}</Text><ClubActionNotice state={registration.state} testID="club-activity-registration-notice" onLogin={() => router.push('/login')} />{detail.viewer.canManage ? <><Button testID="club-activity-export-registrations" label={t('clubs.exportRegistrations')} loading={exporting} onPress={() => void exportRegistrations()} />{exportFailed ? <Text role="body" colorToken="text-danger">{t('clubs.exportFailed')}</Text> : null}</> : null}{comments.body}</>}
       comments={comments.comments}
       labels={detailLabels(t)}
     />
@@ -549,6 +580,18 @@ export function ClubPostDetailScreen({ postId }: { postId: string }): React.Reac
     finally { setLoading(false); }
   }, [id]);
   React.useEffect(() => { void load(); }, [load]);
+  const session = useSession();
+  const login = useLoginSheet();
+  const loadRef = React.useRef(load);
+  loadRef.current = load;
+  const toggleLike = (): void => {
+    if (session.isSignedIn) void like.toggle();
+    else if (id !== null) login.ask('auth.sheet.like', () => void resumeIfOff(
+      async () => readClubPostDetail(await getClubPostDetail(id)).viewer.liked,
+      () => toggleClubLike('post', id),
+      () => loadRef.current()
+    ));
+  };
   const back = (): void => {
     if (router.canGoBack()) router.back();
     else router.replace(detail ? `/clubs/${detail.clubId}` as never : '/clubs' as never);
@@ -561,10 +604,10 @@ export function ClubPostDetailScreen({ postId }: { postId: string }): React.Reac
       author={{ kind: 'named', name: detail.clubName }}
       metaLabel={detail.createdAt ?? undefined}
       onBack={back}
-      onToggleLike={() => void like.toggle()}
+      onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}
       hero={detail.images.length > 0 ? <MediaGrid testID="club-post-media" variant="hero" uris={detail.images} /> : undefined}
-      body={<><ClubActionNotice state={like.state} testID="club-like-notice" onLogin={() => router.push('/login')} /><Text role="body">{detail.content}</Text>{comments.body}</>}
+      body={<>{login.sheet}<ClubActionNotice state={like.state} testID="club-like-notice" onLogin={() => router.push('/login')} /><Text role="body">{detail.content}</Text>{comments.body}</>}
       comments={comments.comments}
       labels={detailLabels(t)}
     />

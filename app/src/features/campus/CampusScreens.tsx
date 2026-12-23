@@ -9,6 +9,8 @@
  * ⛔ 不在这里拼 HeroUI 原语、不自己画返回按钮、不自己算 insets。
  */
 
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
+import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import * as React from 'react';
 import { Pressable, ScrollView, Share, View } from 'react-native';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
@@ -32,8 +34,8 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import type { AppError } from '@/i18n/errors';
-import { getPostDetail } from '../../../../shared/api/posts';
-import { deleteConfession, getConfession } from '../../../../shared/api/confessions';
+import { toggleLike, getPostDetail } from '../../../../shared/api/posts';
+import { toggleConfessionFavorite, toggleConfessionLike, deleteConfession, getConfession } from '../../../../shared/api/confessions';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
@@ -216,6 +218,9 @@ export function CampusDetailScreen({
       }
     }
   }, [postId, kind, identity, scope, handleAuthFailure, client, detailKey, showUnavailable]);
+  const login = useLoginSheet();
+  const loadRef = React.useRef(load);
+  loadRef.current = load;
 
   React.useEffect(() => {
     if (kind === 'wall') return;
@@ -567,6 +572,7 @@ export function CampusDetailScreen({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingBottom: theme.space('space_6') }}
           >
+            {login.sheet}
             {deleting ? <LoadingState testID="wall-delete-pending" variant="spinner" /> : null}
             {deleteNotice}
             <TreeholePostDetail
@@ -576,11 +582,27 @@ export function CampusDetailScreen({
               liked={actions.interactions.liked}
               likeCount={actions.interactions.likeCount}
               commentCount={actions.interactions.commentCount}
-              onLike={actions.onToggleLike}
+              onLike={() => {
+                if (isSignedIn) actions.onToggleLike();
+                else login.ask('auth.sheet.like', () => void resumeIfOff(
+                  async () => kind === 'wall'
+                    ? ((await getConfession(Number(postId))) as { liked?: boolean } | null)?.liked
+                    : ((await getPostDetail(Number(postId))) as { user_liked?: boolean } | null)?.user_liked,
+                  () => (kind === 'wall' ? toggleConfessionLike(Number(postId)) : toggleLike(Number(postId))),
+                  () => loadRef.current()
+                ));
+              }}
               onComment={() => scrollRef.current?.scrollToEnd({ animated: true })}
               favorited={actions.interactions.favorited}
               {...(kind === 'wall'
-                ? { onFavorite: actions.onToggleFavorite, favoriteLabel: t('screen.campus.read.favorite') }
+                ? { onFavorite: () => {
+                    if (isSignedIn) actions.onToggleFavorite();
+                    else login.ask('auth.sheet.favorite', () => void resumeIfOff(
+                      async () => ((await getConfession(Number(postId))) as { favorited?: boolean } | null)?.favorited,
+                      () => toggleConfessionFavorite(Number(postId)),
+                      () => loadRef.current()
+                    ));
+                  }, favoriteLabel: t('screen.campus.read.favorite') }
                 : {})}
               anonymous={kind === 'wall'}
               wallContent={
