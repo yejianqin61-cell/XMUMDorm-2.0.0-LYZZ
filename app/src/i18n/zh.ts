@@ -819,6 +819,7 @@ export const zh = {
   'clubs.exportFailed': '名单导出未完成，请重试',
   'clubs.my': '我的社团',
   'clubs.myEmpty': '还没有加入社团',
+  'clubs.discover': '发现社团',
   'clubs.manageDenied': '没有管理权限',
   'clubs.removeMember': '移除成员',
   'clubs.removeMemberBody': '移除后需重新加入',

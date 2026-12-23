@@ -330,7 +330,7 @@ export function MyClubsScreen(): React.ReactElement {
   const displayRows = rows ?? [];
   return (
     <Screen titleKey="clubs.my" showMailbox={false} testID="my-clubs-screen">
-      {rows === null && error === null ? <LoadingState /> : error ? <ErrorState error={error} onAction={() => void load()} /> : displayRows.length === 0 ? <EmptyState kind="noResult" title={t('clubs.myEmpty')} actionLabel={t('action.refresh')} onAction={() => void load()} /> : (
+      {rows === null && error === null ? <LoadingState /> : error ? <ErrorState error={error} onAction={() => void load()} /> : displayRows.length === 0 ? <EmptyState testID="my-clubs-empty" kind="firstRun" title={t('clubs.myEmpty')} actionLabel={t('clubs.discover')} onAction={() => router.push('/clubs' as never)} /> : (
         <View style={{ gap: theme.space('space_2') }}>
           {displayRows.map((club) => <Button key={club.id} testID={`my-club-row-${club.id}`} label={`${club.name} · ${t(club.followers === 1 ? 'clubs.followers.one' : 'clubs.followers', { n: club.followers })}`} variant="secondary" fullWidth onPress={() => router.push(`/clubs/${club.id}` as never)} />)}
         </View>

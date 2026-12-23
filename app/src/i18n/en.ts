@@ -811,6 +811,7 @@ export const en: Record<MessageKey, string> = {
   'clubs.exportFailed': 'Roster export did not finish. Retry.',
   'clubs.my': 'My clubs',
   'clubs.myEmpty': 'No clubs joined',
+  'clubs.discover': 'Find clubs',
   'clubs.manageDenied': 'Management access denied',
   'clubs.removeMember': 'Remove member',
   'clubs.removeMemberBody': 'They must join again to return',
