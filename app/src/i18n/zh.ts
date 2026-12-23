@@ -450,6 +450,7 @@ export const zh = {
   'canteen.shopHot': '本店热门',
   'canteen.dishes': '菜单',
   'canteen.ranking.title': '排行榜',
+  'canteen.ranking.empty': '还没有上榜',
   'canteen.ranking.hotProducts': '好评菜品',
   'canteen.ranking.topShops': '好评店铺',
   'canteen.ranking.busyShops': '人气店铺',

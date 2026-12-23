@@ -52,8 +52,8 @@ export function CanteenHome({ embedded = false, rankingTabs = ALL_RANKINGS }: { 
         key: String(region.id),
         label: region.name,
         icon: MapPin,
-        // 区域没有配图：用区域代号做字母牌（原型 Canteen）；代号太长就取名称首字
-        glyph: region.code && region.code.length <= 2 ? region.code.toUpperCase() : region.name.slice(0, 1),
+        // 区域没有配图：用名称前两个字做字母牌（原型 Canteen）
+        glyph: region.name.slice(0, 2).toUpperCase(),
         onPress: () =>
           router.push({ pathname: '/canteen/region/[id]', params: { id: String(region.id), name: region.name } }),
       })),

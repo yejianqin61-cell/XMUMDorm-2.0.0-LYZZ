@@ -443,6 +443,7 @@ export const en: Record<MessageKey, string> = {
   'canteen.shopHot': 'Popular here',
   'canteen.dishes': 'Menu',
   'canteen.ranking.title': 'Ranking',
+  'canteen.ranking.empty': 'Nothing ranked yet',
   'canteen.ranking.hotProducts': 'Top dishes',
   'canteen.ranking.topShops': 'Top shops',
   'canteen.ranking.busyShops': 'Busy shops',

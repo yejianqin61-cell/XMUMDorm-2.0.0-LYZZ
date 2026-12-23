@@ -62,24 +62,37 @@ function requestFirstTimetablePermission(): Promise<NotificationPermission> {
   return firstPermissionRequest;
 }
 
+/** 让某一周居中需要滚到哪（纯函数）；量不到视口或内容宽时退回该项左缘。 */
+export function weekScrollOffset(item: { x: number; width: number }, viewport: number, content: number): number {
+  if (viewport <= 0 || content <= 0) return item.x;
+  return Math.max(0, Math.min(item.x + item.width / 2 - viewport / 2, content - viewport));
+}
+
 function WeekNumbers({ value, totalWeeks, onChange, legacyControls }: { value: number; totalWeeks: number; onChange: (value: number) => void; legacyControls: boolean }) {
   const theme = useTheme();
   const { t } = useI18n();
   const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const offsets = React.useRef<Record<number, number>>({});
-  React.useEffect(() => {
-    const x = offsets.current[value];
-    if (x !== undefined) scroll.current?.scrollTo({ x, animated: !theme.reduceMotion });
-  }, [value, theme.reduceMotion]);
+  const items = React.useRef<Record<number, { x: number; width: number }>>({});
+  const viewport = React.useRef(0);
+  const content = React.useRef(0);
+  // 选中周居中，两端不越界（issue 181：原先顶到最左，末几周只剩两个数字和一片空白）
+  const reveal = React.useCallback((week: number) => {
+    const item = items.current[week];
+    if (!item) return;
+    scroll.current?.scrollTo({ x: weekScrollOffset(item, viewport.current, content.current), animated: !theme.reduceMotion });
+  }, [theme.reduceMotion]);
+  React.useEffect(() => { reveal(value); }, [value, reveal]);
   return <View testID={legacyControls ? 'timetable-weeks' : undefined}><ScrollView testID="timetable-week-numbers" ref={scroll} horizontal showsHorizontalScrollIndicator={false}
+    onLayout={(event) => { viewport.current = event.nativeEvent.layout.width; reveal(value); }}
+    onContentSizeChange={(width) => { content.current = width; reveal(value); }}
     contentContainerStyle={{ gap: theme.space('space_2'), paddingVertical: theme.space('space_1') }}>
       {Array.from({ length: totalWeeks }, (_, index) => index + 1).map((week) => {
         const selected = week === value;
         return <View key={week}
           onLayout={(event) => {
-            const x = event.nativeEvent.layout.x;
-            offsets.current[week] = x;
-            if (selected) scroll.current?.scrollTo({ x, animated: !theme.reduceMotion });
+            const { x, width } = event.nativeEvent.layout;
+            items.current[week] = { x, width };
+            if (selected) reveal(week);
           }}>
           <Pressable testID={`week-number-${week}`} accessibilityLabel={t('timetable.weekLabel', { n: week })}
             selected={selected} onPress={() => onChange(week)}>
