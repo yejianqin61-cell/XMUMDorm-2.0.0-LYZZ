@@ -285,6 +285,7 @@ export const en: Record<MessageKey, string> = {
   'tools.reminders.class.title': 'Class reminder',
   'tools.reminders.class.body': 'Your class starts soon',
   'tools.reminders.class.explanation': 'Enable notifications to get a reminder 30 minutes before each class.',
+  'tools.reminders.class.ask': 'Remind you 30 minutes before class?',
   'tools.reminders.moodle.title': 'Moodle deadline',
   'tools.reminders.moodle.body': 'A Moodle deadline is coming up',
   // Reminder tapped but its target is gone (phase 3-04)
@@ -777,6 +778,7 @@ export const en: Record<MessageKey, string> = {
   'action.login': 'Sign in',
   'action.close': 'Close',
   'action.cancel': 'Cancel',
+  'action.later': 'Later',
   'action.clear': 'Clear',
   'action.goPublish': 'Post one',
   'action.browse': 'Browse',

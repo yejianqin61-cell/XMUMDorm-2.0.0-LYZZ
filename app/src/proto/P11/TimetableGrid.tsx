@@ -60,6 +60,8 @@ export type TimetableGridProps = {
   /** 高亮哪一列（`1..7`）；`null` = 不高亮（例如用户翻到了别的周） */
   highlightWeekday?: number | null;
   onPressMeeting?: (meeting: TimetableMeeting) => void;
+  /** 画当前时间线用；`null`/缺省 = 不画 */
+  nowMinutes?: number | null;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -80,6 +82,7 @@ export function TimetableGrid({
   getCourseAccent,
   highlightWeekday = null,
   onPressMeeting,
+  nowMinutes = null,
   style,
   testID,
 }: TimetableGridProps): React.ReactElement {
@@ -278,6 +281,20 @@ export function TimetableGrid({
               })}
             </View>
           ))}
+          {nowMinutes !== null && nowMinutes >= axisStart * 60 && nowMinutes <= axisEnd * 60 ? (
+            <View
+              testID={testID ? `${testID}-now` : undefined}
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: theme.space('space_8'),
+                right: 0,
+                top: (nowMinutes / 60 - axisStart) * hourHeight,
+                height: theme.borderWidth('border_width_brutal'),
+                backgroundColor: theme.color['state-danger'].value,
+              }}
+            />
+          ) : null}
         </View>
       </ScrollView>
       </View>

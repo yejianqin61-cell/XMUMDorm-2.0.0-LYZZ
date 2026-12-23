@@ -310,9 +310,10 @@ describe('TC-P1-16-7A · T-02 页面', () => {
     api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...WEEK_PAYLOAD, week }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
-    expect(view.getByTestId('timetable-weeks')).toBeTruthy();
-    expect(view.getByTestId('timetable-prev')).toBeTruthy();
-    expect(view.getByTestId('timetable-next')).toBeTruthy();
+    expect(view.getByTestId('timetable-week-numbers')).toBeTruthy();
+    // issue 181：横滑周次条取代左右箭头
+    expect(view.queryByTestId('timetable-prev')).toBeNull();
+    expect(view.queryByTestId('timetable-next')).toBeNull();
   });
 
   it('空周 → **仍画 08:00–21:00 时间轴**，并给"去导入"（⛔ 不留死屏、不拿空态替换网格）', async () => {

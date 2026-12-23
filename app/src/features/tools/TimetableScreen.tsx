@@ -12,6 +12,8 @@ import { LoadingState } from '@/components/ui/LoadingState';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { Pressable } from '@/components/ui/Pressable';
 import { Screen, useScreenInsets } from '@/components/ui/Screen';
+import { Surface } from '@/components/ui/Surface';
+import { schoolClockMinutes } from './todaySummary';
 import { Text } from '@/components/ui/Text';
 import { IconButton } from '@/components/ui/IconButton';
 import { useTheme } from '@/design-system/theme';
@@ -41,6 +43,8 @@ export type TimetableRenderProps = {
   highlightWeekday: number | null;
   onPressMeeting: (meeting: TimetableMeeting) => void;
   testID: string;
+  /** 当前时间（学校时区的分钟数）；翻到别的周时为 `null` */
+  nowMinutes: number | null;
 };
 
 let firstPermissionRequest: Promise<NotificationPermission> | null = null;
@@ -212,6 +216,13 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
   // 阶段C-03：有定位课程时优先标出它所在的那天（仅当正在显示它所在的那一周）
   const focusWeekday = shown === null ? null : focusCourseWeekday(shown, focusCourseCode);
   const resolvedHighlight = focusWeekday ?? highlight;
+  // 当前时间线每分钟走一次
+  const [, setTick] = React.useState(0);
+  React.useEffect(() => {
+    const timer = setInterval(() => setTick((value) => value + 1), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const nowMinutes = highlight === null ? null : schoolClockMinutes(new Date());
   // 选中课程在本周的全部时段（同一 courseCode，跨天/跨时段）
   const occurrences = React.useMemo(() => {
     if (selected === null || shown === null) return [];
@@ -228,19 +239,6 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
   const closeSheet = React.useCallback(() => setSelected(null), []);
   return <Screen titleKey="tools.timetable" bottomMode="own" testID="screen-phase3-timetable" {...badge}>
     <View style={{ flex: 1, padding: theme.space('space_4'), gap: theme.space('space_3') }}>
-      {/* 游客看到的是「去登录」：此时再铺一段提醒说明 + 两个大按钮只会更乱 */}
-      {permission !== 'granted' && !(timetable.error?.kind === 'signin' && !shown) ? <View style={{ gap: theme.space('space_1') }}>
-        <Text testID="timetable-reminder-explanation" role="body" colorToken="text-secondary">
-          {t('tools.reminders.class.explanation')}
-        </Text>
-        {permission === 'undetermined' ? <Button testID="timetable-reminder-request" variant="secondary" size="small"
-          label={t('timetable.reminder.enable')} onPress={() => { void retryPermission(); }} /> : null}
-        {permission === 'denied' || permission === 'undetermined' ?
-          <Button testID="timetable-reminder-settings" variant="ghost" size="small"
-            label={t('me.settings.notifications.openSettings')}
-            onPress={() => { void notificationPermission.openSettings(); }} /> : null}
-        {permission === 'unavailable' ? <Text role="body">{t('me.settings.notifications.unavailable')}</Text> : null}
-      </View> : null}
       {permission === 'granted' && reminderStatus ? <View style={{ gap: theme.space('space_1') }}>
         <Text role="body">{t(reminderStatus === 'failed' ? 'tools.moodle.reminders.failed'
           : reminderStatus === 'partial' ? 'tools.moodle.reminders.partial' : 'tools.moodle.reminders.stale')}</Text>
@@ -260,8 +258,22 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
         // 2026-10-18：即使这周没课也**画完整时间轴**（08:00–21:00 空着），不再用空态替换网格
           <View style={{ flex: 1 }}>{renderGrid({ week: shown, visibleWeekdays: visibleTimetableWeekdays(shown),
             getCourseAccent: resolveAccent, highlightWeekday: resolvedHighlight, testID: 'timetable-grid',
-            onPressMeeting: setSelected,
+            onPressMeeting: setSelected, nowMinutes,
           })}</View>}
+      {/* 提醒卡放在网格下面（原型 Timetable）；游客看到「去登录」时不画 */}
+      {permission !== null && permission !== 'granted' && !(timetable.error?.kind === 'signin' && !shown) ?
+        <Surface rounded="radius_large" padding="space_3" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space('space_2') }}>
+          <View style={{ flex: 1, minWidth: theme.space('space_12') * 3 }}>
+            <Text testID="timetable-reminder-explanation" role="body" colorToken="text-secondary">
+              {t(permission === 'unavailable' ? 'me.settings.notifications.unavailable' : 'tools.reminders.class.ask')}
+            </Text>
+          </View>
+          {permission === 'undetermined' ? <Button testID="timetable-reminder-request" size="small"
+            label={t('timetable.reminder.enable')} onPress={() => { void retryPermission(); }} /> : null}
+          {permission === 'denied' ? <Button testID="timetable-reminder-settings" variant="secondary" size="small"
+            label={t('me.settings.notifications.openSettings')}
+            onPress={() => { void notificationPermission.openSettings(); }} /> : null}
+        </Surface> : null}
       {/* 底部固定一行：导入课表 / 刷新（空周也要能导入，所以不依赖 hasData） */}
       <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
         <View style={{ flex: 1 }}>

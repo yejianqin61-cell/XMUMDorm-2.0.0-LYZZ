@@ -289,6 +289,7 @@ export const zh = {
   'tools.reminders.class.title': '上课提醒',
   'tools.reminders.class.body': '课程即将开始',
   'tools.reminders.class.explanation': '开启通知后，在课程开始前 30 分钟提醒你。',
+  'tools.reminders.class.ask': '上课前 30 分钟提醒你？',
   'tools.reminders.moodle.title': 'Moodle 截止提醒',
   'tools.reminders.moodle.body': 'Moodle 有任务即将截止',
   // 提醒点击时目标已不可用（阶段3-04）：一句话说明，不复述技术原因
@@ -785,6 +786,7 @@ export const zh = {
   'action.login': '登录',
   'action.close': '关闭',
   'action.cancel': '取消',
+  'action.later': '以后再说',
   'action.clear': '清除',
   'action.goPublish': '去发布',
   'action.browse': '去逛逛',
