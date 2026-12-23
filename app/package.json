@@ -81,6 +81,11 @@
     "react-test-renderer": "19.3.0",
     "typescript": "~6.0.3"
   },
+  "reanimated": {
+    "staticFeatureFlags": {
+      "ENABLE_SHARED_ELEMENT_TRANSITIONS": true
+    }
+  },
   "overrides": {
     "cross-spawn": "^7.1.0",
     "markdown-it": "^14.3.3",

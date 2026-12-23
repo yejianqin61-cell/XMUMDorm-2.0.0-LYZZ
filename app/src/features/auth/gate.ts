@@ -50,6 +50,16 @@ export type GateAction =
   /** 送去登录页 */
   | 'toLogin';
 
+/** 原目标的地址：路径之外的查询参数一并带回（已经在路径里的动态段不重复） */
+export function returnTarget(pathname: string, params: Record<string, string | string[] | undefined>): string {
+  const segments = pathname.split('/').map((segment) => decodeURIComponent(segment));
+  const query = Object.entries(params).flatMap(([key, value]) =>
+    [value].flat().filter((item): item is string => typeof item === 'string' && !segments.includes(item))
+      .map((item) => `${encodeURIComponent(key)}=${encodeURIComponent(item)}`)
+  );
+  return query.length ? `${pathname}?${query.join('&')}` : pathname;
+}
+
 /** 门的动作（纯函数）：这是"不闪屏"的唯一判据处 */
 export function resolveGateAction(
   status: SessionStatus,

@@ -13,6 +13,7 @@ const { query } = require('../database');
 const authenticateToken = require('../middleware/auth');
 const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
+const { publishLimitError } = require('../utils/publishLimits');
 const { createNotification } = require('../services/notificationService');
 const { assetUrl } = require('../utils/assets');
 const { simpleCache } = require('../utils/simpleCache');
@@ -558,6 +559,8 @@ router.post('/items', authenticateToken, requireCurrentTerms, checkSanction, (re
     if (!description) return res.status(400).json({ status: -1, message: '描述不能为空' });
     if (!category) return res.status(400).json({ status: -1, message: '请选择分类' });
     if (price == null) return res.status(400).json({ status: -1, message: '价格不合法' });
+    const limit = publishLimitError({ title, amount: price });
+    if (limit) return res.status(400).json({ status: -1, message: limit });
     if (!DELIVERY_METHODS.has(deliveryMethod)) return res.status(400).json({ status: -1, message: '配送方式不合法' });
     if (!isValidDormArea(dormArea)) return res.status(400).json({ status: -1, message: '宿舍区域不合法' });
 
@@ -637,6 +640,8 @@ router.patch('/items/:id', authenticateToken, async (req, res) => {
 
     if (price === null && req.body.price != null) return res.status(400).json({ status: -1, message: '价格不合法' });
     if (title !== null && !title) return res.status(400).json({ status: -1, message: '标题不能为空' });
+    const limit = publishLimitError({ title, amount: price });
+    if (limit) return res.status(400).json({ status: -1, message: limit });
     if (description !== null && !description) return res.status(400).json({ status: -1, message: '描述不能为空' });
     if (deliveryMethod !== null && !DELIVERY_METHODS.has(deliveryMethod)) return res.status(400).json({ status: -1, message: '配送方式不合法' });
     if (dormArea !== null && !isValidDormArea(dormArea)) return res.status(400).json({ status: -1, message: '宿舍区域不合法' });

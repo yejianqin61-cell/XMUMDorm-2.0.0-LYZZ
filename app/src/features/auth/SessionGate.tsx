@@ -17,14 +17,15 @@
 
 import * as React from 'react';
 import { View } from 'react-native';
-import { usePathname, useRouter } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Surface } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
-import { resolveGateAction, routeRequiresAuth } from './gate';
+import { setAfterLogin } from './afterLogin';
+import { resolveGateAction, returnTarget, routeRequiresAuth } from './gate';
 import { useSession } from './session';
 
 export type SessionGateProps = {
@@ -39,14 +40,23 @@ export function SessionGate({ topInset, bottomInset }: SessionGateProps): React.
   const pathname = usePathname();
   const router = useRouter();
 
+  const params = useGlobalSearchParams();
   const action = resolveGateAction(status, routeRequiresAuth(pathname));
+  const previousStatus = React.useRef(status);
 
   React.useEffect(() => {
+    const before = previousStatus.current;
+    previousStatus.current = status;
     // ⛔ 水合期间绝不跳转（那就是"闪一下登录页"）
     if (action !== 'toLogin') return;
     if (pathname === '/login') return;
+    // 记下原目标，登录后回去（C-20）。主动登出不记：下一个登录的可能是另一个账号
+    if (status === 'expired' || before !== 'signedIn') {
+      const target = returnTarget(pathname, params);
+      setAfterLogin(() => router.push(target as never));
+    }
     router.replace('/login');
-  }, [action, pathname, router]);
+  }, [action, status, pathname, params, router]);
 
   if (action !== 'splash') return null;
 

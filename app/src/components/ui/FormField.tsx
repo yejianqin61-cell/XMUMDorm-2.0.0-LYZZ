@@ -78,7 +78,7 @@ export type FormFieldDescriptor = {
   /** `tags` 的枚举白名单（给了就是 `enum` 形态） */
   enumTags?: readonly string[];
   /** `custom` 的渲染函数 */
-  render?: (api: { value: unknown; onChange: (next: unknown) => void; disabled: boolean }) => React.ReactNode;
+  render?: (api: { value: unknown; onChange: (next: unknown) => void; disabled: boolean; errorText?: string }) => React.ReactNode;
   /** 自定义控件需要非字符串初始值时显式提供；默认仍按 kind 推导。 */
   initialValue?: unknown;
   /**
@@ -319,7 +319,7 @@ export function FormField({
       );
       break;
     case 'custom':
-      control = field.render?.({ value, onChange: set, disabled }) ?? null;
+      control = field.render?.({ value, onChange: set, disabled, errorText }) ?? null;
       break;
     default:
       control = null;

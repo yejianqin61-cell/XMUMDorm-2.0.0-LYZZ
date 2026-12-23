@@ -1,199 +1,352 @@
 /**
- * 注册（`A-03`）—— `P15` 鉴权原型（品牌头 + 表单卡）的**参数化装配**（P2C2-02）
+ * 注册（`A-03`，issue 161）—— 两步：① 校内邮箱 + 验证码 ② 用户名 + 密码。
+ * 规格与线框：`docs/specs/账号/注册.md`。
  *
- * ## 为什么用 `K01 Form` 而不是手写
- * 注册是**表单页**：宪法 9.2 要求表单走同一个参数化框架（字段描述符 + 校验 + 提交语义）
- * —— ⛔ 页面手写表单是 §3.2.5-① 明令禁止的。
- *
- * ## 三个 `kind:'custom'` 字段
- * DSL 没有"邮箱 + 发码按钮""六位验证码""倒计时按钮"这三种形态，所以用 `render` 注入：
- *   · **邮箱**：既写进表单值，也镜像到本地 state（发码按钮要读它）；
- *   · **发码行**：`D25 CountdownButton` + **开发期验证码回显**（生产下后端不回传，自然不显示）；
- *   · **验证码**：`C19 OtpInput`。
- *
- * ## 两条口径
- *   · 邮箱硬门槛 `@xmu.edu.my` → 错误文案说清"要什么"（⛔ 不是"格式错误"）；
- *   · 成功后**直接进已登录态**（后端注册接口返回 token）。
+ * 两步各是一张 `K01 Form`（宪法 9.2：表单走同一套框架），已填的值由本页持有，
+ * 来回切换不丢；密码除外的字段另有框架草稿。服务端按 `code` 把失败指到具体字段。
  */
 
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { Button } from '@/components/ui/Button';
+import { CountdownButton } from '@/components/ui/CountdownButton';
 import { Form, useForm, type FormLabels } from '@/components/ui/Form';
 import type { FormFieldDescriptor } from '@/components/ui/FormField';
-import { CountdownButton } from '@/components/ui/CountdownButton';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Input } from '@/components/ui/Input';
 import { OtpInput } from '@/components/ui/OtpInput';
+import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
-import { sendVerificationCode } from '../../../../shared/api/auth';
+import { toAppError } from '@/i18n/toAppError';
+import { sendVerificationCode, verifyRegisterCode } from '../../../../shared/api/auth';
 import { useSession } from '@/features/auth/session';
+import { takeAfterLogin } from './afterLogin';
 import {
   CODE_LENGTH,
-  canSubmitRegister,
+  MIN_PASSWORD_LENGTH,
   codeErrorKey,
   emailErrorKey,
   passwordErrorKey,
   registerBody,
   revealDevCode,
+  serverFieldError,
+  type ServerFieldError,
 } from './register';
 
+type Draft = { email: string; code: string; username: string; password: string };
+
 export function RegisterScreen(): React.ReactElement {
-  const { t } = useI18n();
-  const theme = useTheme();
   const router = useRouter();
   const session = useSession();
+  const [step, setStep] = React.useState<1 | 2>(1);
+  const [serverError, setServerError] = React.useState<ServerFieldError | null>(null);
+  const draft = React.useRef<Draft>({ email: '', code: '', username: '', password: '' });
 
-  const [email, setEmail] = React.useState('');
+  // 进来时就已登录 → 回首页（注册成功引起的登录不走这里）
+  const enteredSignedIn = React.useRef(session.status === 'signedIn');
+  React.useEffect(() => {
+    if (enteredSignedIn.current) router.replace('/(tabs)');
+  }, [router]);
+
+  // 中途放弃注册：待续的动作作废（去登录页则带过去）
+  const keepResume = React.useRef(false);
+  React.useEffect(() => () => { if (!keepResume.current) takeAfterLogin(); }, []);
+
+  const finish = React.useCallback(() => {
+    const resume = takeAfterLogin();
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+    resume?.();
+  }, [router]);
+
+  const Step = step === 1 ? EmailStep : AccountStep;
+  return (
+    <Step
+      draft={draft}
+      serverError={serverError}
+      setServerError={setServerError}
+      goTo={setStep}
+      onRegistered={finish}
+      toLogin={() => {
+        keepResume.current = true;
+        router.replace('/login');
+      }}
+    />
+  );
+}
+
+type StepProps = {
+  draft: React.MutableRefObject<Draft>;
+  serverError: ServerFieldError | null;
+  setServerError: (next: ServerFieldError | null) => void;
+  goTo: (step: 1 | 2) => void;
+  onRegistered: () => void;
+  toLogin: () => void;
+};
+
+function useFormLabels(submit: string, cancel?: string): FormLabels {
+  const { t } = useI18n();
+  return {
+    submit,
+    cancel,
+    errorSummaryTitle: t('form.summary.title'),
+    leaveTitle: t('form.leave.title'),
+    leaveBody: t('form.leave.body'),
+    leaveConfirm: t('form.leave.confirm'),
+    leaveCancel: t('form.leave.cancel'),
+  };
+}
+
+function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepProps): React.ReactElement {
+  const { t } = useI18n();
+  const theme = useTheme();
+  const email = React.useRef(draft.current.email);
   const [devCode, setDevCode] = React.useState<string | null>(null);
-  const [sendFailed, setSendFailed] = React.useState(false);
+  const [sendNotice, setSendNotice] = React.useState<'auth.sendFailed' | 'auth.sendLimit' | null>(null);
 
   const onSendCode = React.useCallback(async () => {
-    setSendFailed(false);
-    const errorKey = emailErrorKey(email);
-    if (errorKey !== null) {
-      // 邮箱不合法就别打扰服务端（省一次必然失败的往返）
-      setSendFailed(true);
+    setSendNotice(null);
+    setServerError(null);
+    if (emailErrorKey(email.current) !== null) {
+      // 邮箱不合法就别打扰服务端
+      setSendNotice('auth.sendFailed');
       return;
     }
-    const result = await sendVerificationCode(email.trim());
-    if (!result.success) {
-      setSendFailed(true);
-      return;
+    try {
+      const result = (await sendVerificationCode(email.current.trim().toLowerCase())) as { success: boolean; code?: string };
+      if (!result.success) {
+        setSendNotice(result.code === 'SEND_LIMIT' ? 'auth.sendLimit' : 'auth.sendFailed');
+        return;
+      }
+      setDevCode(revealDevCode(result));
+    } catch {
+      setSendNotice('auth.sendFailed');
     }
-    setDevCode(revealDevCode(result));
-  }, [email]);
+  }, [setServerError]);
 
-  const fields = React.useMemo<readonly FormFieldDescriptor[]>(
-    () => [
-      {
-        kind: 'custom',
-        name: 'email',
-        labelKey: 'auth.email',
-        required: true,
-        validate: (value) => emailErrorKey(String(value ?? '')) ?? undefined,
-        render: ({ value, onChange, disabled }) => (
-          <Input
-            testID="register-email"
-            label={t('auth.email')}
-            value={String(value ?? '')}
-            kind="email"
-            required
-            clearable
-            clearLabel={t('action.clear')}
-            disabled={disabled}
-            onChangeText={(next) => {
-              setEmail(next); // 发码按钮要读它
-              onChange(next);
-            }}
+  const fields: readonly FormFieldDescriptor[] = [
+    {
+      kind: 'custom',
+      name: 'email',
+      labelKey: 'auth.email',
+      required: true,
+      validate: (value) => emailErrorKey(String(value ?? '')) ?? undefined,
+      render: ({ value, onChange, disabled, errorText }) => (
+        <Input
+          testID="register-email"
+          label={t('auth.email')}
+          value={String(value ?? '')}
+          kind="email"
+          required
+          clearable
+          clearLabel={t('action.clear')}
+          disabled={disabled}
+          errorText={serverError?.field === 'email' ? t(serverError.key) : errorText}
+          onChangeText={(next) => {
+            email.current = next;
+            draft.current.email = next;
+            if (serverError?.field === 'email') setServerError(null);
+            onChange(next);
+          }}
+        />
+      ),
+    },
+    {
+      kind: 'custom',
+      name: 'sendCode',
+      labelKey: 'auth.sendCode',
+      neverDraft: true,
+      render: () => (
+        <View style={{ gap: theme.space('space_2') }}>
+          <Text role="caption" colorToken="text-muted">{t('auth.emailDomain')}</Text>
+          <CountdownButton
+            testID="register-send-code"
+            label={t('auth.sendCode')}
+            formatCountdown={(n) => t('auth.resendIn', { n })}
+            onPress={onSendCode}
           />
-        ),
-      },
-      {
-        kind: 'custom',
-        name: 'sendCode',
-        labelKey: 'auth.sendCode',
-        // ⛔ 不落草稿：它不是一个"值"，是一个动作
-        neverDraft: true,
-        render: () => (
-          <View style={{ gap: theme.space('space_2') }}>
-            <CountdownButton
-              testID="register-send-code"
-              label={t('auth.sendCode')}
-              formatCountdown={(n) => t('auth.resendIn', { n })}
-              onPress={onSendCode}
-            />
-            {sendFailed ? (
-              <InlineNotice testID="register-send-failed" tone="warning" message={t('auth.sendFailed')} />
-            ) : null}
-            {devCode !== null ? (
-              // 只在开发期出现（后端不回传就没有这一行）
-              <InlineNotice
-                testID="register-dev-code"
-                tone="info"
-                message={t('auth.devCode', { code: devCode })}
-              />
-            ) : null}
-          </View>
-        ),
-      },
-      {
-        kind: 'custom',
-        name: 'code',
-        labelKey: 'auth.code',
-        required: true,
-        validate: (value) => codeErrorKey(String(value ?? '')) ?? undefined,
-        render: ({ value, onChange, disabled }) => (
-          <OtpInput
-            testID="register-code"
-            label={t('auth.code')}
-            value={String(value ?? '')}
-            length={CODE_LENGTH}
-            disabled={disabled}
-            onChangeText={onChange}
-          />
-        ),
-      },
-      { kind: 'text', name: 'username', labelKey: 'auth.username', required: true, maxLength: 40 },
-      {
-        kind: 'password',
-        name: 'password',
-        labelKey: 'auth.password',
-        required: true,
-        validate: (value) => passwordErrorKey(String(value ?? '')) ?? undefined,
-      },
-    ],
-    [devCode, onSendCode, sendFailed, t, theme]
-  );
+          {sendNotice ? <InlineNotice testID="register-send-failed" tone="warning" message={t(sendNotice)} /> : null}
+          {devCode !== null ? <InlineNotice testID="register-dev-code" tone="info" message={t('auth.devCode', { code: devCode })} /> : null}
+        </View>
+      ),
+    },
+    {
+      kind: 'custom',
+      name: 'code',
+      labelKey: 'auth.code',
+      required: true,
+      validate: (value) => codeErrorKey(String(value ?? '')) ?? undefined,
+      render: ({ value, onChange, disabled, errorText }) => (
+        <OtpInput
+          testID="register-code"
+          label={t('auth.code')}
+          value={String(value ?? '')}
+          length={CODE_LENGTH}
+          disabled={disabled}
+          errorText={serverError?.field === 'code' ? t(serverError.key) : errorText}
+          onChangeText={(next) => {
+            draft.current.code = next;
+            if (serverError?.field === 'code') setServerError(null);
+            onChange(next);
+          }}
+        />
+      ),
+    },
+  ];
 
   const form = useForm({
-    formId: 'auth:register',
+    formId: 'auth:register-email',
     fields,
+    initialValues: { email: draft.current.email, code: draft.current.code },
+    skipDraftRestore: draft.current.email !== '',
     onSubmit: async (values) => {
-      const errorKey = canSubmitRegister({
-        email: String(values.email ?? ''),
-        code: String(values.code ?? ''),
-        username: String(values.username ?? ''),
-        password: String(values.password ?? ''),
-      });
-      if (errorKey !== null) throw { kind: 'validation', params: { field: t(errorKey) } };
-      const result = await session.register(registerBody({
-        email: String(values.email ?? ''),
-        code: String(values.code ?? ''),
-        username: String(values.username ?? ''),
-        password: String(values.password ?? ''),
-      }));
-      if (!result.ok) throw result.error;
+      setServerError(null);
+      draft.current.email = String(values.email ?? '');
+      draft.current.code = String(values.code ?? '');
+      let result: { success: boolean; code?: string };
+      try {
+        result = await verifyRegisterCode(draft.current.email.trim().toLowerCase(), draft.current.code.trim());
+      } catch (error) {
+        throw toAppError(error);
+      }
+      if (result.success) return;
+      const failed = serverFieldError(result.code);
+      if (!failed) throw { kind: 'server' };
+      throw { fieldErrorKeys: { [failed.field]: failed.key } };
     },
   });
-
-  const labels = React.useMemo<FormLabels>(
-    () => ({
-      submit: t('auth.register'),
-      cancel: t('action.cancel'),
-      errorSummaryTitle: t('form.summary.title'),
-      leaveTitle: t('form.leave.title'),
-      leaveBody: t('form.leave.body'),
-      leaveConfirm: t('form.leave.confirm'),
-      leaveCancel: t('form.leave.cancel'),
-    }),
-    [t]
-  );
 
   return (
     <Form
       testID="register-form"
       form={form}
-      sections={[
-        { title: 'auth.register.step1', fields: fields.filter((f) => ['email', 'sendCode', 'code'].includes(f.name)) },
-        { title: 'auth.register.step2', fields: fields.filter((f) => ['username', 'password'].includes(f.name)) },
-      ]}
-      labels={labels}
+      sections={[{ title: 'auth.register.step1', fields }]}
+      labels={useFormLabels(t('auth.register.next'), t('auth.register.toLogin'))}
       semantic="action"
-      onSettled={() => router.replace('/(tabs)')}
-      onCancel={() => router.replace('/login')}
+      onSettled={() => goTo(2)}
+      onCancel={toLogin}
+      onRetrySubmit={() => void form.submit()}
+    />
+  );
+}
+
+function AccountStep({ draft, serverError, setServerError, goTo, onRegistered }: StepProps): React.ReactElement {
+  const { t } = useI18n();
+  const theme = useTheme();
+  const router = useRouter();
+  const session = useSession();
+  const [password, setPassword] = React.useState(draft.current.password);
+  const [show, setShow] = React.useState(false);
+
+  const fields: readonly FormFieldDescriptor[] = [
+    {
+      kind: 'custom',
+      name: 'username',
+      labelKey: 'auth.username',
+      required: true,
+      render: ({ value, onChange, disabled, errorText }) => (
+        <Input
+          testID="register-username"
+          label={t('auth.username')}
+          value={String(value ?? '')}
+          required
+          maxLength={40}
+          disabled={disabled}
+          errorText={serverError?.field === 'username' ? t(serverError.key) : errorText}
+          onChangeText={(next) => {
+            draft.current.username = next;
+            if (serverError?.field === 'username') setServerError(null);
+            onChange(next);
+          }}
+        />
+      ),
+    },
+    {
+      kind: 'custom',
+      name: 'password',
+      labelKey: 'auth.password',
+      required: true,
+      neverDraft: true,
+      validate: (value) => passwordErrorKey(String(value ?? '')) ?? undefined,
+      render: ({ value, onChange, disabled, errorText }) => (
+        <View style={{ gap: theme.space('space_1') }}>
+          <Input
+            testID="register-password"
+            label={t('auth.password')}
+            value={String(value ?? '')}
+            kind={show ? 'text' : 'password'}
+            required
+            disabled={disabled}
+            errorText={errorText}
+            onChangeText={(next) => {
+              draft.current.password = next;
+              setPassword(next);
+              onChange(next);
+            }}
+          />
+          <Button
+            testID="register-toggle-password"
+            label={t(show ? 'auth.hidePassword' : 'auth.showPassword')}
+            variant="link"
+            size="small"
+            onPress={() => setShow((shown) => !shown)}
+          />
+          <Text testID="register-password-rule" role="caption" colorToken={password.length >= MIN_PASSWORD_LENGTH ? 'text-brand' : 'text-muted'}>
+            {t(password.length >= MIN_PASSWORD_LENGTH ? 'auth.passwordOk' : 'auth.passwordShort')}
+          </Text>
+        </View>
+      ),
+    },
+  ];
+
+  const form = useForm({
+    formId: 'auth:register',
+    fields,
+    initialValues: { username: draft.current.username, password: draft.current.password },
+    skipDraftRestore: draft.current.username !== '',
+    onSubmit: async (values) => {
+      setServerError(null);
+      const result = await session.register(registerBody({
+        email: draft.current.email.toLowerCase(),
+        code: draft.current.code,
+        username: String(values.username ?? ''),
+        password: String(values.password ?? ''),
+      }));
+      if (result.ok) return;
+      const failed = serverFieldError(result.code);
+      if (!failed) throw result.error;
+      // 邮箱 / 验证码的问题回第 1 步改，用户名和密码保留
+      if (failed.field !== 'username') {
+        setServerError(failed);
+        draft.current.code = '';
+        goTo(1);
+      }
+      throw { fieldErrorKeys: { [failed.field]: failed.key } };
+    },
+  });
+
+  return (
+    <Form
+      testID="register-form"
+      form={form}
+      sections={[{ title: 'auth.register.step2', fields }]}
+      labels={useFormLabels(t('auth.register'))}
+      semantic="action"
+      preview={
+        <View style={{ gap: theme.space('space_2') }}>
+          <Text testID="register-verified-email" role="caption" colorToken="text-secondary">{draft.current.email}</Text>
+          <Text role="caption" colorToken="text-muted">{t('auth.register.agree')}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+            <Button testID="register-terms" label={t('auth.terms')} variant="link" size="small" onPress={() => router.push('/me/legal/terms')} />
+            <Button testID="register-privacy" label={t('auth.privacy')} variant="link" size="small" onPress={() => router.push('/me/legal/privacy')} />
+          </View>
+          <Button testID="register-back" label={t('auth.register.back')} variant="ghost" onPress={() => goTo(1)} />
+        </View>
+      }
+      onSettled={onRegistered}
       onRetrySubmit={() => void form.submit()}
     />
   );

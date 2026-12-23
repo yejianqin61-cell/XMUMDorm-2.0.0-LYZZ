@@ -7,9 +7,12 @@ import { takeAfterLogin } from '@/features/auth/afterLogin';
 import { renderApp } from './helpers/renderApp';
 
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: (target: unknown) => require('expo-router').__targets.push(target) }), __targets: [] }));
-jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: 'signedOut', handleAuthFailure: async () => undefined }) }));
+const mockStatus = { value: 'signedOut' };
+jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: mockStatus.value, handleAuthFailure: async () => undefined }) }));
 jest.mock('../../../shared/api/canteen', () => ({ getProductFavoriteStatus: jest.fn(), addFavoriteProduct: jest.fn(), removeFavoriteProduct: jest.fn() }));
 const api = require('../../../shared/api/canteen') as Record<string, jest.Mock>;
+jest.mock('@/shared/haptics', () => ({ tapFeedback: jest.fn() }));
+const { tapFeedback } = require('@/shared/haptics') as { tapFeedback: jest.Mock };
 const targets = () => require('expo-router').__targets as unknown[];
 
 beforeEach(() => {
@@ -33,4 +36,18 @@ it.each([
   await waitFor(() => expect(api.getProductFavoriteStatus).toHaveBeenCalledWith(7));
   await waitFor(() => expect(api.addFavoriteProduct).toHaveBeenCalledTimes(calls));
   expect(api.removeFavoriteProduct).not.toHaveBeenCalled();
+});
+
+it.each([
+  [false, 1],
+  [true, 0],
+])('收藏加上时给一次触感，取消不给（原本已收藏=%s）', async (favorited, calls) => {
+  mockStatus.value = 'signedIn';
+  api.getProductFavoriteStatus.mockResolvedValue({ favorited });
+  api.removeFavoriteProduct.mockResolvedValue({});
+  const view = await renderApp(<DishActions productId={7} />);
+  await waitFor(() => expect(view.getByTestId('dish-favorite').props.accessibilityState?.disabled).not.toBe(true));
+  await fireEvent.press(view.getByTestId('dish-favorite'));
+  await waitFor(() => expect(favorited ? api.removeFavoriteProduct : api.addFavoriteProduct).toHaveBeenCalled());
+  await waitFor(() => expect(tapFeedback).toHaveBeenCalledTimes(calls));
 });

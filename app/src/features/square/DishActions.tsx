@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { tapFeedback } from '@/shared/haptics';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -75,6 +76,7 @@ function OwnedDishActions({ productId }: { productId: number }): React.ReactElem
     try {
       if (favorited) await removeFavoriteProduct(productId); else await addFavoriteProduct(productId);
       if (!active()) return;
+      if (!favorited) tapFeedback();
       await invalidateCanteen().catch(() => undefined);
       if (active()) { rereading = true; setFavorited(null); setNonce((value) => value + 1); }
     } catch (failure) {

@@ -91,3 +91,21 @@ export function revealDevCode(result: unknown): string | null {
   const code = raw?.verificationCode;
   return typeof code === 'string' && code.trim().length > 0 ? code : null;
 }
+
+export type ServerFieldError = { field: 'email' | 'code' | 'username'; key: MessageKey };
+
+/** 服务端 `code` → 该在哪个字段下提示（`routes/auth.js`，issue 161） */
+const SERVER_FIELD_ERRORS: Record<string, ServerFieldError> = {
+  EMAIL_DOMAIN: { field: 'email', key: 'auth.emailDomain' },
+  EMAIL_TAKEN: { field: 'email', key: 'auth.emailTaken' },
+  CODE_WRONG: { field: 'code', key: 'auth.codeWrong' },
+  CODE_EXPIRED: { field: 'code', key: 'auth.codeExpired' },
+  CODE_USED: { field: 'code', key: 'auth.codeResend' },
+  CODE_LOCKED: { field: 'code', key: 'auth.codeResend' },
+  CODE_MISSING: { field: 'code', key: 'auth.codeNotSent' },
+  USERNAME_TAKEN: { field: 'username', key: 'auth.usernameTaken' },
+};
+
+export function serverFieldError(code: string | undefined): ServerFieldError | null {
+  return code ? SERVER_FIELD_ERRORS[code] ?? null : null;
+}

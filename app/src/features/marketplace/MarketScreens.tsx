@@ -5,6 +5,7 @@ import {View} from 'react-native';
 import {useRouter} from 'expo-router';
 import {ListScreen,useListPagination} from '@/components/ui/ListScreen';
 import {GridCard} from '@/components/ui/GridCard';
+import {rememberShared,sharedFor} from '@/components/ui/SharedImage';
 import {FloatingBackToTop} from '@/components/ui/FloatingBackToTop';
 import {UnderlineFilter} from '@/components/ui/UnderlineFilter';
 import {Badge} from '@/components/ui/Badge';
@@ -100,9 +101,9 @@ function MarketFeed({filters,header,onClear}:{filters:Filters;header:React.React
    onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
    labels={{retryLabel:t('action.retry'),endLabel: t('screen.list.end'),empty:onClear?{kind:'noResult',title:t('screen.market.empty'),actionLabel:t('action.clear'),onAction:onClear}:{kind:'firstRun',title:t('screen.market.emptyFirst'),actionLabel:t('action.goPublish'),onAction:()=>router.push('/publish-center' as never)}}}
    renderItem={(r,index)=><View testID={`market-cell-${r.id}`} style={{marginBottom:theme.space('space_3'),paddingLeft:index%2===0?theme.space('space_4'):theme.space('space_2'),paddingRight:index%2===0?theme.space('space_2'):theme.space('space_4')}}>
-    <GridCard testID={`market-row-${r.id}`} title={r.title} mediaUri={r.cover} meta={categoryLabel(r.category)} highlight={`RM ${r.price.toFixed(2)}`}
+    <GridCard testID={`market-row-${r.id}`} title={r.title} mediaUri={r.cover} sharedTag={`market-${r.id}`} meta={categoryLabel(r.category)} highlight={`RM ${r.price.toFixed(2)}`}
      badge={r.status==='sold'?<Badge text={t('screen.market.sold')} tone="neutral"/>:undefined}
-     onPress={()=>router.push(`/market/${r.id}` as never)}/>
+     onPress={()=>{rememberShared(`market-${r.id}`,r.cover?[r.cover]:[],r.title);router.push(`/market/${r.id}` as never);}}/>
    </View>}/>
   <FloatingBackToTop visible={offset>480} onPress={()=>setScrollTopSignal(value=>value+1)} label={t('action.backToTop')} testID="market-back-to-top"/>
  </View>;
@@ -146,9 +147,10 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
   message={['failed','denied','invalid','login'].includes(report.state)?t(report.state==='login'?'screen.market.login':report.state==='denied'?'screen.market.denied':'screen.campus.report.failed'):undefined}
   action={report.state==='login'?{label:t('screen.market.login'),onPress:()=>{setReportOpen(false);router.push('/login');}}:undefined}
   labels={{title:t('screen.campus.read.report'),reason:t('screen.campus.report.reason'),detail:t('screen.campus.report.detail'),submit:t('screen.campus.read.report'),cancel:t('action.cancel')}}/>;
+ const opened=sharedFor(`market-${itemId}`),heroImages=item?item.images:loading?opened.uris:[];
  return <DetailScreen testID="market-detail" title={item?.title??t('screen.market.detail')} author={{kind:'named',name:item?.sellerName??t('screen.market.seller')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} onBlock={canBlock?{label:t('me.block.action'),onPress:block.ask}:undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
   empty={{kind:'noResult',title:t('screen.market.unavailable'),actionLabel:t('screen.market.back'),onAction:back}}
-  hero={item&&item.images.length?<MediaCarousel zoomable testID="market-media" uris={item.images} alt={item.images.map(()=>item.title)} pageLabel={(i,n)=>`${i} / ${n}`}/>:undefined}
+  hero={heroImages.length?<MediaCarousel zoomable sharedTag={`market-${itemId}`} testID="market-media" uris={heroImages} alt={heroImages.map(()=>item?.title??opened.name)} pageLabel={(i,n)=>`${i} / ${n}`}/>:undefined}
   body={item?<><View testID="market-detail-summary"><Text role="headline" emphasis="strong">{`RM ${item.price.toFixed(2)}`}</Text><Text role="label" colorToken="text-secondary">{t(item.status==='sold'?'screen.market.sold':'screen.market.on_sale')}</Text></View><Text role="body">{item.description}</Text>
    <Surface testID="market-seller-card" rounded="radius_large" padding="space_3"><View style={{flexDirection:'row',alignItems:'center',gap:theme.space('space_3')}}><Avatar size="space_8"/><View style={{flex:1}}><Text role="label" emphasis="strong">{item.sellerName??'—'}</Text></View></View></Surface>
    <View testID="market-transaction-actions"><Button testID="market-want" disabled={busy} label={`${t(item.want?'screen.market.wanted':'screen.market.want')} · ${count??'—'}`} onPress={()=>void toggle()}/>

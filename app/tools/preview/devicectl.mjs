@@ -166,7 +166,7 @@ function nativeConfigHash(dir) {
       h.update(path.relative(dir, p).replaceAll('\\', '/')).update(fs.readFileSync(p));
     }
   };
-  for (const f of ['app.json', 'package-lock.json', 'plugins']) walk(path.join(dir, f));
+  for (const f of ['app.json', 'package.json', 'package-lock.json', 'plugins']) walk(path.join(dir, f));
   return h.digest('hex');
 }
 function syncMirror(dest) {

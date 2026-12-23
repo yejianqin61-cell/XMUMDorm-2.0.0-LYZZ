@@ -62,6 +62,7 @@ function LoginSheet({ request, onClose }: { request: Request; onClose: () => voi
           fullWidth
           onPress={() => {
             onClose();
+            if (request.resume) setAfterLogin(request.resume);
             router.push('/register');
           }}
         />

@@ -382,8 +382,10 @@ export function useForm(options: UseFormOptions): UseFormReturn {
       // 成功即清草稿（否则下次打开会"恢复"上一次已提交的内容）
       if (draftAllowed) await removeItem(draftKeyFor(formId));
     } catch (error) {
+      // 服务端指到了具体字段（抛 `{ fieldErrorKeys }`）→ 按字段回填（§3.2.2-②），否则进表单级错误
+      const byField = (error as { fieldErrorKeys?: Record<string, MessageKey> } | undefined)?.fieldErrorKeys;
       const appError = (error as AppError | undefined) ?? { kind: 'unknown' as const };
-      dispatch({ type: 'submit:fail', formError: appError });
+      dispatch(byField ? { type: 'submit:fail', fieldErrorKeys: byField } : { type: 'submit:fail', formError: appError });
     } finally {
       submittingRef.current = false;
     }

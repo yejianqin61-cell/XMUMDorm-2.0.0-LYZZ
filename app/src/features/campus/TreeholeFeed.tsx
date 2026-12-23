@@ -27,6 +27,8 @@ import { QK } from '../../../../shared/query/queryKeys';
 import { getPostList, getPostTagsList } from '../../../../shared/api/posts';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { useCampusLike } from './useCampusActions';
+import { getPostDetail, toggleLike } from '../../../../shared/api/posts';
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { TreeholePostRow } from './TreeholePostRow';
 import { TreeholeSearchBar } from './TreeholeSearchBar';
 import { TreeholeTagFilter } from './TreeholeTagFilter';
@@ -453,7 +455,25 @@ function TreeholeFeedRow({
 }): React.ReactElement {
   const { t } = useI18n();
   const router = useRouter();
+  const session = useSession();
   const like = useCampusLike(row, 'confession');
+  const login = useLoginSheet();
+  // 登录后整个信息流按身份重挂，本行已经不在 → 直接调接口，再让列表重读
+  const likeAfterLogin = async () => {
+    try {
+      // 接口是开关语义：先按本人身份查一次，没赞过才补
+      const detail = (await getPostDetail(row.id)) as { user_liked?: unknown } | null;
+      if (detail?.user_liked !== false) return;
+      await toggleLike(row.id);
+      await getQueryClient().invalidateQueries();
+    } catch {
+      // 补做失败不打扰：列表按服务端状态显示，用户可再点
+    }
+  };
+  const onLike = () => {
+    if (session.isSignedIn) like.onToggleLike();
+    else login.ask('auth.sheet.like', () => void likeAfterLogin());
+  };
   const notice =
     like.notice === null ? null : like.notice === 'login' ? (
       <InlineNotice
@@ -473,6 +493,8 @@ function TreeholeFeedRow({
       />
     );
   return (
+    <>
+    {login.sheet}
     <TreeholePostRow
       post={toTreeholePostViewModel(row)}
       timeLabel={timeLabel}
@@ -480,9 +502,10 @@ function TreeholeFeedRow({
       likeCount={like.likeCount}
       commentCount={like.commentCount}
       onOpen={onOpen}
-      onLike={like.onToggleLike}
+      onLike={onLike}
       likeNotice={notice}
       query={query}
     />
+    </>
   );
 }
