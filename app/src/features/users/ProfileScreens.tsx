@@ -117,7 +117,7 @@ export function UserProfileScreen({ userId }: { userId: string }): React.ReactEl
     <View style={{ alignItems: 'center', gap: theme.space('space_1') }}>
       <Avatar size="space_8" kind="user" uri={profile.avatar ?? undefined} fallbackText={profile.name} />
       <Text testID="profile-name" role="headline" emphasis="strong">{`${profile.name} · Lv.${profile.level}`}</Text>
-      {profile.dormId ? <Text testID="profile-dorm-id" role="caption" colorToken="text-muted">{profile.dormId}</Text> : null}
+      {profile.dormId ? <Text testID="profile-dorm-id" role="caption" colorToken="text-muted">{`ID ${profile.dormId}`}</Text> : null}
       {profile.college || profile.grade ? <Text role="caption" colorToken="text-muted">{[profile.college, profile.grade].filter(Boolean).join(' · ')}</Text> : null}
     </View>
     {failed ? <InlineNotice testID="profile-failed" tone="warning" message={t('users.failed')} /> : null}

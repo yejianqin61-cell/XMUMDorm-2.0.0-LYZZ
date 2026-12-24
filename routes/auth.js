@@ -31,7 +31,7 @@ const { logAudit } = require('../services/auditLog');
 const { sendVerificationEmail } = require('../services/email');
 const { grantExp } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
-const createDormId = require('../utils/dormId');
+const { withDormId } = require('../utils/dormId');
 
 // 从环境变量获取 JWT 密钥
 // JWT 令牌有效期（7天）
@@ -402,11 +402,10 @@ router.post('/register', async (req, res) => {
 
       // 3.8 保存用户信息到数据库（非商家）
       // 修改时间: 2025-01-26
-      const dormId = createDormId();
-      const result = await query(
+      const { dormId, result } = await withDormId((id) => query(
         'INSERT INTO users (username, email, dorm_id, password_hash, role, email_verified) VALUES (?, ?, ?, ?, ?, ?)',
-        [username, email, dormId, password_hash, 'student', 1]
-      );
+        [username, email, id, password_hash, 'student', 1]
+      ));
 
       // 3.8.1 标记验证码已使用
       await query('UPDATE email_verification_codes SET used_at = NOW() WHERE id = ?', [latest.id]);
@@ -491,11 +490,10 @@ router.post('/register', async (req, res) => {
 
       // 3.6 保存用户信息到数据库（商家）
       // 修改时间: 2025-01-26
-      const dormId = createDormId();
-      const result = await query(
+      const { dormId, result } = await withDormId((id) => query(
         'INSERT INTO users (username, dorm_id, password_hash, role) VALUES (?, ?, ?, ?)',
-        [username, dormId, password_hash, 'merchant']
-      );
+        [username, id, password_hash, 'merchant']
+      ));
 
       //========= 3.7 生成 JWT 令牌==============
       const token = jwt.sign(

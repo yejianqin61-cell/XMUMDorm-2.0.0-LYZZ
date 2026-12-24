@@ -25,6 +25,7 @@
 | 090 推送闭环 | `node scripts/run-migration-090-push-triggers.js` | 不显示「提醒我」开关；定时推送静默跳过 | 已执行 2026-12-24 |
 | 091 信箱索引 | `node scripts/run-migration-091-notifications-index.js` | 只是信箱列表慢一些，功能不受影响 | 已执行 2026-12-24 |
 | 092 推送静音 | `node scripts/run-migration-092-push-mutes.js` | 设置里的类别开关打开设置页能看到但保存不住；推送照常全发 | 已执行 2026-12-24 |
+| 093 DORM ID 换六位数 | `node scripts/run-migration-093-dorm-ids.js` | 老账号仍显示旧的长编号；新注册已是六位 | 未执行 |
 
 ## A. 只有真机或你的账号能验
 
