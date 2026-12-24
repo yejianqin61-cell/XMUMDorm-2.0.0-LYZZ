@@ -28,7 +28,9 @@ import { useScreenInsets } from '@/components/ui/Screen';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { classifyWebViewError } from './webViewError';
 import { buildInsetBootstrapScript, buildScheduleScrapeScript, buildSessionProbeScript,
-  parseWebViewMessage } from './injectedScripts';
+  buildViewportScript, parseWebViewMessage } from './injectedScripts';
+import { newWindowAction } from './schoolNavigation';
+import { Text } from '@/components/ui/Text';
 import type { SchoolSystem } from './schoolSystems';
 import { buildMoodleReadScript, isMoodleOrigin, parseMoodleBridgeMessage,
   type MoodleReadRequest, type MoodleBridgeResult } from './moodle/bridge';
@@ -250,10 +252,11 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
     }, [system.id, invalidateMoodleData]);
 
     const handleLoadEnd = React.useCallback(() => {
+      if (system.id === 'ac') webRef.current?.injectJavaScript(buildViewportScript());
       webRef.current?.injectJavaScript(probeScript);
       if (scrapeSchedule) webRef.current?.injectJavaScript(scrapeScript);
       if (callbacks.current.onMoodleIdentity) probeIdentity();
-    }, [scrapeSchedule, scrapeScript, probeScript, probeIdentity]);
+    }, [system.id, scrapeSchedule, scrapeScript, probeScript, probeIdentity]);
     const handleNavigation = React.useCallback((event: WebViewNavigation) => {
       if (event.loading || event.url !== currentUrl.current) {
         if (system.id === 'moodle' && preserveSnapshotOnClose && initialPage.current && isMoodleOrigin(event.url)) {
@@ -278,6 +281,12 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
             if (kind === 'certificate') void Linking.openURL(system.startUrl);
             else webRef.current?.reload();
           }} />
+        {/* 校园网之外常见的就是这几类失败（issue 183）；证书错与网络位置无关 */}
+        {kind === 'certificate' ? null : (
+          <Text testID="school-network-hint" role="caption" colorToken="text-secondary" align="center">
+            {t('tools.system.network')}
+          </Text>
+        )}
       </View>;
     }, [theme, t, system.titleKey, system.startUrl]);
 
@@ -295,6 +304,12 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
           if (system.id === 'moodle') callbacks.current.onMoodleLoadFailureChange?.(true);
         }} onLoadEnd={handleLoadEnd} onNavigationStateChange={handleNavigation}
         renderError={renderError}
+        onOpenWindow={(event) => {
+          const url = event.nativeEvent.targetUrl;
+          const action = newWindowAction(url);
+          if (action === 'same') webRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(url)}; true;`);
+          else if (action === 'external') void Linking.openURL(url);
+        }}
         allowsBackForwardNavigationGestures={false} />
     </View>;
   });

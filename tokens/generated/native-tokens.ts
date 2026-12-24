@@ -205,7 +205,7 @@ export const darkColors = {
     theme: "dark",
   },
   "wall-oat-bg": {
-    value: "#3b352c",
+    value: "#2d2a28",
     usage: "surface",
     textSafe: false,
     contrastOn: null,
@@ -227,7 +227,7 @@ export const darkColors = {
     theme: "dark",
   },
   "wall-khaki-bg": {
-    value: "#38352c",
+    value: "#2a2b29",
     usage: "surface",
     textSafe: false,
     contrastOn: null,

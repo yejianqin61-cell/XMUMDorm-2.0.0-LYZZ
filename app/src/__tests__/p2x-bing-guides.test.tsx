@@ -1,11 +1,11 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/Button';
-import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
 import { GuidesListScreen, GuideDetailScreen } from '@/features/guides/GuidesScreens';
 import { getHandbookTabs, listHandbookArticles, getHandbookArticleDetail, listHandbookComments, toggleHandbookLike, createHandbookComment } from '../../../shared/api/handbook';
-jest.mock('expo-linking', () => ({ openURL: jest.fn() }));
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, back: mockBack, canGoBack: () => true }) }));
@@ -27,7 +27,7 @@ const detail = getHandbookArticleDetail as jest.Mock;
 const comments = listHandbookComments as jest.Mock;
 const like = toggleHandbookLike as jest.Mock;
 const createComment = createHandbookComment as jest.Mock;
-beforeEach(() => { getQueryClient().clear(); secondaryTabStore.clear(); jest.clearAllMocks(); (Linking.openURL as jest.Mock).mockReset(); tabs.mockResolvedValue([]); list.mockReset(); detail.mockReset(); comments.mockResolvedValue([]); like.mockReset(); createComment.mockReset(); });
+beforeEach(() => { getQueryClient().clear(); secondaryTabStore.clear(); jest.clearAllMocks(); (WebBrowser.openBrowserAsync as jest.Mock).mockReset(); tabs.mockResolvedValue([]); list.mockReset(); detail.mockReset(); comments.mockResolvedValue([]); like.mockReset(); createComment.mockReset(); });
 it('列表从第一页读取，点击进入正确文章', async () => {
  list.mockResolvedValue({ list: [{ id: 7, title: '入学流程', summary: '带齐材料' }], hasMore: false });
  const v = await renderApp(<GuidesListScreen />);
@@ -86,20 +86,20 @@ it('英文详情正文与词条可用', async () => {
  expect(v.getByLabelText('Back')).toBeTruthy();
 });
 
-it('外链文章通过系统打开 http/https', async () => {
- (Linking.openURL as jest.Mock).mockResolvedValue(undefined);
+it('外链文章用应用内浏览器打开 http/https', async () => {
+ (WebBrowser.openBrowserAsync as jest.Mock).mockResolvedValue(undefined);
  detail.mockResolvedValue({ id: 9, title: '学校网站', contentType: 'external_link', externalUrl: 'https://example.com/welcome' });
  const v = await renderApp(<GuideDetailScreen articleId="9" />);
- await waitFor(() => expect(v.getByText('浏览器打开')).toBeTruthy());
- await fireEvent.press(v.getByText('浏览器打开'));
- expect(Linking.openURL).toHaveBeenCalledWith('https://example.com/welcome');
+ await waitFor(() => expect(v.getByText('阅读原文')).toBeTruthy());
+ await fireEvent.press(v.getByText('阅读原文'));
+ expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://example.com/welcome');
 });
 it('危险外链不交给系统打开', async () => {
  detail.mockResolvedValue({ id: 9, title: '链接', contentType: 'external_link', externalUrl: 'javascript:alert(1)' });
  const v = await renderApp(<GuideDetailScreen articleId="9" />);
- await waitFor(() => expect(v.getByText('浏览器打开')).toBeTruthy());
- await fireEvent.press(v.getByText('浏览器打开'));
- expect(Linking.openURL).not.toHaveBeenCalled();
+ await waitFor(() => expect(v.getByText('阅读原文')).toBeTruthy());
+ await fireEvent.press(v.getByText('阅读原文'));
+ expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
  await waitFor(() => expect(v.getByText('无法打开这个链接')).toBeTruthy());
 });
 it('请求未完成时显示公共加载态', async () => {
@@ -194,25 +194,25 @@ it('刷新失败保留旧内容并提供可见的重试', async () => {
 });
 
 it('正文 https 链接由页面打开一次', async () => {
- (Linking.openURL as jest.Mock).mockResolvedValue(undefined);
+ (WebBrowser.openBrowserAsync as jest.Mock).mockResolvedValue(undefined);
  detail.mockResolvedValue({id:7,title:'安全链接',contentType:'markdown',content:'[学校网站](https://example.com/welcome)'});
  const v = await renderApp(<GuideDetailScreen articleId="7" />);
  await waitFor(() => expect(v.getByRole('link')).toBeTruthy());
  await fireEvent.press(v.getByRole('link'));
- expect(Linking.openURL).toHaveBeenCalledTimes(1);
- expect(Linking.openURL).toHaveBeenCalledWith('https://example.com/welcome');
+ expect(WebBrowser.openBrowserAsync).toHaveBeenCalledTimes(1);
+ expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://example.com/welcome');
 });
 it('正文不允许的协议不打开，正文仍可读', async () => {
  detail.mockResolvedValue({id:7,title:'正文保留',contentType:'markdown',content:'[联系链接](mailto:test@example.com)\n\n继续阅读'});
  const v = await renderApp(<GuideDetailScreen articleId="7" />);
  await waitFor(() => expect(v.getByRole('link')).toBeTruthy());
  await fireEvent.press(v.getByRole('link'));
- expect(Linking.openURL).not.toHaveBeenCalled();
+ expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
  expect(v.getByText('继续阅读')).toBeTruthy();
  expect(v.getByText('无法打开这个链接')).toBeTruthy();
 });
 it('正文链接打开失败不丢文章，可以重试同一链接', async () => {
- (Linking.openURL as jest.Mock).mockRejectedValueOnce(new Error('internal-secret')).mockResolvedValueOnce(undefined);
+ (WebBrowser.openBrowserAsync as jest.Mock).mockRejectedValueOnce(new Error('internal-secret')).mockResolvedValueOnce(undefined);
  detail.mockResolvedValue({id:7,title:'阅读中',contentType:'markdown',content:'[网站](https://example.com)\n\n阅读内容'});
  const v = await renderApp(<GuideDetailScreen articleId="7" />);
  await waitFor(() => expect(v.getByRole('link')).toBeTruthy());
@@ -222,16 +222,16 @@ it('正文链接打开失败不丢文章，可以重试同一链接', async () =
  expect(v.getByText('阅读内容')).toBeTruthy();
  await fireEvent.press(v.getByText('重试打开链接'));
  await waitFor(() => expect(v.queryByText('链接未打开，请重试')).toBeNull());
- expect((Linking.openURL as jest.Mock).mock.calls).toEqual([['https://example.com'],['https://example.com']]);
+ expect((WebBrowser.openBrowserAsync as jest.Mock).mock.calls).toEqual([['https://example.com'],['https://example.com']]);
 });
 it('外链文章打开失败后保留打开入口，可以原地重试', async () => {
- (Linking.openURL as jest.Mock).mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce(undefined);
+ (WebBrowser.openBrowserAsync as jest.Mock).mockRejectedValueOnce(new Error('failed')).mockResolvedValueOnce(undefined);
  detail.mockResolvedValue({id:7,title:'外链文章',contentType:'external_link',externalUrl:'https://example.com/welcome'});
  const v = await renderApp(<GuideDetailScreen articleId="7" />);
- await waitFor(() => expect(v.getByText('浏览器打开')).toBeTruthy());
- await fireEvent.press(v.getByText('浏览器打开'));
+ await waitFor(() => expect(v.getByText('阅读原文')).toBeTruthy());
+ await fireEvent.press(v.getByText('阅读原文'));
  await waitFor(() => expect(v.getByText('重试打开链接')).toBeTruthy());
- expect(v.getByText('浏览器打开')).toBeTruthy();
+ expect(v.getByText('阅读原文')).toBeTruthy();
  await fireEvent.press(v.getByText('重试打开链接'));
  await waitFor(() => expect(v.queryByText('重试打开链接')).toBeNull());
  expect(mockBack).not.toHaveBeenCalled();
@@ -244,4 +244,19 @@ it('中英长文的首尾和目录均渲染', async () => {
  expect(v.getByText('Contents')).toBeTruthy();
  expect(v.getAllByText('入学材料').length).toBe(2);
  expect(v.getAllByText('最后一步').length).toBe(2);
+});
+
+it('有封面时列表行显示（issue 178）', async () => {
+ const cover = 'https://example.com/cover.jpg';
+ list.mockResolvedValue({ list: [{ id: 5, title: '报到', cover }], hasMore: false });
+ const rows = await renderApp(<GuidesListScreen />);
+ await waitFor(() => expect(rows.getByTestId('guide-cover-5')).toBeTruthy());
+ await rows.unmount();
+});
+
+it('有封面时详情顶部显示（issue 178）', async () => {
+ const cover = 'https://example.com/cover.jpg';
+ detail.mockResolvedValue({ id: 5, title: '报到', cover, contentType: 'markdown', content: '正文' });
+ const view = await renderApp(<GuideDetailScreen articleId="5" />);
+ await waitFor(() => expect(view.getByTestId('guide-detail-cover')).toBeTruthy());
 });

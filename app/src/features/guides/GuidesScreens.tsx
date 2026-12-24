@@ -1,8 +1,10 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
 import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
-import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { Image } from 'expo-image';
 import { View } from 'react-native';
+import { useTheme } from '@/design-system/theme';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 import { useRouter } from 'expo-router';
@@ -20,7 +22,7 @@ import { QK } from '../../../../shared/query/queryKeys';
 import type { AppError } from '@/i18n/errors';
 import { getHandbookTabs, listHandbookArticles, getHandbookArticleDetail } from '../../../../shared/api/handbook';
 
-type Article = { id: number; title: string; summary?: string; content?: string; contentType?: string; externalUrl?: string; authorInfo?: { nickname?: string; username?: string }; viewer?: { liked?: boolean }; liked?: boolean; likes_count?: number; comment_count?: number };
+type Article = { id: number; title: string; summary?: string; cover?: string | null; content?: string; contentType?: string; externalUrl?: string; authorInfo?: { nickname?: string; username?: string }; viewer?: { liked?: boolean }; liked?: boolean; likes_count?: number; comment_count?: number };
 function asArticle(value: unknown): Article {
  if (!value || typeof value !== 'object') throw { kind: 'content' };
  const row = value as Article;
@@ -50,6 +52,7 @@ function readGuideTabs(value: unknown): GuideTab[] {
 /** 数据放入既有 QueryClient；位置和游标仍由公共列表仓库维护。 */
 export function GuidesListScreen({ embedded = false }: { embedded?: boolean } = {}): React.ReactElement {
  const { t,locale } = useI18n();
+ const theme = useTheme();
  const router = useRouter();
  const client = getQueryClient();
  const [query, setQuery] = React.useState('');
@@ -132,12 +135,14 @@ export function GuidesListScreen({ embedded = false }: { embedded?: boolean } = 
    labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
     empty: { kind: 'noResult', title: t('square.guides.empty'), actionLabel: t('action.retry'), onAction: refresh } }}
    renderItem={row => <ListItem testID={`guide-row-${row.id}`} title={row.title} subtitle={row.summary}
+    leading={row.cover ? <Image testID={`guide-cover-${row.id}`} source={{ uri: row.cover }} contentFit="cover" accessibilityLabel={row.title}
+     style={{ width: theme.space('space_12'), height: theme.space('space_12'), borderRadius: theme.radius('radius_medium') }} /> : undefined}
     onPress={() => router.push(`/guides/${row.id}` as never)} />} />
  </FeatureScreen>;
 }
 
 export function GuideDetailScreen({ articleId }: { articleId: string }): React.ReactElement {
- const { t } = useI18n(); const router = useRouter();
+ const { t } = useI18n(); const router = useRouter(); const theme = useTheme();
  const [article, setArticle] = React.useState<Article | null>(null);
  const [error, setError] = React.useState<AppError | null>(null);
  const [loading, setLoading] = React.useState(true);
@@ -169,7 +174,8 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
   opening.current = true;
   const request = generation.current;
   try {
-   await Linking.openURL(url);
+   // 应用内浏览器（issue 178）：读完返回还在这篇指南上
+   await WebBrowser.openBrowserAsync(url);
    if (request === generation.current) setLinkIssue(null);
   } catch {
    if (request === generation.current) setLinkIssue({ url, retry: true });
@@ -183,7 +189,9 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
   author={article?.authorInfo ? { kind: 'named', name: article.authorInfo.nickname || article.authorInfo.username || t('square.guides.author') } : { kind: 'anonymous' }}
   interactions={actions.interactions} footer={article ? actions.footer : undefined} onToggleLike={actions.onToggleLike} comments={article ? actions.comments : undefined} onBack={back} onRetry={() => error?.kind === 'unknown' || error?.kind === 'content' ? back() : void load()} error={error}
   state={loading ? 'loading' : error ? 'error' : article ? 'content' : 'empty'}
-  body={<View>
+  body={<View style={{ gap: theme.space('space_3') }}>
+   {article?.cover ? <Image testID="guide-detail-cover" source={{ uri: article.cover }} contentFit="cover" accessibilityLabel={article.title}
+    style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: theme.radius('radius_large') }} /> : null}
    {linkIssue ? <View>
     <Text role="body">{t(linkIssue.retry ? 'square.guides.linkFailed' : 'square.guides.linkBlocked')}</Text>
     {linkIssue.retry ? <Button label={t('square.guides.linkRetry')} onPress={() => void openExternal(linkIssue.url)} /> : null}
@@ -191,7 +199,7 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
    {article?.contentType === 'markdown' ? <>
     {toc.length > 0 ? <Text role="headline">{t('square.guides.contents')}</Text> : null}
     <MarkdownReader testID="guide-markdown" content={article.content ?? ''} toc={toc} onLinkPress={onLinkPress} />
-   </> : <Button label={t('action.openInBrowser')} onPress={() => void openExternal(article?.externalUrl ?? '')} />}
+   </> : <Button testID="guide-original" label={t('square.guides.original')} onPress={() => void openExternal(article?.externalUrl ?? '')} />}
    {article ? actions.body : null}
   </View>}
   labels={{ back: t('action.back'), like: t('square.guides.like'), favorite: t('action.save'), comment: t('square.guides.comments'), report: t('square.guides.more'), countPlaceholder: '—', anonymous: t('square.guides.author'),

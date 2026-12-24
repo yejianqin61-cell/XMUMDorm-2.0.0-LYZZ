@@ -10,6 +10,7 @@
  *   · `services/campusNewsNotifications.js`：campus_news（01–05 交付新增）
  *   · 四角色交接口径：club / club_activity / club_post / marketplace_item /
  *     marketplace_thread / handbook_article / course_review
+ *   · `routes/canteen.js`：product；`routes/date.js`：date_match（issue 221 逐类型核对）
  */
 import { KNOWN_TARGET_TYPES, resolveTarget } from '@/features/mailbox/targets';
 import type { NotificationTarget } from '@/features/mailbox/notifications';
@@ -22,10 +23,12 @@ const SERVER_TARGET_TYPES = [
   'club_activity',
   'club_post',
   'course_review',
+  'date_match',
   'handbook_article',
   'marketplace_item',
   'marketplace_thread',
   'post',
+  'product',
   'trending_post',
 ];
 
