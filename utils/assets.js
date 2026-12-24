@@ -30,4 +30,3 @@ function assetUrl(key, version) {
 }
 
 module.exports = { assetUrl };
-

@@ -103,7 +103,7 @@ function MarketFeed({filters,header,onClear}:{filters:Filters;header:React.React
    onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
    labels={{retryLabel:t('action.retry'),endLabel: t('screen.list.end'),empty:onClear?{kind:'noResult',title:t('screen.market.empty'),actionLabel:t('action.clear'),onAction:onClear}:{kind:'firstRun',title:t('screen.market.emptyFirst'),actionLabel:t('action.goPublish'),onAction:()=>router.push('/publish-center' as never)}}}
    renderItem={(r,index)=><View testID={`market-cell-${r.id}`} style={{marginBottom:theme.space('space_3'),paddingLeft:index%2===0?theme.space('space_4'):theme.space('space_2'),paddingRight:index%2===0?theme.space('space_2'):theme.space('space_4')}}>
-    <GridCard testID={`market-row-${r.id}`} title={r.title} mediaUri={r.cover} sharedTag={`market-${r.id}`} meta={categoryLabel(r.category)} highlight={`RM ${r.price.toFixed(2)}`}
+    <GridCard testID={`market-row-${r.id}`} title={r.title} mediaUri={r.coverThumb ?? r.cover} mediaFallbackUri={r.cover} sharedTag={`market-${r.id}`} meta={categoryLabel(r.category)} highlight={`RM ${r.price.toFixed(2)}`}
      badge={r.status==='sold'?<Badge text={t('screen.market.sold')} tone="neutral"/>:undefined}
      onPress={()=>{rememberShared(`market-${r.id}`,r.cover?[r.cover]:[],r.title);router.push(`/market/${r.id}` as never);}}/>
    </View>}/>

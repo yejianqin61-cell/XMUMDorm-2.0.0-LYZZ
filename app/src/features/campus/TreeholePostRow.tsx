@@ -114,7 +114,7 @@ export function TreeholePostRow({
             // 图组距正文 12dp：内容列已给 space_1(4)，这里补 space_2(8)
             style={{ marginTop: theme.space('space_2') }}
           >
-            <TreeholeMedia postId={post.id} urls={post.mediaUrls} mode="feed" />
+            <TreeholeMedia postId={post.id} urls={post.mediaUrls} thumbs={post.mediaThumbs} mode="feed" />
           </Pressable>
         ) : null}
 

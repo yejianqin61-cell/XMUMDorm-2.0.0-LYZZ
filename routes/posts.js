@@ -15,6 +15,7 @@ const { postImagesUpload, savePostImages } = require('../middleware/upload');
 const sanitizeHtml = require('sanitize-html');
 const { logAudit } = require('../services/auditLog');
 const { assetUrl } = require('../utils/assets');
+const { thumbUrl } = require('../utils/thumbs');
 const { simpleCache } = require('../utils/simpleCache');
 const { grantExp, revokeByRef, checkAndGrantPostPopularRewards, formatAuthorLevel } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
@@ -140,7 +141,7 @@ function attachPostExtra(rows, req) {
       comment_count: row.comment_count != null ? Number(row.comment_count) : 0
     };
     if (row.image_path) {
-      base.images.push({ url: assetUrl(row.image_path), sort_order: row.sort_order });
+      base.images.push({ url: assetUrl(row.image_path), thumb_url: thumbUrl(row.image_path), sort_order: row.sort_order });
     }
     base.deleted_at = row.deleted_at || null;
     if (!visible) base.hidden = true;
@@ -191,7 +192,7 @@ function mergePostRows(rows, req) {
       };
     }
     if (row.image_path) {
-      byId[id].images.push({ url: assetUrl(row.image_path), sort_order: row.sort_order });
+      byId[id].images.push({ url: assetUrl(row.image_path), thumb_url: thumbUrl(row.image_path), sort_order: row.sort_order });
     }
   }
   return order.map((id) => {

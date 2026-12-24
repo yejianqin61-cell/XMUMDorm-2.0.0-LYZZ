@@ -16,9 +16,10 @@ const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const { publishLimitError } = require('../utils/publishLimits');
 const { createNotification } = require('../services/notificationService');
 const { assetUrl } = require('../utils/assets');
+const { thumbKeyFor, thumbUrl } = require('../utils/thumbs');
 const { simpleCache } = require('../utils/simpleCache');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
-const { prepareImageUpload } = require('../services/imageProcessing');
+const { prepareImageUpload, saveThumbnail } = require('../services/imageProcessing');
 const { requireCurrentTerms } = require('../services/termsAcceptance');
 
 const multer = require('multer');
@@ -341,6 +342,7 @@ router.get('/items', async (req, res) => {
         sellerName: r.sellerName,
         sellerAvatar: assetUrl(r.sellerAvatar),
         cover: assetUrl(r.cover_path),
+        cover_thumb: thumbUrl(r.cover_path),
         created_at: r.created_at,
       };
     });
@@ -423,6 +425,7 @@ router.get('/me/items', authenticateToken, async (req, res) => {
         sellerName: row.sellerName,
         sellerAvatar: assetUrl(row.sellerAvatar),
         cover: assetUrl(row.cover_path),
+        cover_thumb: thumbUrl(row.cover_path),
         wants_count: Number(row.wants_count) || 0,
         views_count: Number(row.views_count) || 0,
         created_at: row.created_at,
@@ -753,6 +756,7 @@ router.post('/items', authenticateToken, requireCurrentTerms, checkSanction, (re
         const filePath = path.join(process.cwd(), 'uploads', prepared.key);
         fs.writeFileSync(filePath, prepared.body);
       }
+      await saveThumbnail(thumbKeyFor(prepared.key), f.buffer, { useObjectStorage });
       await query(
         'INSERT INTO marketplace_item_images (item_id, file_path, sort_order) VALUES (?, ?, ?)',
         [itemId, prepared.key, i]
@@ -977,6 +981,7 @@ router.get('/me/wants', authenticateToken, async (req, res) => {
       delivery_method: r.delivery_method || 'pickup',
       dorm_area: r.dorm_area || null,
       cover: assetUrl(r.cover_path),
+      cover_thumb: thumbUrl(r.cover_path),
       created_at: r.created_at,
       wanted_at: r.wanted_at,
     }));

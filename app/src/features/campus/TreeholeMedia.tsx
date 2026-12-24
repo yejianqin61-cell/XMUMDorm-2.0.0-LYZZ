@@ -156,17 +156,22 @@ export function TreeholeMedia({
   urls,
   mode,
   imageSave,
+  thumbs,
 }: {
   postId: number;
   urls: readonly string[];
+  /** 仅信息流用：与 urls 一一对应，缺的或加载失败的回退原图 */
+  thumbs?: readonly (string | null)[];
   mode: TreeholeMediaMode;
   imageSave?: TreeholeImageSaveOptions;
 }): React.ReactElement | null {
   if (urls.length === 0) return null;
   // posts生产端可能返回本地/uploads路径；展示、预览和保存始终消费同一解析结果。
-  const mediaUrls = urls.map(url => url.startsWith('/uploads/') ? getUploadUrl(url) : url);
+  const resolve = (url: string) => (url.startsWith('/uploads/') ? getUploadUrl(url) : url);
+  const mediaUrls = urls.map(resolve);
+  const thumbByUrl = new Map(mediaUrls.map((url, index) => [url, thumbs?.[index] ? resolve(thumbs[index] as string) : null]));
   return mode === 'feed' ? (
-    <TreeholeFeedMedia postId={postId} urls={mediaUrls} />
+    <TreeholeFeedMedia postId={postId} urls={mediaUrls} thumbByUrl={thumbByUrl} />
   ) : (
     <TreeholeDetailMedia key={treeholeMediaKey(postId, mediaUrls)} urls={mediaUrls} imageSave={imageSave} />
   );
@@ -188,9 +193,11 @@ export function TreeholeMedia({
 function TreeholeFeedMedia({
   postId,
   urls,
+  thumbByUrl,
 }: {
   postId: number;
   urls: readonly string[];
+  thumbByUrl: ReadonlyMap<string, string | null>;
 }): React.ReactElement {
   const theme = useTheme();
   const gap = theme.space('space_2');
@@ -212,6 +219,7 @@ function TreeholeFeedMedia({
         <TreeholeFeedSingleImage
           key={`${postId}:${urls[0]}`}
           uri={urls[0]}
+          thumb={thumbByUrl.get(urls[0])}
           radius={radius}
           available={available}
         />
@@ -254,6 +262,7 @@ function TreeholeFeedMedia({
               >
                 <TreeholeFeedImage
                   uri={uri}
+                  thumb={thumbByUrl.get(uri)}
                   testID={
                     index === 0 ? 'treehole-media-feed-image' : `treehole-media-feed-image-${index}`
                   }
@@ -283,9 +292,11 @@ function TreeholeFeedMedia({
  */
 function TreeholeFeedSingleImage({
   uri,
+  thumb,
   radius,
   available,
 }: {
+  thumb?: string | null;
   uri: string;
   radius: number;
   available: number;
@@ -314,6 +325,7 @@ function TreeholeFeedSingleImage({
     >
       <TreeholeFeedImage
         uri={uri}
+        thumb={thumb}
         testID="treehole-media-feed-image"
         onLoadSource={(source) => {
           const next = treeholeFeedAspect(source.width, source.height);
@@ -326,10 +338,12 @@ function TreeholeFeedSingleImage({
 
 /** 与外层 URL key 一起重置，防止回收行沿用旧图片的失败状态。 */
 function TreeholeFeedImage({
-  uri,
+  uri: full,
+  thumb,
   testID,
   onLoadSource,
 }: {
+  thumb?: string | null;
   uri: string;
   testID: string;
   onLoadSource?: (source: { width?: number; height?: number }) => void;
@@ -337,6 +351,9 @@ function TreeholeFeedImage({
   const theme = useTheme();
   const { t } = useI18n();
   const [status, setStatus] = React.useState<'loading' | 'loaded' | 'failed'>('loading');
+  // 老图没有缩略图：失败一次就换原图
+  const [useFull, setUseFull] = React.useState(false);
+  const uri = thumb && !useFull ? thumb : full;
   return (
     <View style={{ flex: 1 }}>
       <Image
@@ -352,7 +369,7 @@ function TreeholeFeedImage({
           // expo-image 给的是扁平事件（`event.source`），不是 RN Image 的 `nativeEvent.source`
           onLoadSource?.(event.source);
         }}
-        onError={() => setStatus('failed')}
+        onError={() => { if (uri !== full) setUseFull(true); else setStatus('failed'); }}
         style={{ width: '100%', height: '100%' }}
       />
       {status === 'loading' ? (

@@ -26,4 +26,26 @@ async function prepareImageUpload({ key, body, mimetype }) {
   return { key: normalizedKey || `${path.basename(String(key || 'image'))}.webp`, body: output, contentType: 'image/webp' };
 }
 
-module.exports = { prepareImageUpload, MAX_WIDTH, WEBP_QUALITY };
+/** 列表用缩略图（480px）。失败只记日志：原图仍可用 */
+async function saveThumbnail(key, body, { useObjectStorage }) {
+  if (!key) return;
+  try {
+    const thumb = await sharp(body, { failOn: 'none', limitInputPixels: 100000000 })
+      .rotate()
+      .resize({ width: 480, withoutEnlargement: true })
+      .webp({ quality: 60 })
+      .toBuffer();
+    if (useObjectStorage) {
+      await require('./objectStorage').uploadBuffer({ key, body: thumb, contentType: 'image/webp' });
+    } else {
+      const fs = require('fs');
+      const file = path.join(process.cwd(), 'uploads', key);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, thumb);
+    }
+  } catch (error) {
+    console.warn('[thumbnail] 生成失败:', error.message);
+  }
+}
+
+module.exports = { saveThumbnail, prepareImageUpload, MAX_WIDTH, WEBP_QUALITY };

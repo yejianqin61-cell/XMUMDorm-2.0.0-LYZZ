@@ -28,6 +28,8 @@ export type GridCardProps = {
   title: string;
   /** 主图；无图时保留同尺寸空位（网格不能因为缺图塌一行） */
   mediaUri?: string | null;
+  /** `mediaUri` 是缩略图时给原图：缩略图加载失败就换它 */
+  mediaFallbackUri?: string | null;
   /** 与详情页首图衔接的转场标签（见 `SharedImage`） */
   sharedTag?: string;
   /** 图片画幅（宽/高）；默认 4:3 —— 半屏宽下约 128dp 高，一屏能放下 3 排 */
@@ -46,6 +48,7 @@ export type GridCardProps = {
 export function GridCard({
   title,
   mediaUri,
+  mediaFallbackUri,
   sharedTag,
   mediaAspect = 4 / 3,
   badge,
@@ -56,7 +59,9 @@ export function GridCard({
   testID,
 }: GridCardProps): React.ReactElement {
   const theme = useTheme();
-  const hasMedia = typeof mediaUri === 'string' && mediaUri.length > 0;
+  const [failedUri, setFailedUri] = React.useState<string | null>(null);
+  const shownUri = mediaFallbackUri && failedUri === mediaUri ? mediaFallbackUri : mediaUri;
+  const hasMedia = typeof shownUri === 'string' && shownUri.length > 0;
   // 标题固定两行高度：只有一行时也留出第二行的位置，否则同一行的两张卡会一高一低
   const titleLineHeight = textStyleForRole('body').lineHeight;
 
@@ -84,7 +89,8 @@ export function GridCard({
           {hasMedia ? (
             <SharedImage
               sharedTag={sharedTag}
-              source={{ uri: mediaUri }}
+              source={{ uri: shownUri as string }}
+              onError={() => setFailedUri(mediaUri ?? null)}
               contentFit="cover"
               accessible={false}
               transition={0}

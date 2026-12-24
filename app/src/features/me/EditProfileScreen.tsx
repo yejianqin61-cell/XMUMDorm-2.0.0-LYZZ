@@ -150,7 +150,7 @@ function EditProfileForm({
             pickLabel={t('me.edit.avatar')}
             removeLabel={t('action.clear')}
             onPick={async () => {
-              const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 });
+              const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.8 });
               if (result.canceled) return { ok: false, reason: 'cancelled' };
               const asset = result.assets[0];
               if (!asset?.uri || !asset.mimeType || !asset.fileSize) return { ok: false, reason: 'failed' };

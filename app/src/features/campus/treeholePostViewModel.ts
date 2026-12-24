@@ -9,7 +9,7 @@ export type TreeholePostSource = {
   comment_count?: number;
   author?: { id?: number; avatar?: string; nickname?: string; username?: string; level?: number; badge?: string } | null;
   tags?: readonly { id?: number; slug?: string; name_zh?: string; name_en?: string }[] | null;
-  images?: readonly { url?: string | null }[] | null;
+  images?: readonly { url?: string | null; thumb_url?: string | null }[] | null;
 };
 
 export type TreeholePostTag = {
@@ -33,6 +33,7 @@ export type TreeholePostViewModel = {
   readonly likeCount: number | null;
   readonly commentCount: number | null;
   readonly mediaUrls: readonly string[];
+  readonly mediaThumbs?: readonly (string | null)[];
   readonly tags: readonly TreeholePostTag[];
 };
 
@@ -89,6 +90,8 @@ export function toTreeholePostViewModel(post: TreeholePostSource): TreeholePostV
       const url = urlOrNull(image?.url);
       return url ? [url] : [];
     }),
+    // 与 mediaUrls 一一对应：列表先用缩略图
+    mediaThumbs: (post.images ?? []).flatMap(image => (urlOrNull(image?.url) ? [urlOrNull(image?.thumb_url)] : [])),
     tags: treeholeTags(post.tags),
   };
 }
