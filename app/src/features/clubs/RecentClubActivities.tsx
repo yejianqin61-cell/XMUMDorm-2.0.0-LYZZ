@@ -51,7 +51,7 @@ export function RecentClubActivities({ refreshKey }: { refreshKey: number }): Re
   return (
     <View testID="club-recent" style={{ gap: theme.space('space_2'), paddingVertical: theme.space('space_3') }}>
       <View style={{ paddingHorizontal: theme.space('space_4') }}>
-        <Text role="title">{t('clubs.recent')}</Text>
+        <Text role="headline" emphasis="strong">{t('clubs.recent')}</Text>
       </View>
       <ScrollView
         horizontal

@@ -466,7 +466,7 @@ function detailLabels(t: ReturnType<typeof useI18n>['t']) {
       anonymous: t('screen.campus.read.anonymous'), deleteLabel: t('square.guides.delete'), replyLabel: t('square.guides.reply'),
       likeLabel: t('square.guides.like'), moreReplies: (count: number) => String(count), collapse: t('square.guides.collapse'),
     },
-    commentsEnd: t('clubs.end'), commentsRetry: t('action.retry'),
+    commentsEnd: t('screen.list.end'), commentsRetry: t('action.retry'),
   };
 }
 
@@ -504,7 +504,7 @@ function ClubDetailState({
 
 export function ClubActivityDetailScreen({ activityId }: { activityId: string }): React.ReactElement {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const session = useSession();
   const id = asPositiveId(activityId);
   const [detail, setDetail] = React.useState<ClubActivityDetail | null>(null);
@@ -556,7 +556,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
       testID="club-activity-detail"
       title={detail.title}
       author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.time ?? undefined}
+      metaLabel={detail.time ? formatPostTime(detail.time, { absolute: true, locale }) : undefined}
       onBack={back}
       onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}
@@ -574,7 +574,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
 
 export function ClubPostDetailScreen({ postId }: { postId: string }): React.ReactElement {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const id = asPositiveId(postId);
   const [detail, setDetail] = React.useState<ClubPostDetail | null>(null);
   const [loading, setLoading] = React.useState(id !== null);
@@ -611,7 +611,7 @@ export function ClubPostDetailScreen({ postId }: { postId: string }): React.Reac
       testID="club-post-detail"
       title={detail.title}
       author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.createdAt ?? undefined}
+      metaLabel={detail.createdAt ? formatPostTime(detail.createdAt, { locale }) : undefined}
       onBack={back}
       onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}

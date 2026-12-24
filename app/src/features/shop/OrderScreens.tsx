@@ -163,10 +163,10 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
     </View>
     <View style={block}>
       {order.lines.map((line) => <Text key={line.productId} role="body">{`${pick(locale, line.nameZh, line.nameEn)} × ${line.quantity} · ${money(line.priceCents * line.quantity)}`}</Text>)}
-      <Text testID="shop-order-total" role="title" emphasis="strong">{t('shop.total', { amount: money(order.totalCents) })}</Text>
+      <Text testID="shop-order-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(order.totalCents) })}</Text>
     </View>
     {order.method && order.status !== 'cancelled' ? <View style={block}>
-      <Text role="title">{pick(locale, order.method.nameZh, order.method.nameEn)}</Text>
+      <Text role="headline" emphasis="strong">{pick(locale, order.method.nameZh, order.method.nameEn)}</Text>
       {unpaid && order.method.qr ? <Image testID="shop-qr" source={{ uri: order.method.qr }} resizeMode="contain" accessibilityLabel={t('shop.qr')} style={{ width: '100%', aspectRatio: 1 }} /> : null}
       {unpaid && order.method.url ? <Button testID="shop-pay-link" variant="secondary" label={t('shop.payLink')} onPress={() => void Linking.openURL(order.method!.url!)} /> : null}
     </View> : null}
