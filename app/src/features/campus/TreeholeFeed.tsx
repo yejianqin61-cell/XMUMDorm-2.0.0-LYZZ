@@ -11,6 +11,7 @@
  * 滚动位置/筛选仍写 `SecondaryTabStore`（切模块回来位置还在）。
  */
 
+import { onTreeholeSearch } from './treeholeSearchRequest';
 import { onPostRemoved } from './postRemoved';
 import * as React from 'react';
 import { View } from 'react-native';
@@ -131,6 +132,9 @@ function TreeholeFeedSession({ testID, identity }: { testID: string; identity: s
     client.setQueryData(searchKey, { expanded, draft, query, history });
   }, [client, searchKey, expanded, draft, query, history]);
 
+  // 右上角搜索图标：这里没挂载时也记着，挂载后照样展开
+  React.useEffect(() => onTreeholeSearch(() => setExpanded(true)), []);
+
   // 打字期间不发请求：300ms 防抖后才替换结果流
   React.useEffect(() => {
     if (!expanded) return;
@@ -160,7 +164,6 @@ function TreeholeFeedSession({ testID, identity }: { testID: string; identity: s
         value={draft}
         onChangeText={setDraft}
         expanded={expanded}
-        onExpand={() => setExpanded(true)}
         onCancel={cancel}
         onSubmit={() => submit(draft)}
         placeholder={t('screen.campus.search.placeholder')}

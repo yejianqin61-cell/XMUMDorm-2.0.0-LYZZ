@@ -673,6 +673,9 @@ export const en: Record<MessageKey, string> = {
   'news.lecture': 'Lectures',
   'news.campusLife': 'Campus life',
   'news.empty': 'No news yet',
+  'square.module.agent': 'Assistant',
+  'square.today.moodleGo': 'Open',
+  'news.more': 'All',
   'square.module.clubs': 'Clubs',
   // Square "Today" tab (2026-10-18)
   'square.today.ongoing': 'Now',

@@ -37,7 +37,6 @@ export function TreeholePostRow({
   query,
 }: TreeholePostRowProps): React.ReactElement {
   const theme = useTheme();
-  const indent = theme.space('space_8') + theme.space('space_2');
   const title = post.title.trim();
   const openLabel = title || post.content || String(post.id);
 
@@ -46,7 +45,7 @@ export function TreeholePostRow({
       testID={`treehole-post-${post.id}`}
       style={{
         paddingHorizontal: theme.space('space_4'),
-        paddingTop: theme.space('space_2'),
+        paddingTop: theme.space('space_3'),
         paddingBottom: theme.space('space_2'),
         gap: theme.space('space_2'),
       }}
@@ -60,7 +59,7 @@ export function TreeholePostRow({
         tags={post.tags}
       />
 
-      <View style={{ paddingLeft: indent, gap: theme.space('space_1') }}>
+      <View style={{ gap: theme.space('space_1') }}>
         {/* 内容区：标题与完整正文可点（动作区是兄弟节点，⛔ 按钮套按钮） */}
         <Pressable
           testID={`campus-row-${post.id}`}

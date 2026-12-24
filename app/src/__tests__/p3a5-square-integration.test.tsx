@@ -98,11 +98,11 @@ describe('首页同页模块 Tab（2026-10-18 集合）', () => {
 
   it('4 个模块入口（今日内容里，时间轴之下）直达独立路由', async () => {
     const view = await renderApp(<SquareModuleEntries />);
-    expect(view.getByTestId('square-module-schedule')).toBeTruthy();
+    expect(view.queryByTestId('square-module-schedule')).toBeNull();
     await fireEvent.press(view.getByTestId('square-module-market'));
     expect(mockPush).toHaveBeenLastCalledWith('/market');
-    await fireEvent.press(view.getByTestId('square-module-schedule'));
-    expect(mockPush).toHaveBeenLastCalledWith('/tools/timetable');
+    await fireEvent.press(view.getByTestId('square-agent-entry'));
+    expect(mockPush).toHaveBeenLastCalledWith('/agent');
   });
 
   it('切换后保留输入，隐藏模块不进入读屏或可见元素树', async () => {

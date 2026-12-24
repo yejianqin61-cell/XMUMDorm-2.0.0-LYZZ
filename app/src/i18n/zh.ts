@@ -681,6 +681,9 @@ export const zh = {
   'news.lecture': '讲座',
   'news.campusLife': '校园生活',
   'news.empty': '还没有快讯',
+  'square.module.agent': '助手',
+  'square.today.moodleGo': '去 Moodle',
+  'news.more': '全部',
   'square.module.clubs': '社团',
   // ── 广场「今日」tab（2026-10-18）────────────────────────────────────
   'square.today.courses': '今日课表',

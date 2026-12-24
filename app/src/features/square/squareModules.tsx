@@ -4,14 +4,16 @@
  * 2026-10-18 所有者裁决：品牌头下方放「课表 / 校园攻略 / 二手 / 社团」四个入口，
  * 点击直达对应页面；因此 `校园攻略 / 二手 / 社团` 从广场 Tab 条移除（独立路由保留）。
  *
+ * 2026-12-24 所有者裁决：入口唯一 —— 「课表」模块去掉（今日卡片上已有课表入口），校园助手并进这一排。
+ *
  * 三条纪律：
  *   1. 这是**页内功能入口**，不是二级导航；二级导航仍只有 `TopTabStrip`（宪法 4.8）；
  *   2. 图标是第 1 层 Lucide（逐图标子路径导入，宪法 16.5-1），填充色只取语义令牌；
  *   3. ⛔ 页面里不要再写第二份入口数组（`P2A-03` 的源码扫描同款纪律）。
  */
 
-import CalendarDays from 'lucide-react-native/icons/calendar-days';
 import Compass from 'lucide-react-native/icons/compass';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
 import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
 import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import Users from 'lucide-react-native/icons/users';
@@ -20,10 +22,10 @@ import type { IconComponent, IconTint } from '@/components/ui/Icon';
 import type { DarkColorTokenName } from '@/design-system/tokens';
 import type { MessageKey } from '@/i18n';
 
-export type SquareModuleRoute = '/tools/timetable' | '/guides' | '/market' | '/clubs' | '/shop';
+export type SquareModuleRoute = '/guides' | '/market' | '/clubs' | '/shop' | '/agent';
 
 export type SquareModuleEntry = {
-  key: 'schedule' | 'guides' | 'market' | 'clubs' | 'shop';
+  key: 'guides' | 'market' | 'clubs' | 'shop' | 'agent';
   labelKey: MessageKey;
   /** 直达路由（⛔ 不新增中间页，也不切成 Tab） */
   route: SquareModuleRoute;
@@ -35,14 +37,6 @@ export type SquareModuleEntry = {
 };
 
 export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
-  {
-    key: 'schedule',
-    labelKey: 'square.module.schedule',
-    route: '/tools/timetable',
-    icon: CalendarDays,
-    fill: 'action-primary',
-    iconTint: 'onFill',
-  },
   {
     key: 'guides',
     labelKey: 'square.module.guides',
@@ -74,5 +68,13 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     icon: ShoppingCart,
     fill: 'action-primary',
     iconTint: 'onFill',
+  },
+  {
+    key: 'agent',
+    labelKey: 'square.module.agent',
+    route: '/agent',
+    icon: MessageCircle,
+    fill: 'action-accent',
+    iconTint: 'onAccent',
   },
 ];
