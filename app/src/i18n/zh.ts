@@ -210,6 +210,7 @@ export const zh = {
   'tools.system.ac': '教务 AC',
   'tools.system.moodle': 'Moodle',
   'tools.system.checkin': '签到',
+  'tools.system.network': '不在校园网？连上后重试',
   'tools.moodle.firstLogin': '先登录 Moodle',
   'tools.moodle.restoredNative': '已恢复本机工作台',
   'tools.moodle.nativeWorkspace': '本机工作台',

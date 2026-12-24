@@ -206,6 +206,7 @@ export const en: Record<MessageKey, string> = {
   'tools.system.ac': 'AC System',
   'tools.system.moodle': 'Moodle',
   'tools.system.checkin': 'Check-in',
+  'tools.system.network': 'Off campus? Connect to campus Wi-Fi and retry',
   'tools.moodle.firstLogin': 'Sign in to Moodle first',
   'tools.moodle.restoredNative': 'Restored native workspace',
   'tools.moodle.nativeWorkspace': 'Native workspace',
