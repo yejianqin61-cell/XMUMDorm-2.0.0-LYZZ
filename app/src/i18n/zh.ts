@@ -833,6 +833,7 @@ export const zh = {
   'square.guides.linkFailed': '链接未打开，请重试',
   'square.guides.linkBlocked': '无法打开这个链接',
   'square.guides.linkRetry': '重试打开链接',
+  'square.guides.original': '阅读原文',
   'square.guides.end': '已读完',
   'clubs.title': '社团',
   'clubs.empty': '还没有社团',

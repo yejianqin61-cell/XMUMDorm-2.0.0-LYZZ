@@ -824,6 +824,7 @@ export const en: Record<MessageKey, string> = {
   'square.guides.linkFailed': 'Link could not open. Please retry.',
   'square.guides.linkBlocked': 'This link cannot be opened',
   'square.guides.linkRetry': 'Retry opening link',
+  'square.guides.original': 'Read original',
   'square.guides.end': 'End',
   'clubs.title': 'Clubs',
   'clubs.empty': 'No clubs yet',
