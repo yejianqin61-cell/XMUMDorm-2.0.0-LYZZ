@@ -14,6 +14,7 @@ jest.mock('@/features/tools/cacheIdentity', () => ({
 jest.mock('expo-notifications', () => ({
   AndroidImportance: { DEFAULT: 3 },
   IosAuthorizationStatus: { AUTHORIZED: 2, PROVISIONAL: 3, EPHEMERAL: 4 },
+  SchedulableTriggerInputTypes: { DATE: 'date' },
   getPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true })),
   setNotificationChannelAsync: jest.fn(async () => null),
@@ -36,7 +37,7 @@ it('retains permission consent and native reminder scheduling in an Android deve
       title: 'Moodle deadline', body: 'A Moodle deadline is coming up',
       data: { dormReminder: 'phase3-v1', owner: 'user:7', domain: 'moodle' },
     },
-    trigger: new Date(fireAt),
+    trigger: { type: 'date', date: new Date(fireAt), channelId: 'reminders' },
   });
   jest.mocked(Notifications.getAllScheduledNotificationsAsync).mockResolvedValueOnce([{
     identifier: 'native-reminder',

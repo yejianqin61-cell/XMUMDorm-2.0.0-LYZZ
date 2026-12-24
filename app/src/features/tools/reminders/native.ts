@@ -2,7 +2,7 @@ import { loadNotificationClient } from '@/features/notifications/client';
 import { reportLocalClassCoverage } from '@/features/push/registration';
 import { getScheduleWeek } from '../../../../../shared/api/schedule';
 import { resolveSemesterContext } from '../../../../../shared/config/semesters';
-import { notificationPermission } from '@/features/notifications/permissions';
+import { notificationPermission, REMINDER_CHANNEL_ID } from '@/features/notifications/permissions';
 import { timetableIdentity } from '../cacheIdentity';
 import { loadSemesterClassReminderPlan } from './runtime';
 import type { ReminderSemester } from './plan';
@@ -25,9 +25,11 @@ const port: NativeReminderPort = {
   async scheduleNotificationAsync(input) {
     const client = await loadNotificationClient();
     if (!client) throw new Error('Notifications are unavailable in this preview');
+    // ⛔ 不能直接给 Date：expo-notifications 要求带 type，否则抛 TypeError，一条都排不上
     return client.scheduleNotificationAsync({
       content: { title: input.content.title, body: input.content.body, data: input.content.data },
-      trigger: input.trigger as never,
+      trigger: { type: client.SchedulableTriggerInputTypes.DATE, date: input.trigger,
+        channelId: REMINDER_CHANNEL_ID },
     });
   },
   async cancelScheduledNotificationAsync(identifier) {
