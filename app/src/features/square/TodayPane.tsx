@@ -128,6 +128,8 @@ export function TodayPane(): React.ReactElement {
         paneScroll?.reportOffset(event.nativeEvent.contentOffset.y);
         tabBar.onScrollOffset(event.nativeEvent.contentOffset.y);
       }}
+      onScrollBeginDrag={() => paneScroll?.beginDrag()}
+      onScrollEndDrag={(event) => paneScroll?.endDrag(event.nativeEvent.contentOffset.y)}
       scrollEventThrottle={16}
       nestedScrollEnabled
       contentInsetAdjustmentBehavior="never"

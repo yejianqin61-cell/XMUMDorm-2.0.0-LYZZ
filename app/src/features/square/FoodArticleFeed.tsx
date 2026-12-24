@@ -56,7 +56,7 @@ export function FoodArticleFeed({ header }: { header?: React.ReactNode }): React
         mediaUri={row.cover ? getUploadUrl(row.cover) : null} onPress={() => router.push({ pathname: '/campus/[id]', params: { id: String(row.id) } })} />}
     />;
   return <View style={{ flex: 1 }}>
-    {rows.length ? list : <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar.clearance }} onScroll={(event) => { paneScroll?.reportOffset(event.nativeEvent.contentOffset.y); tabBar.onScrollOffset(event.nativeEvent.contentOffset.y); }} scrollEventThrottle={16}>{list}</ScrollView>}
+    {rows.length ? list : <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar.clearance }} onScroll={(event) => { paneScroll?.reportOffset(event.nativeEvent.contentOffset.y); tabBar.onScrollOffset(event.nativeEvent.contentOffset.y); }} onScrollBeginDrag={() => paneScroll?.beginDrag()} onScrollEndDrag={(event) => paneScroll?.endDrag(event.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>{list}</ScrollView>}
     {pagination.hasMore ? <Button testID="food-articles-more" label={t('canteen.loadMore')} variant="secondary" loading={pagination.append === 'loading'} onPress={() => void load('append')} /> : null}
   </View>;
 }

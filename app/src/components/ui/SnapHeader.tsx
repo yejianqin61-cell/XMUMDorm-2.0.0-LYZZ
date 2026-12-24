@@ -4,6 +4,9 @@
  * 做法：整列比可视区高出一个页头，收起时用原生驱动把整列上移一个页头 ——
  * 只动 transform，列表尺寸不变，所以不会边滚边重排、也不会内容滚两倍。
  * 列表经 `SquarePaneScrollScope` 上报滚动位置（`ListScreen` 已接好），页面不用改列表。
+ *
+ * ⛔ 手指还按着时不许吸附：整列一移，列表就在手指底下挪了位置，安卓会把它当成反向滑动，
+ * 滚动位置弹回 0 又展开，循环起来就是抽搐。所以拖动中只记位置，松手时才决定。
  */
 import * as React from 'react';
 import { Animated, Easing, View } from 'react-native';
@@ -38,6 +41,8 @@ export function SnapHeader({ header, activeKey, children, testID }: SnapHeaderPr
   const [collapsed, setCollapsed] = React.useState(false);
   const offsets = React.useRef<Record<string, number>>({});
   const activeRef = React.useRef(activeKey);
+  /** 正在拖的页 → 按下时的滚动位置 */
+  const drags = React.useRef<Record<string, number>>({});
   const shift = React.useRef(new Animated.Value(0)).current;
 
   // 切到一个还在顶部（或空）的页：展开，否则它没有东西可滚、页头就回不来
@@ -67,10 +72,18 @@ export function SnapHeader({ header, activeKey, children, testID }: SnapHeaderPr
       reportOffset: offset => {
         const previous = offsets.current[key] ?? 0;
         offsets.current[key] = offset;
-        if (key === activeRef.current) setCollapsed(current => nextSnap(current, offset, previous));
+        if (key !== activeRef.current || drags.current[key] !== undefined) return;
+        setCollapsed(current => nextSnap(current, offset, previous));
       },
-      beginDrag: () => {},
-      endDrag: () => {},
+      beginDrag: () => {
+        drags.current[key] = offsets.current[key] ?? 0;
+      },
+      endDrag: offset => {
+        const start = drags.current[key] ?? offsets.current[key] ?? 0;
+        delete drags.current[key];
+        offsets.current[key] = offset;
+        if (key === activeRef.current) setCollapsed(current => nextSnap(current, offset, start));
+      },
     };
     return handles.current[key];
   };

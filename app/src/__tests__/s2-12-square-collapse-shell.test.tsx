@@ -56,6 +56,12 @@ function mockReportingPane(tab: string) {
         >
           <View />
         </Pressable>
+        <Pressable testID={`drag-${tab}`} onPress={() => handle?.beginDrag()}>
+          <View />
+        </Pressable>
+        <Pressable testID={`release-${tab}`} onPress={() => handle?.endDrag(mockScroll.y)}>
+          <View />
+        </Pressable>
         <Pressable testID={`offset-${tab}`} onPress={() => handle?.reportOffset(mockScroll.y)}>
           <View />
         </Pressable>
@@ -125,6 +131,16 @@ describe('广场上部收起与 Tab 吸顶', () => {
     expect(shift()).toBe(-HEADER_HEIGHT);
     await scrollTo(view, 0);
     expect(shift()).toBe(0);
+  });
+
+  it('手指还按着时页头不动，松手才吸附（移动列表会让滚动位置弹回，页头抽搐）', async () => {
+    const view = await renderMeasured();
+    await fireEvent.press(view.getByTestId('drag-errand'));
+    mockScroll = { y: 40 };
+    await fireEvent.press(view.getByTestId('offset-errand'));
+    expect(targets).not.toContain(-HEADER_HEIGHT);
+    await fireEvent.press(view.getByTestId('release-errand'));
+    expect(shift()).toBe(-HEADER_HEIGHT);
   });
 
   it('切到还在顶部的 Tab 时展开，免得收起后没东西可滚', async () => {
