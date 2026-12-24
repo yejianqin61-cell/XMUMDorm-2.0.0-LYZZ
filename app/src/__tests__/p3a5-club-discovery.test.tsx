@@ -30,7 +30,7 @@ jest.mock('expo-router', () => {
   };
 });
 
-jest.mock('../../../shared/api/clubs', () => ({ listClubs: jest.fn(), getClubProfile: jest.fn() }));
+jest.mock('../../../shared/api/clubs', () => ({ listClubs: jest.fn(), getClubProfile: jest.fn(), listClubActivities: jest.fn(async () => ({ list: [] })) }));
 jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: 'signedIn', isSignedIn: true, handleAuthFailure: jest.fn() }) }));
 jest.mock('@/features/clubs/useClubFollow', () => ({ useClubFollow: jest.fn() }));
 

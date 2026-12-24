@@ -92,6 +92,12 @@ function computeActivityStatus2(row) {
   return computeActivityStatus(row?.start_time, row?.end_time);
 }
 
+/** 两个可空时间取较新者（社团最近动态） */
+function latestOf(...values) {
+  const times = values.filter(Boolean).map((v) => new Date(v).getTime()).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
+}
+
 function normalizeClubCategory(x) {
   const s = String(x || '').toLowerCase();
   return CLUB_CATEGORIES.has(s) ? s : null;
@@ -1352,7 +1358,9 @@ router.get('/list', async (req, res, next) => {
     const rows = await query(
       `
       SELECT c.*,
-        (SELECT COUNT(*) FROM club_follows f WHERE f.club_id = c.id) AS followers
+        (SELECT COUNT(*) FROM club_follows f WHERE f.club_id = c.id) AS followers,
+        (SELECT MAX(a.created_at) FROM club_activities a WHERE a.club_id = c.id) AS last_activity_created_at,
+        (SELECT MAX(p.created_at) FROM club_posts p WHERE p.club_id = c.id) AS last_post_created_at
       FROM clubs c
       ${whereSql}
       ORDER BY followers DESC, c.id DESC
@@ -1382,6 +1390,7 @@ router.get('/list', async (req, res, next) => {
           avatar: r.avatar ? assetUrl(r.avatar) : null,
           description: r.description || '',
           followers: Number(r.followers || 0),
+          lastActiveAt: latestOf(r.last_activity_created_at, r.last_post_created_at),
           viewer: { following: !!followingMap.get(Number(r.id)) },
         })),
         page,

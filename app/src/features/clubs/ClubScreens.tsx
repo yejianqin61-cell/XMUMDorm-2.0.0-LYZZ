@@ -35,6 +35,8 @@ import { exportClubActivityRegistrationsToDevice } from './exportRegistrations';
 import { useClubFollow, type ClubFollowState } from './useClubFollow';
 import { useClubLike, type ClubLikeState } from './useClubLike';
 import { useSession } from '@/features/auth/session';
+import { formatPostTime } from '../../../../shared/utils/formatTime';
+import { RecentClubActivities } from './RecentClubActivities';
 import { classifyAuthFailure, isSessionInvalid } from '@/features/auth/authFailure';
 
 function asPositiveId(value: string): number | null {
@@ -104,7 +106,7 @@ const CATEGORY_LABELS: Record<ClubCategory, MessageKey> = {
 
 export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean } = {}): React.ReactElement {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const { pagination, dispatch } = useListPagination({ initial: { hasMore: true } });
   const [rows, setRows] = React.useState<readonly ClubSummary[]>([]);
@@ -114,6 +116,7 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
   const [queryInput, setQueryInput] = React.useState('');
   const query = React.useRef('');
   const [category, setCategory] = React.useState<ClubCategory | null>(null);
+  const [refreshKey, setRefreshKey] = React.useState(0);
   const categoryRef = React.useRef<ClubCategory | null>(null);
 
   const load = React.useCallback(async (mode: 'refresh' | 'append') => {
@@ -192,7 +195,9 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
         data={rows}
         keyExtractor={(row) => String(row.id)}
         pagination={pagination}
-        onRefresh={() => void load('refresh')}
+        // 「近期活动」只在浏览全部时出现：搜索或选了分类时它和结果无关
+        listHeader={category === null && !query.current ? <RecentClubActivities refreshKey={refreshKey} /> : undefined}
+        onRefresh={() => { setRefreshKey((key) => key + 1); void load('refresh'); }}
         onEndReached={() => void load('append')}
         onRetryRefresh={() => void load('refresh')}
         onRetryAppend={() => void load('append')}
@@ -206,7 +211,10 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
             testID={`club-list-row-${club.id}`}
             title={club.name}
             subtitle={club.description.trim() || undefined}
-            meta={t('clubs.followers', { n: club.followers })}
+            meta={[
+              t('clubs.followers', { n: club.followers }),
+              club.lastActiveAt ? t('clubs.lastActive', { time: formatPostTime(club.lastActiveAt, { locale }) }) : null,
+            ].filter(Boolean).join(' · ')}
             leading={<Avatar size="space_8" uri={club.avatar ?? undefined} />}
             variant="nav"
             onPress={() => router.push(`/clubs/${club.id}` as never)}

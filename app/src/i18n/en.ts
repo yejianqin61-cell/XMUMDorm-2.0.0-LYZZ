@@ -833,6 +833,8 @@ export const en: Record<MessageKey, string> = {
   'clubs.follow': 'Follow',
   'clubs.unfollow': 'Unfollow',
   'clubs.followers': '{n} {n, plural, one {follower} other {followers}}',
+  'clubs.lastActive': 'active {time}',
+  'clubs.recent': 'Recent events',
   'clubs.members': '{n} {n, plural, one {member} other {members}}',
   'clubs.manage': 'Manage club',
   'clubs.unavailable': 'Club unavailable',
