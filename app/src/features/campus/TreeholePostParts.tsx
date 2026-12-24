@@ -67,28 +67,15 @@ export function TreeholeAuthorLine({
           （所有者 2026-10-18 第二轮「标题和用户名不要同一种字体」，第五轮再压小标题后仍保持层级） */}
       {onAuthor && !anonymous ? (
         <Pressable testID="treehole-author-link" accessibilityRole="link" accessibilityLabel={shownName} onPress={onAuthor} style={{ flexShrink: 0, maxWidth: '40%' }}>
-          <Text
-        testID="treehole-author-name"
-        role="body"
-        colorToken="text-secondary"
-        numberOfLines={1}
-        // 名字先保住（卡片里标签一多就被挤成「A…」），让标签去收缩
-        style={onAuthor && !anonymous ? undefined : { flexShrink: 0, maxWidth: '40%' }}
-      >
-        {shownName}
-      </Text>
+          <Text testID="treehole-author-name" role="body" colorToken="text-secondary" numberOfLines={1}>
+            {shownName}
+          </Text>
         </Pressable>
       ) : (
-        <Text
-        testID="treehole-author-name"
-        role="body"
-        colorToken="text-secondary"
-        numberOfLines={1}
         // 名字先保住（卡片里标签一多就被挤成「A…」），让标签去收缩
-        style={onAuthor && !anonymous ? undefined : { flexShrink: 0, maxWidth: '40%' }}
-      >
-        {shownName}
-      </Text>
+        <Text testID="treehole-author-name" role="body" colorToken="text-secondary" numberOfLines={1} style={{ flexShrink: 0, maxWidth: '40%' }}>
+          {shownName}
+        </Text>
       )}
       {anonymous || level === null ? null : (
         <LevelBadge testID="treehole-author-level" level={level} variant="icon" />
