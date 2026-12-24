@@ -378,7 +378,7 @@ router.get('/:id/profile', async (req, res) => {
   }
 });
 
-async function getUserRelationList(userId, relation, page, pageSize, hidden = []) {
+async function getUserRelationList(userId, relation, page, pageSize, hidden = [], viewerId = null) {
   const excluded = userBlocks.excludeSql('u.id', hidden);
   const isFollowers = relation === 'followers';
   const relatedUserColumn = isFollowers ? 'uf.follower_id' : 'uf.following_id';
@@ -403,8 +403,18 @@ async function getUserRelationList(userId, relation, page, pageSize, hidden = []
     ),
   ]);
   const total = Number(countRows?.[0]?.total) || 0;
+  // 登录的查看者：标出列表里哪些人自己已经关注
+  let followed = new Set();
+  if (viewerId && rows?.length) {
+    const mine = await query(
+      `SELECT following_id FROM user_follows WHERE follower_id = ? AND following_id IN (${rows.map(() => '?').join(',')})`,
+      [viewerId, ...rows.map((row) => row.id)]
+    );
+    followed = new Set((mine || []).map((row) => Number(row.following_id)));
+  }
   return {
     users: (rows || []).map((row) => ({
+      ...(viewerId ? { viewer: { following: followed.has(Number(row.id)) } } : {}),
       id: row.id,
       username: row.username,
       nickname: row.nickname,
@@ -429,7 +439,8 @@ async function handleUserRelationList(req, res, relation) {
   try {
     const exists = await query('SELECT id FROM users WHERE id = ? LIMIT 1', [userId]);
     if (!exists?.length) return res.status(404).json({ status: -1, message: '用户不存在' });
-    const data = await getUserRelationList(userId, relation, page, pageSize, await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
+    const viewerId = userBlocks.viewerIdFrom(req);
+    const data = await getUserRelationList(userId, relation, page, pageSize, await userBlocks.blockedIds(viewerId), viewerId);
     return res.json({ status: 0, data });
   } catch (error) {
     console.error('获取用户关系列表失败:', error);

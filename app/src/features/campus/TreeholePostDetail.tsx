@@ -22,6 +22,7 @@ import type { TreeholePostViewModel } from './treeholePostViewModel';
 import type { TreeholeImageSaveOptions } from './TreeholeImageSaveControls';
 
 export type TreeholePostDetailProps = {
+  onAuthor?: () => void;
   post: TreeholePostViewModel;
   /** 绝对时间（详情口径） */
   timeLabel: string;
@@ -46,6 +47,7 @@ export type TreeholePostDetailProps = {
 };
 
 export function TreeholePostDetail({
+  onAuthor,
   post,
   timeLabel,
   liked,
@@ -79,6 +81,7 @@ export function TreeholePostDetail({
         avatarUrl={post.avatarUrl}
         level={post.authorLevel}
         anonymous={anonymous}
+        onAuthor={onAuthor}
       />
 
       {/* 详情标题是**页面级标题**（24sp），比列表标题大一档、比昵称(14sp)大两档：

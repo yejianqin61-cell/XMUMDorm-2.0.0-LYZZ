@@ -51,7 +51,7 @@ function Community(): React.ReactElement {
       : list.data.length === 0 ? <Text role="body" colorToken="text-muted" style={{ padding: theme.space('space_4') }}>{t('contribute.empty')}</Text>
       : list.data.map((row) => <ListItem key={row.userId} testID={`contribute-row-${row.userId}`} title={`${row.rank}. ${row.name}`}
           subtitle={t('contribute.times', { n: row.contributions })} meta={String(row.points)}
-          leading={<Avatar size="space_8" uri={row.avatar ?? undefined} />} />)}
+          leading={<Avatar size="space_8" uri={row.avatar ?? undefined} />} onPress={() => router.push(`/users/${row.userId}` as never)} />)}
   </ScrollView>;
 }
 
