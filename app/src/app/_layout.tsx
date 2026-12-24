@@ -35,6 +35,7 @@ import { SessionGate } from '@/features/auth/SessionGate';
 import { ReminderRuntimeHost } from '@/features/tools/reminders/ReminderRuntimeHost';
 import { ReminderNotificationHost } from '@/features/notifications/ReminderNotificationHost';
 import { PushHost } from '@/features/push/PushHost';
+import { OnboardingHost } from '@/features/onboarding/OnboardingHost';
 import { SplashRelease, holdSplashScreen } from '@/features/launch/splash';
 
 /**
@@ -94,6 +95,7 @@ function GlobalOverlays(): React.ReactElement {
       <ReminderNotificationHost />
       <PushHost />
       <ReminderRuntimeHost />
+      <OnboardingHost />
     </>
   );
 }
@@ -146,6 +148,8 @@ export default function RootLayout(): React.ReactElement {
                         <Stack.Screen name="publish-center" options={{ presentation: 'modal' }} />
                         {/* 登录最小链路（P1-13）；完整 `P15` 鉴权原型属后续任务 */}
                         <Stack.Screen name="login" />
+                        {/* 首次启动引导（issue 162）：不许手势划走 */}
+                        <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
                       </Stack>
                       <GlobalOverlays />
                     </ThemedShell>

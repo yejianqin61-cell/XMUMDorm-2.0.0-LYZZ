@@ -266,6 +266,8 @@ describe('P0-03 双语词条层与错误文案', () => {
         'shop.',
         // 远端推送（issue 224）
         'push.',
+        // 首次启动引导（issue 162）
+        'onboarding.',
       ];
       const stray = Object.keys(zh).filter((k) => !knownPrefixes.some((p) => k.startsWith(p)));
       expect(stray).toEqual([]);

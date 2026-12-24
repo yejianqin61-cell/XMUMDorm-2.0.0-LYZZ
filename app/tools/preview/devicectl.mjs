@@ -801,7 +801,12 @@ commands.smoke = async () => {
       failures.push(`启动红屏：${err}`);
       break;
     }
-    if (bottomTabs(nodes, h).length >= 3) state = 'tabs';
+    const skip = nodes.find((n) => /^(跳过|Skip)$/.test(n.text));
+    if (skip) {
+      console.log('ℹ 首次启动引导出现了，点「跳过」');
+      sh(`input tap ${skip.cx} ${skip.cy}`);
+      await sleep(1500);
+    } else if (bottomTabs(nodes, h).length >= 3) state = 'tabs';
     else if (nodes.some((n) => /^(登录|Log in|Sign in)$/i.test(n.text))) state = 'login';
     else await sleep(1500);
   }
