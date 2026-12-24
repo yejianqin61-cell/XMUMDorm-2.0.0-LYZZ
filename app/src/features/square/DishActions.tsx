@@ -1,3 +1,4 @@
+import { Fab } from '@/components/ui/Fab';
 import * as React from 'react';
 import { tapFeedback } from '@/shared/haptics';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
@@ -105,22 +106,14 @@ export function DishReviewButton({ productId }: { productId: number }): React.Re
   const session = useSession();
   const router = useRouter();
   const { t } = useI18n();
-  const theme = useTheme();
   const login = useLoginSheet();
   const writeReview = () => {
     const open = () => router.push({ pathname: '/canteen/review/[id]', params: { id: String(productId) } });
     if (session.status === 'signedIn') { open(); return; }
     login.ask('auth.sheet.review', open);
   };
-  const size = theme.space('space_12') + theme.space('space_2');
   return <>
     {login.sheet}
-    <View pointerEvents="box-none" style={{ position: 'absolute', right: theme.space('space_4'), bottom: theme.space('space_4') }}>
-      <Pressable testID="dish-review" accessibilityLabel={t('canteen.review.submit')} disabled={session.status === 'restoring'} onPress={writeReview}
-        style={{ width: size, height: size, borderRadius: theme.radius('radius_full'), backgroundColor: theme.color['action-accent'].value,
-          borderWidth: theme.borderWidth('border_width_brutal'), borderColor: theme.color['border-strong'].value }}>
-        <Icon source={Pencil} size="large" tint="onAccent" />
-      </Pressable>
-    </View>
+    <Fab testID="dish-review" Icon={Pencil} accessibilityLabel={t('canteen.review.submit')} disabled={session.status === 'restoring'} onPress={writeReview} />
   </>;
 }

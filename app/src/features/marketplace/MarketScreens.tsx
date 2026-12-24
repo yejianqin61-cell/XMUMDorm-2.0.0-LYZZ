@@ -30,7 +30,7 @@ import {useReport,type ReportReason} from '@/features/reports/useReport';
 import {listMarketplaceItems,getMarketplaceItemDetail,toggleMarketplaceWant,updateMarketplaceItemStatus} from '../../../../shared/api/marketplace';
 import {readMarketPage,readMarketDetail,type MarketItem} from './model';
 import {readMarketSocial,type MarketSocial} from './social';
-import {MarketComments,MarketLike,SellerCard} from './MarketSocialSections';
+import {MarketComments,MarketLike,SellerCard,useSellerContact} from './MarketSocialSections';
 type Filters={category?:string;status?:string;q?:string};
 type Snapshot={rows:readonly MarketItem[];page:number;hasMore:boolean;scrollOffset:number};
 const errorFor=(error:unknown):AppError=>toAppError(error);
@@ -137,6 +137,7 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
  const viewerId=useViewerId(session.isSignedIn);
  const canBlock=!!(item?.sellerId&&viewerId&&item.sellerId!==viewerId);
  const block=useBlockUser(item?.sellerId,item?.sellerName??'',()=>router.replace('/market' as never));
+ const contact=useSellerContact(item&&!item.canEdit?item.id:null);
  const back=()=>published?router.replace('/market' as never):router.canGoBack()?router.back():router.replace('/market' as never);
  // 阶段B-04（丁 A-5）：只有卖家且服务端允许时才能标记已售；成功后刷详情并失效列表缓存
  const markSold=async()=>{if(!item||!item.canMarkSold||lock.current)return;lock.current=true;setBusy(true);setNotice(null);const request=epoch.current;
@@ -156,11 +157,14 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
   empty={{kind:'noResult',title:t('screen.market.unavailable'),actionLabel:t('screen.market.back'),onAction:back}}
   hero={heroImages.length?<MediaCarousel zoomable sharedTag={`market-${itemId}`} testID="market-media" uris={heroImages} alt={heroImages.map(()=>item?.title??opened.name)} pageLabel={(i,n)=>`${i} / ${n}`}/>:undefined}
   body={item?<><View testID="market-detail-summary"><Text role="headline" emphasis="strong">{`RM ${item.price.toFixed(2)}`}</Text><Text role="label" colorToken="text-secondary">{t(item.status==='sold'?'screen.market.sold':'screen.market.on_sale')}</Text></View><Text role="body">{item.description}</Text>
-   <SellerCard itemId={item.id} name={item.sellerName??'—'} social={social} isOwn={!!item.canEdit}/>
-   <View testID="market-transaction-actions"><Button testID="market-want" disabled={busy} label={`${t(item.want?'screen.market.wanted':'screen.market.want')} · ${count??'—'}`} onPress={()=>void toggle()}/>
+   <SellerCard name={item.sellerName??'—'} social={social}/>
+   <MarketComments key={`comments-${item.id}`} itemId={item.id}/>{block.dialog}{reportPanel}{login.sheet}</>:null}
+  footer={item?<View testID="market-transaction-actions" style={{gap:theme.space('space_2'),paddingVertical:theme.space('space_2'),paddingHorizontal:theme.space('space_4')}}>
+   {notice==='login'?<Button variant="link" label={t('screen.market.login')} onPress={()=>router.push('/login')}/>:notice?<Text role="body">{t(notice==='denied'?'screen.market.denied':'screen.market.failed')}</Text>:null}
+   {item.canEdit?null:contact.composer}
+   <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:theme.space('space_2')}}><MarketLike key={item.id} itemId={item.id} social={social}/>{item.canEdit?null:contact.button}<View style={{flex:1}}/>
+   {item.canEdit?<Button testID="market-edit" variant="secondary" disabled={busy} label={t('screen.market.edit')} onPress={()=>router.push(`/market/${item.id}/edit` as never)}/>:null}
    {item.canMarkSold?<Button testID="market-mark-sold" disabled={busy} label={t('screen.market.markSold')} onPress={()=>void markSold()}/>:null}
-   {item.canEdit?<Button testID="market-edit" disabled={busy} label={t('screen.market.edit')} onPress={()=>router.push(`/market/${item.id}/edit` as never)}/>:null}
-   {notice==='login'?<Button label={t('screen.market.login')} onPress={()=>router.push('/login')}/>:notice?<Text role="body">{t(notice==='denied'?'screen.market.denied':'screen.market.failed')}</Text>:null}
-   <MarketLike key={item.id} itemId={item.id} social={social}/></View><MarketComments key={`comments-${item.id}`} itemId={item.id}/>{block.dialog}{reportPanel}{login.sheet}</>:null}
+   <Button testID="market-want" variant={item.canEdit?'secondary':'primary'} disabled={busy} label={`${t(item.want?'screen.market.wanted':'screen.market.want')} · ${count??'—'}`} onPress={()=>void toggle()}/></View></View>:undefined}
   labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
 }

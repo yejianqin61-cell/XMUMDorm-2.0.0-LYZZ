@@ -433,6 +433,7 @@ export const en: Record<MessageKey, string> = {
   'canteen.pick.open': 'View dish',
   'canteen.pick.again': 'Pick again',
   'canteen.pick': 'Pick for me',
+  'canteen.pickGo': 'Spin',
   'canteen.pickEmpty': 'Nothing to recommend yet',
   'canteen.pickFailed': 'No luck this time — try later',
   'canteen.shopsTitle': 'Shops in area',

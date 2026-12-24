@@ -33,7 +33,7 @@ const JIA_ROUTE_FILES: readonly string[] = [
   'reset-password.tsx',
   'publish-center.tsx',
   'publish/[type].tsx',
-  '(tabs)/publish.tsx',
+  'publish/index.tsx',
 ];
 
 describe('P2D-03 甲域逐屏 13.1 验收记录', () => {
@@ -58,7 +58,7 @@ describe('P2D-03 甲域逐屏 13.1 验收记录', () => {
     expect(row).toBeTruthy();
     expect(row).toContain('publish-center.tsx');
     expect(row).toContain('publish/[type].tsx');
-    expect(row).toContain('(tabs)/publish.tsx');
+    expect(row).toContain('publish/index.tsx');
   });
 
   it('⛔ 未验项必须显式出现（打不上勾就不打勾）', () => {

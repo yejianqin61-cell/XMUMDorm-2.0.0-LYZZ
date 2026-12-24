@@ -4,6 +4,10 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import MapPin from 'lucide-react-native/icons/map-pin';
+import Dices from 'lucide-react-native/icons/dices';
+import { Icon } from '@/components/ui/Icon';
+import { Surface } from '@/components/ui/Surface';
+import { Text } from '@/components/ui/Text';
 
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
@@ -108,15 +112,11 @@ export function CanteenHome({ embedded = false, rankingTabs = ALL_RANKINGS }: { 
         {/* 「今天吃什么」：内容动作，不是发布入口（⛔ 不新建 `Fab`：组件定义 §2.6 无此 ID） */}
         {picked ? <PickResultCard meal={picked} busy={picking} onAgain={() => { void pickForMe(); }}
           onOpen={() => router.push({ pathname: '/canteen/product/[id]', params: { id: String(picked.id) } })} /> : null}
-        <Button
-          testID="canteen-pick"
-          label={t('canteen.pick')}
-          variant="primary"
-          loading={picking}
-          onPress={() => {
-            void pickForMe();
-          }}
-        />
+        <Surface rounded="radius_large" padding="space_3" style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+          <Icon source={Dices} size="large" tint="brand" />
+          <View style={{ flex: 1 }}><Text role="label" emphasis="strong">{t('canteen.pick')}</Text></View>
+          <Button testID="canteen-pick" size="small" label={t('canteen.pickGo')} loading={picking} onPress={() => { void pickForMe(); }} />
+        </Surface>
         <CanteenRankings tabs={rankingTabs} />
       </View>} />
     </FeatureScreen>

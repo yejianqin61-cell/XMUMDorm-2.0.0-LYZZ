@@ -34,7 +34,7 @@ import { Screen } from '@/components/ui/Screen';
 import { UnderlineFilter } from '@/components/ui/UnderlineFilter';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
-import { TAB_BAR_HEIGHT } from '@/features/navigation/tabConfig';
+import { TAB_BAR_CLEARANCE } from '@/app/(tabs)/_layout';
 import {
   clearNotificationsByCategory,
   getNotifications,
@@ -219,7 +219,7 @@ export function MailboxScreen(): React.ReactElement {
       testID="screen-mailbox"
       titleKey="screen.mailbox"
       bottomMode="tabbar"
-      tabBarHeight={TAB_BAR_HEIGHT}
+      tabBarHeight={TAB_BAR_CLEARANCE}
     >
       <View style={{ flex: 1 }}>
         <View

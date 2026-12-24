@@ -440,6 +440,7 @@ export const zh = {
   'canteen.pick.open': '就吃这个',
   'canteen.pick.again': '换一个',
   'canteen.pick': '今天吃什么',
+  'canteen.pickGo': '抽一下',
   'canteen.pickEmpty': '还没有可以推荐的菜',
   'canteen.pickFailed': '这次没抽到，稍后再试',
   'canteen.shopsTitle': '区域店铺',

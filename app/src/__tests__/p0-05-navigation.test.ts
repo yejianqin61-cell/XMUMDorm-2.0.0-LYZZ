@@ -1,5 +1,5 @@
 /**
- * P0-05 · 五格底栏导航壳 —— 自动化用例（TC-P0-05-1A … 8A）
+ * P0-05 · 底栏导航壳 —— 自动化用例（TC-P0-05-1A … 8A）
  *
  * 设计取舍：**原生 Tabs 在 Jest 里跑不起来**（需要原生模块），所以这里验的是
  * 「配置 + 语义」这层 —— 而"点了不切页"恰恰是**纯逻辑**：
@@ -15,16 +15,10 @@ import * as path from 'path';
 import { readCode } from './helpers/sourceScan';
 
 import {
-  ACTION_TAB_KEY,
   MAX_TAB_SLOTS,
   PUBLISH_CENTER_ROUTE,
-  TAB_BAR_HEIGHT,
   TAB_DEFINITIONS,
-  assertTabBarInvariants,
-  buildTabBarConfig,
   getTabByPath,
-  getTabDefinition,
-  resolveTabPress,
 } from '@/features/navigation/tabConfig';
 import {
   INITIAL_PUBLISH_CENTER_STATE,
@@ -50,99 +44,33 @@ function walkSource(dir: string, out: string[] = []): string[] {
 
 const readSrc = (rel: string): string => fs.readFileSync(path.join(SRC_ROOT, rel), 'utf8');
 
-describe('P0-05 五格底栏导航壳', () => {
-  describe('TC-P0-05-1A · 五格构成与第六格禁令', () => {
-    it('恰好 5 格，且顺序为 广场 / 工具 / 发布 / 消息 / 我的', () => {
-      expect(TAB_DEFINITIONS.map((t) => t.key)).toEqual([
-        'square',
-        'tools',
-        'publish',
-        'mailbox',
-        'me',
-      ]);
-    });
-
-    it('格数不超过硬上限（宪法 4.9.4）', () => {
+describe('P0-05 四格底栏导航壳', () => {
+  describe('TC-P0-05-1A · 四格构成', () => {
+    it('恰好 4 格：广场 / 工具 / 消息 / 我的（发布不占格）', () => {
+      expect(TAB_DEFINITIONS.map((t) => t.key)).toEqual(['square', 'tools', 'mailbox', 'me']);
       expect(TAB_DEFINITIONS.length).toBeLessThanOrEqual(MAX_TAB_SLOTS);
-      expect(MAX_TAB_SLOTS).toBe(5);
-    });
-
-    it('动作型格位恰好 1 个，且位于居中的第 3 格', () => {
-      const actions = TAB_DEFINITIONS.filter((t) => t.isAction);
-      expect(actions).toHaveLength(1);
-      expect(actions[0].key).toBe(ACTION_TAB_KEY);
-      expect(TAB_DEFINITIONS.indexOf(actions[0])).toBe(2);
-    });
-
-    it('不变量守卫可执行且不抛', () => {
-      expect(() => assertTabBarInvariants()).not.toThrow();
     });
 
     it('route / path 唯一（否则深链与 Trigger 名会撞车）', () => {
-      expect(new Set(TAB_DEFINITIONS.map((t) => t.route)).size).toBe(5);
-      expect(new Set(TAB_DEFINITIONS.map((t) => t.path)).size).toBe(5);
+      expect(new Set(TAB_DEFINITIONS.map((t) => t.route)).size).toBe(4);
+      expect(new Set(TAB_DEFINITIONS.map((t) => t.path)).size).toBe(4);
     });
   });
 
-  describe('TC-P0-05-2A / 3A / 4A · 图标与标签', () => {
-    it('中央发布格图标是**平台图标名** add / plus（⛔ 不是 Lucide）', () => {
-      const action = getTabDefinition('publish');
-      expect(action?.icon.android).toBe('add');
-      expect(action?.icon.ios).toBe('plus');
+  describe('TC-P0-05-2A · 只有图标、读屏有名', () => {
+    it('每格有线框与实心两张图，且有读屏词条', () => {
+      for (const tab of TAB_DEFINITIONS) {
+        expect(tab.icon.default).toBeDefined();
+        expect(tab.icon.selected).toBeDefined();
+        expect(tab.a11yLabelKey).toBe(tab.titleKey);
+      }
     });
 
-    it('中央发布格**没有可见文字标签**，但**有可读标签**（骨架规范 §2.4 / §3.4）', () => {
-      const action = getTabDefinition('publish');
-      expect(action?.labelVisible).toBe(false);
-      expect(action?.a11yLabelKey).toBe('tab.publish');
-    });
-
-    it('四个导航格都有可见标签（只有中央发布格可以没有）', () => {
-      const navTabs = TAB_DEFINITIONS.filter((t) => !t.isAction);
-      expect(navTabs.every((t) => t.labelVisible)).toBe(true);
-      expect(navTabs).toHaveLength(4);
-    });
-
-    it('⛔ 底栏配置里不出现任何 Lucide 图标导入（宪法 4.9.6 / 16.1：底栏是第 2 层）', () => {
-      const config = readSrc(path.join('features', 'navigation', 'tabConfig.ts'));
-      expect(config).not.toMatch(/from ['"]lucide/);
-      expect(config).not.toMatch(/require\(['"]lucide/);
-    });
-
-    it('底栏配置不引入任何视觉实现（无 StyleSheet / 无 RN 组件）', () => {
-      const config = readSrc(path.join('features', 'navigation', 'tabConfig.ts'));
-      expect(config).not.toMatch(/StyleSheet/);
-      expect(config).not.toMatch(/from 'react-native'/);
-    });
-  });
-
-  describe('TC-P0-05-5A · publishSlot 两种模式都能构造（降级路径不是口头承诺）', () => {
-    it("mode='action'：五格 + 无 FAB（入口唯一，4.9.3）", () => {
-      const config = buildTabBarConfig('action');
-      expect(config.slots).toHaveLength(5);
-      expect(config.fabVisible).toBe(false);
-      expect(config.tabBarHeight).toBe(TAB_BAR_HEIGHT);
-    });
-
-    it("mode='fab'（**降级 B**）：四格 + 发布 FAB", () => {
-      const config = buildTabBarConfig('fab');
-      expect(config.slots).toHaveLength(4);
-      expect(config.slots.some((t) => t.isAction)).toBe(false);
-      expect(config.fabVisible).toBe(true);
-    });
-  });
-
-  describe('TC-P0-05-6A · 动作型格位的语义：点了**不切页**', () => {
-    it('点中央发布格 → openPublish 且 switchTab=false（4.9.2-①）', () => {
-      expect(resolveTabPress('publish')).toEqual({
-        type: 'openPublish',
-        tab: 'publish',
-        switchTab: false,
-      });
-    });
-
-    it.each(['square', 'tools', 'mailbox', 'me'] as const)('点 %s → navigate 且 switchTab=true', (key) => {
-      expect(resolveTabPress(key)).toEqual({ type: 'navigate', tab: key, switchTab: true });
+    it('原生底栏不画字、不画选中胶囊，但保留文字给读屏', () => {
+      const bar = readSrc(path.join('features', 'navigation', 'nativeTabs.tsx'));
+      expect(bar).toContain('labelVisibilityMode="unlabeled"');
+      expect(bar).toContain('disableIndicator');
+      expect(bar).toContain('<NativeTabs.Trigger.Label>');
     });
   });
 
@@ -258,19 +186,19 @@ describe('P0-05 五格底栏导航壳', () => {
       expect(bad).toEqual([]);
     });
 
-    it('中央发布格占位路由存在且**只做重定向**（防深链进死路由）', () => {
-      const placeholder = readSrc(path.join('app', '(tabs)', 'publish.tsx'));
+    it('深链 /publish 只做重定向（防深链进死路由）', () => {
+      const placeholder = readSrc(path.join('app', 'publish', 'index.tsx'));
       expect(placeholder).toContain('<Redirect');
       expect(placeholder).not.toContain('Screen');
     });
 
-    it('发布中心的真实路由与占位路由**不是同一个**', () => {
+    it('发布中心的真实路由存在', () => {
       expect(PUBLISH_CENTER_ROUTE).toBe('/publish-center');
       expect(fs.existsSync(path.join(APP_DIR, 'publish-center.tsx'))).toBe(true);
     });
 
-    it('四个目的地屏 + 发布占位路由 + 发布中心都有路由文件', () => {
-      for (const rel of ['(tabs)/index.tsx', '(tabs)/tools.tsx', '(tabs)/publish.tsx', '(tabs)/mailbox.tsx', '(tabs)/me.tsx', 'publish-center.tsx']) {
+    it('四个目的地屏 + 发布中心都有路由文件', () => {
+      for (const rel of ['(tabs)/index.tsx', '(tabs)/tools.tsx', '(tabs)/mailbox.tsx', '(tabs)/me.tsx', 'publish-center.tsx']) {
         expect(fs.existsSync(path.join(APP_DIR, rel))).toBe(true);
       }
       expect(fs.existsSync(path.join(APP_DIR, '(tabs)', 'campus.tsx'))).toBe(false);

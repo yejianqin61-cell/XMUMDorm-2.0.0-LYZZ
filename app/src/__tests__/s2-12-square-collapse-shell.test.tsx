@@ -17,6 +17,7 @@ import { SquareHome } from '@/features/square/SquareHome';
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, setParams: mockSetParams }),
   useLocalSearchParams: () => mockParams,
+  usePathname: () => '/',
 }));
 
 const mockPush = jest.fn();

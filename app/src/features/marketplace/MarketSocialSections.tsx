@@ -40,7 +40,27 @@ function useWriteFailure() {
   };
 }
 
-export function SellerCard({ itemId, name, social, isOwn }: { itemId: number; name: string; social: MarketSocial; isOwn: boolean }): React.ReactElement {
+export function SellerCard({ name, social }: { name: string; social: MarketSocial }): React.ReactElement {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const meta = [
+    social.onSale === null ? '' : t('screen.market.sellerOnSale', { n: social.onSale }),
+    social.sold === null ? '' : t('screen.market.sellerSold', { n: social.sold }),
+    social.joined === null ? '' : t('screen.market.sellerJoined', { date: social.joined }),
+  ].filter(Boolean).join(' · ');
+  return <Surface testID="market-seller-card" rounded="radius_large" padding="space_3">
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+      <Avatar size="space_8" uri={image(social.sellerAvatar)} fallbackText={name} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text role="label" emphasis="strong" numberOfLines={1}>{name}</Text>
+        {meta ? <Text role="caption" colorToken="text-secondary">{meta}</Text> : null}
+      </View>
+    </View>
+  </Surface>;
+}
+
+/** 底部操作栏里的「私信卖家」：返回按钮和写第一句的输入区两块，由页面摆放。 */
+export function useSellerContact(itemId: number | null): { button: React.ReactNode; composer: React.ReactNode } {
   const theme = useTheme();
   const { t } = useI18n();
   const router = useRouter();
@@ -51,15 +71,10 @@ export function SellerCard({ itemId, name, social, isOwn }: { itemId: number; na
   const [draft, setDraft] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const lock = React.useRef(false);
-  const meta = [
-    social.onSale === null ? '' : t('screen.market.sellerOnSale', { n: social.onSale }),
-    social.sold === null ? '' : t('screen.market.sellerSold', { n: social.sold }),
-    social.joined === null ? '' : t('screen.market.sellerJoined', { date: social.joined }),
-  ].filter(Boolean).join(' · ');
   const openThread = (id: number) => router.push({ pathname: '/me/chat/[threadId]', params: { threadId: String(id) } } as never);
   // 有会话直接进；没有就先写第一句
   const contact = async () => {
-    if (lock.current) return;
+    if (lock.current || itemId === null) return;
     lock.current = true; setBusy(true);
     try {
       const thread = (await getMarketplaceMyThreadByItem(itemId)) as { id?: unknown } | null;
@@ -69,7 +84,7 @@ export function SellerCard({ itemId, name, social, isOwn }: { itemId: number; na
   };
   const send = async () => {
     const content = draft.trim();
-    if (!content || lock.current) return;
+    if (!content || lock.current || itemId === null) return;
     lock.current = true; setBusy(true);
     try {
       const result = (await buyerSendMarketplaceMessage(itemId, content)) as { thread_id?: unknown } | null;
@@ -78,22 +93,17 @@ export function SellerCard({ itemId, name, social, isOwn }: { itemId: number; na
     } catch (error) { await failed(error); }
     finally { lock.current = false; setBusy(false); }
   };
-  return <Surface testID="market-seller-card" rounded="radius_large" padding="space_3" style={{ gap: theme.space('space_3') }}>
-    {login.sheet}
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
-      <Avatar size="space_8" uri={image(social.sellerAvatar)} fallbackText={name} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text role="label" emphasis="strong" numberOfLines={1}>{name}</Text>
-        {meta ? <Text role="caption" colorToken="text-secondary">{meta}</Text> : null}
-      </View>
-      {isOwn || composing ? null : <Button testID="market-contact" size="small" variant="secondary" loading={busy} label={t('screen.market.contact')}
-        onPress={() => { if (session.isSignedIn) void contact(); else login.ask('auth.sheet.chat', () => setComposing(true)); }} />}
-    </View>
-    {composing && !isOwn ? <>
-      <Input testID="market-contact-input" label={t('screen.market.contact')} value={draft} onChangeText={setDraft} maxLength={COMMENT_MAX} />
-      <Button testID="market-contact-send" label={t('screen.market.send')} loading={busy} disabled={!draft.trim()} onPress={() => void send()} />
-    </> : null}
-  </Surface>;
+  return {
+    button: composing ? null : <Button testID="market-contact" size="small" variant="ghost" loading={busy} label={t('screen.market.contact')}
+      onPress={() => { if (session.isSignedIn) void contact(); else login.ask('auth.sheet.chat', () => setComposing(true)); }} />,
+    composer: <>
+      {login.sheet}
+      {composing ? <View style={{ gap: theme.space('space_2') }}>
+        <Input testID="market-contact-input" label={t('screen.market.contact')} value={draft} onChangeText={setDraft} maxLength={COMMENT_MAX} />
+        <Button testID="market-contact-send" label={t('screen.market.send')} loading={busy} disabled={!draft.trim()} onPress={() => void send()} />
+      </View> : null}
+    </>,
+  };
 }
 
 export function MarketLike({ itemId, social }: { itemId: number; social: MarketSocial }): React.ReactElement | null {

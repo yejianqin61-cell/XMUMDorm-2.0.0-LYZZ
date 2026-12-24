@@ -25,6 +25,8 @@ export type FloatingBackToTopProps = {
   /** 读屏文案（调用方注入 i18n） */
   label: string;
   testID?: string;
+  /** 同屏右下角已有发布钮时抬高，避免叠在一起 */
+  aboveFab?: boolean;
 };
 
 export function FloatingBackToTop({
@@ -32,6 +34,7 @@ export function FloatingBackToTop({
   onPress,
   label,
   testID,
+  aboveFab = false,
 }: FloatingBackToTopProps): React.ReactElement | null {
   const theme = useTheme();
   if (!visible) return null;
@@ -41,7 +44,7 @@ export function FloatingBackToTop({
       style={{
         position: 'absolute',
         right: theme.space('space_4'),
-        bottom: theme.space('space_6'),
+        bottom: theme.space(aboveFab ? 'space_12' : 'space_6') + (aboveFab ? theme.space('space_12') : 0),
       }}
     >
       <Pressable
