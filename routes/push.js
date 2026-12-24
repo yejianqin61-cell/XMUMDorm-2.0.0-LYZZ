@@ -111,6 +111,18 @@ router.put('/devices/:installationId', authenticateToken, async (req, res) => {
   }
 });
 
+router.put('/devices/:installationId/class-coverage', authenticateToken, async (req, res) => {
+  try {
+    const result = await nativePush.setClassCoverage(req.user.id, req.params.installationId, req.body?.covered_until);
+    if (result.error) {
+      return res.status(result.error.http).json({ status: -1, code: result.error.code, message: result.error.message });
+    }
+    res.status(204).end();
+  } catch (e) {
+    answerDeviceError(res, e);
+  }
+});
+
 router.delete('/devices/:installationId', authenticateToken, async (req, res) => {
   try {
     const result = await nativePush.revokeDevice(req.user.id, req.params.installationId, req.query.revision);

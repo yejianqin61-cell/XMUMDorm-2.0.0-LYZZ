@@ -1633,6 +1633,17 @@ router.get('/activities/:id/registration-status', authenticateToken, async (req,
       return res.status(404).json({ status: -1, message: '活动不存在' });
     }
     const registration = await getActivityRegistrationMap([activityId], userId);
+    // 迁移 090 之前没有这张表：不给 reminding 字段，客户端就不显示开关
+    let reminding;
+    try {
+      const rows = await query(
+        'SELECT 1 AS ok FROM club_activity_reminders WHERE user_id = ? AND activity_id = ? LIMIT 1',
+        [userId, activityId]
+      );
+      reminding = !!rows?.[0];
+    } catch (error) {
+      if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+    }
     return res.json({
       status: 0,
       data: {
@@ -1640,8 +1651,42 @@ router.get('/activities/:id/registration-status', authenticateToken, async (req,
         registered: !!registration.viewer.get(activityId),
         count: registration.counts.get(activityId) || 0,
         deadline: actRows[0].end_time || null,
+        ...(reminding === undefined ? {} : { reminding }),
       },
     });
+  } catch (e) {
+    return next(e);
+  }
+});
+
+// 「提醒我」：报名截止前 24 小时推送一次（#225），默认关闭
+router.put('/activities/:id/reminder', authenticateToken, async (req, res, next) => {
+  try {
+    const activityId = toInt(req.params.id, 0);
+    if (!activityId) return res.status(400).json({ status: -1, message: '参数错误' });
+    const rows = await query('SELECT id, end_time FROM club_activities WHERE id = ? LIMIT 1', [activityId]);
+    if (!rows?.[0]) return res.status(404).json({ status: -1, message: '活动不存在' });
+    const deadline = rows[0].end_time ? new Date(rows[0].end_time).getTime() : NaN;
+    if (!(deadline - Date.now() > 24 * 60 * 60 * 1000)) {
+      return res.status(400).json({ status: -1, message: '距报名截止不足 24 小时，无法设置提醒' });
+    }
+    await query(
+      `INSERT INTO club_activity_reminders (user_id, activity_id) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE activity_id = VALUES(activity_id)`,
+      [req.user.id, activityId]
+    );
+    return res.json({ status: 0, data: { reminding: true } });
+  } catch (e) {
+    return next(e);
+  }
+});
+
+router.delete('/activities/:id/reminder', authenticateToken, async (req, res, next) => {
+  try {
+    const activityId = toInt(req.params.id, 0);
+    if (!activityId) return res.status(400).json({ status: -1, message: '参数错误' });
+    await query('DELETE FROM club_activity_reminders WHERE user_id = ? AND activity_id = ?', [req.user.id, activityId]);
+    return res.json({ status: 0, data: { reminding: false } });
   } catch (e) {
     return next(e);
   }

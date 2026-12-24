@@ -1,4 +1,4 @@
-import { download, get, post, patch, del } from './request';
+import { download, get, post, patch, put, del } from './request';
 
 /** 删除社团活动（社团管理员 / 站管理员） */
 export function deleteClubActivity(activityId) {
@@ -58,6 +58,11 @@ export function getActivityDetail(id) {
 
 export function getActivityRegistrationStatus(id) {
   return get(`/api/clubs/activities/${id}/registration-status`);
+}
+
+/** 报名截止提醒开关（#225） */
+export function setActivityReminder(id, on) {
+  return on ? put(`/api/clubs/activities/${id}/reminder`, {}) : del(`/api/clubs/activities/${id}/reminder`);
 }
 
 export function exportClubActivityRegistrations(id) {

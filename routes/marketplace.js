@@ -27,6 +27,7 @@ const path = require('path');
 const fs = require('fs');
 const sanitizeHtml = require('sanitize-html');
 const userBlocks = require('../services/userBlocks');
+const pushEvents = require('../services/pushEvents');
 
 const MAX_IMAGES_PER_ITEM = 4;
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
@@ -168,10 +169,12 @@ async function notifyMarketplaceMessage({ toUserId, fromUserId, threadId, itemId
       itemId,
       content: preview || null,
     });
-    await query(
+    const inserted = await query(
       'INSERT INTO notifications (user_id, type, from_user_id, extra) VALUES (?, ?, ?, ?)',
       [toUserId, 'marketplace_chat', fromUserId, extra]
     );
+    // 不等推送返回：发消息的人不该被 FCM 拖慢
+    void pushEvents.chatMessage({ toUserId, threadId, notificationId: inserted?.insertId });
   } catch (e) {
     console.warn('[marketplace chat notify] skipped:', e && (e.code || e.message || e));
   }

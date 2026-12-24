@@ -52,6 +52,7 @@ const ROUTES: Record<string, (id: number) => StringHref> = {
   handbook_article: (id) => `/guides/${id}` as StringHref,
   // 菜品点评与回复（`canteen_review` / `canteen_reply`）
   product: (id) => `/canteen/product/${id}` as StringHref,
+  errand: (id) => `/errand/${id}` as StringHref,
 };
 
 /** 类型已知、但 App 侧还没有落点的目标 */

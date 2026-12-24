@@ -18,6 +18,7 @@ const { publishLimitError } = require('../utils/publishLimits');
 const { requireCurrentTerms } = require('../services/termsAcceptance');
 const sanitizeHtml = require('sanitize-html');
 const userBlocks = require('../services/userBlocks');
+const pushEvents = require('../services/pushEvents');
 
 // ponytail: Keep this CommonJS route self-contained; sync these values if shared enums change, until they expose a CommonJS entrypoint.
 const TYPES = new Set(['delivery', 'purchase', 'urgent']);
@@ -322,7 +323,7 @@ router.post('/:id/take', authenticateToken, checkSanction, async (req, res, next
     if (!id) return res.status(400).json({ status: -1, message: '参数错误' });
     if (!userId) return res.status(401).json({ status: -1, message: '请先登录' });
 
-    const rows = await query('SELECT id, owner_user_id, status, taken_by_user_id FROM errands WHERE id = ? LIMIT 1', [id]);
+    const rows = await query('SELECT id, owner_user_id, status, taken_by_user_id, title FROM errands WHERE id = ? LIMIT 1', [id]);
     const e = rows && rows[0];
     if (!e) return res.status(404).json({ status: -1, message: '任务不存在' });
     if (await userBlocks.hasBlocked(e.owner_user_id, userId)) return res.status(403).json(userBlocks.REJECTED);
@@ -347,6 +348,7 @@ router.post('/:id/take', authenticateToken, checkSanction, async (req, res, next
           [userId, id]
         );
         if (!r.affectedRows) return res.status(409).json({ status: -1, message: '接单失败，请刷新后重试' });
+        void pushEvents.errandTaken({ ownerId, takerId: Number(userId), errandId: id, title: e.title });
         return res.json({ status: 0, message: '已接单' });
       }
       if (status === 'taken' && Number(e.taken_by_user_id) === Number(userId)) {

@@ -44,6 +44,14 @@ export function buildMarketplaceText({ isZh, names, othersCount, contentTitle })
   return isZh ? `${prefix} 在二手市场就 ${titlePart} 发来新消息。` : `${prefix} sent a new message about ${titlePart}.`;
 }
 
+/** 跑腿被人接单（发给发布者） */
+export function buildErrandText({ isZh, names, contentTitle }) {
+  const who = names[0] || (isZh ? '有人' : 'Someone');
+  const t = (contentTitle || '').trim();
+  const titlePart = t ? (isZh ? `《${t}》` : ` "${t}"`) : '';
+  return isZh ? `${who} 接了你的跑腿任务${titlePart}。` : `${who} took your errand${titlePart}.`;
+}
+
 /** 交友互相打招呼通知 */
 export function buildDateMatchText({ isZh, names }) {
   const who = names[0] || (isZh ? '有人' : 'Someone');

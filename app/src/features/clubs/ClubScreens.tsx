@@ -37,6 +37,7 @@ import { useClubLike, type ClubLikeState } from './useClubLike';
 import { useSession } from '@/features/auth/session';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { RecentClubActivities } from './RecentClubActivities';
+import { ActivityReminderSwitch } from './ActivityReminderSwitch';
 import { classifyAuthFailure, isSessionInvalid } from '@/features/auth/authFailure';
 
 function asPositiveId(value: string): number | null {
@@ -564,7 +565,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
         // 报名是承诺类操作：只说明原因，登录后回到本页由本人再点
         if (!session.isSignedIn) login.ask('auth.sheet.join');
         else void (current.registered ? registration.cancel() : registration.register());
-      }} /><Text testID="club-activity-registration-count" role="caption" colorToken="text-muted">{t('clubs.registrationCount', { n: current.count })}</Text><ClubActionNotice state={registration.state} testID="club-activity-registration-notice" onLogin={() => router.push('/login')} />{detail.viewer.canManage ? <><Button testID="club-activity-export-registrations" label={t('clubs.exportRegistrations')} loading={exporting} onPress={() => void exportRegistrations()} />{exportFailed ? <Text role="body" colorToken="text-danger">{t('clubs.exportFailed')}</Text> : null}</> : null}{comments.body}</>}
+      }} /><Text testID="club-activity-registration-count" role="caption" colorToken="text-muted">{t('clubs.registrationCount', { n: current.count })}</Text>{session.isSignedIn && id !== null ? <ActivityReminderSwitch activityId={id} registered={current.registered} /> : null}<ClubActionNotice state={registration.state} testID="club-activity-registration-notice" onLogin={() => router.push('/login')} />{detail.viewer.canManage ? <><Button testID="club-activity-export-registrations" label={t('clubs.exportRegistrations')} loading={exporting} onPress={() => void exportRegistrations()} />{exportFailed ? <Text role="body" colorToken="text-danger">{t('clubs.exportFailed')}</Text> : null}</> : null}{comments.body}</>}
       comments={comments.comments}
       labels={detailLabels(t)}
     />

@@ -89,6 +89,7 @@ describe('Clubs activity registration routes', () => {
         registered: true,
         count: 6,
         deadline: '2099-08-10 18:00:00',
+        reminding: false,
       });
     });
   });
