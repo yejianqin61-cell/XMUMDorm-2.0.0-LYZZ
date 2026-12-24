@@ -287,12 +287,14 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
             label={t('me.settings.notifications.openSettings')}
             onPress={() => { void notificationPermission.openSettings(); }} /> : null}
         </Surface> : null}
-      {/* 底部固定一行：导入课表 / 刷新（空周也要能导入，所以不依赖 hasData） */}
+      {/* 底部：本周没课时引导去教务 AC（导入的唯一入口）；刷新常驻 */}
       <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
-        <View style={{ flex: 1 }}>
-          <Button testID="timetable-import" label={t('import.title')} variant="ghost"
-            onPress={() => router.push('/tools/schedule-import')} />
-        </View>
+        {shown !== null && Object.values(shown.days).every((meetings) => (meetings ?? []).length === 0) ? (
+          <View style={{ flex: 1 }}>
+            <Button testID="timetable-import" label={t('timetable.importFromAc')} variant="primary"
+              onPress={() => router.push({ pathname: '/system/[id]', params: { id: 'ac' } })} />
+          </View>
+        ) : null}
         <View style={{ flex: 1 }}>
           <Button testID="timetable-refresh" label={t('action.refresh')} variant="ghost"
             onPress={timetable.reload} />

@@ -20,6 +20,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useTheme } from '@/design-system/theme';
 import { useI18n, type Locale, type MessageKey } from '@/i18n';
+import { SchoolLoginRows } from '@/features/tools/SchoolLoginRows';
 import { PushSettingRow } from '@/features/push/PushSetting';
 import { PushMuteRows } from '@/features/push/PushMuteRows';
 import { pushSupported } from '@/features/push/registration';
@@ -65,6 +66,8 @@ export function SettingsScreen(): React.ReactElement {
               <View style={{ paddingHorizontal: theme.space('space_4') }}><PushMuteRows /></View>
             </PushSettingRow>)
           : <NotificationSettingsSection />}
+
+        {group('me.settings.schoolLogins', <SchoolLoginRows />)}
 
         {session.isSignedIn ? group('me.settings.account', <>
           <ListItem testID="settings-blocks" title={t('me.block.list.title')} variant="nav" onPress={() => router.push('/me/blocks' as never)} />

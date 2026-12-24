@@ -70,7 +70,8 @@ describe('P3A7 课表页面骨架', () => {
     await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(clampWeek(initial - 1, 20)));
   });
 
-  it('底部收成一行：导入课表 + 刷新，点导入去导入页', async () => {
+  it('本周没课时底部有「去教务 AC 导入」+ 刷新', async () => {
+    api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...payload(week), days: {} }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-import')).toBeTruthy());
     expect(view.getByTestId('timetable-refresh')).toBeTruthy();
@@ -78,7 +79,7 @@ describe('P3A7 课表页面骨架', () => {
     expect(view.queryByText('周次按学校所在地时区计算')).toBeNull();
     const user = userEvent.setup();
     await user.press(view.getByTestId('timetable-import'));
-    expect(routerState.pushed).toContain('/tools/schedule-import');
+    expect(routerState.pushed).toContainEqual({ pathname: '/system/[id]', params: { id: 'ac' } });
   });
 
   it('当前周在周次条里是选中态（读屏可感知）', async () => {
