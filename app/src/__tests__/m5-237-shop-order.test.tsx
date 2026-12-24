@@ -13,7 +13,7 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, replace: m
 let mockSignedIn = true;
 jest.mock('@/features/auth/session', () => ({ useSession: () => ({ isSignedIn: mockSignedIn }) }));
 const mockApi = {
-  cart: jest.fn(), catalog: jest.fn(), address: jest.fn(), checkout: jest.fn(), requestOrder: jest.fn(), setQuantity: jest.fn(),
+  cart: jest.fn(), catalog: jest.fn(), address: jest.fn(), checkout: jest.fn(), quote: jest.fn(), requestOrder: jest.fn(), setQuantity: jest.fn(),
 };
 jest.mock('../../../shared/api/shop', () => ({ createShopApi: () => mockApi, shopApi: {} }));
 
@@ -77,5 +77,20 @@ describe('issue 237 · 购物车与下单', () => {
     await waitFor(() => expect(view.getByText('价格有变，请再确认')).toBeTruthy());
     expect(mockApi.cart.mock.calls.length).toBeGreaterThan(1);
     expect((await AsyncStorage.getAllKeys()).filter((key) => key.startsWith('xmum:shop:pending'))).toEqual([]);
+  });
+
+  it('优惠码要先试算；下单带码并用试算金额', async () => {
+    mockApi.catalog.mockResolvedValue({ ...catalogRaw, coupons_enabled: true });
+    mockApi.quote.mockResolvedValue({ subtotal_cents: 2800, discount_cents: 300, total_cents: 2500 });
+    mockApi.checkout.mockResolvedValue({ order: { id: 9 } });
+    const view = await renderApp(<ShopCheckoutScreen slug="water-home" />);
+    await fillChoices(view);
+    await fireEvent.changeText(view.getByTestId('shop-coupon'), 'welcome10');
+    expect(view.getByTestId('shop-submit').props.accessibilityState?.disabled).toBe(true);
+    await fireEvent.press(view.getByTestId('shop-coupon-apply'));
+    await waitFor(() => expect(view.getByTestId('shop-discount')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('shop-submit'));
+    await waitFor(() => expect(mockApi.checkout).toHaveBeenCalled());
+    expect(mockApi.checkout.mock.calls[0][0]).toMatchObject({ coupon_code: 'WELCOME10', expected_total_cents: 2500 });
   });
 });

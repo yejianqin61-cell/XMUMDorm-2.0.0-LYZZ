@@ -33,7 +33,7 @@ export function readCart(raw: unknown): Cart | null {
 
 export type Slot = { id: number; date: string; labelZh: string; labelEn: string };
 export type PayMethod = { id: string; nameZh: string; nameEn: string; qr: string | null; url: string | null };
-export type CheckoutInfo = { open: boolean; slots: readonly Slot[]; methods: readonly PayMethod[] };
+export type CheckoutInfo = { open: boolean; slots: readonly Slot[]; methods: readonly PayMethod[]; coupons: boolean };
 
 function readMethod(raw: unknown): PayMethod | null {
   const method = row(raw);
@@ -57,7 +57,15 @@ export function readCheckoutInfo(raw: unknown): CheckoutInfo | null {
     open: data.order_window_open === true,
     slots: list(data.slots).map((slot) => ({ id: int(slot.id), date: text(slot.delivery_date), labelZh: text(slot.label_zh), labelEn: text(slot.label_en) })),
     methods: readMethods(row(data.settings)?.payment_methods),
+    coupons: data.coupons_enabled === true,
   };
+}
+
+export type Quote = { subtotalCents: number; discountCents: number; totalCents: number };
+export function readQuote(raw: unknown): Quote | null {
+  const data = row(raw);
+  if (!data || int(data.total_cents) <= 0) return null;
+  return { subtotalCents: int(data.subtotal_cents), discountCents: int(data.discount_cents), totalCents: int(data.total_cents) };
 }
 
 export type Address = { contact_name: string; contact: string; building: string; room: string };
