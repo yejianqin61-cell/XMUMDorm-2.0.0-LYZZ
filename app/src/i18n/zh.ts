@@ -505,6 +505,8 @@ export const zh = {
   'push.failed': '尚未连接',
   'shop.storeGone': '店铺已停业',
   'shop.allStores': '全部店铺',
+  'publish.noManagedClub': '没有可管理的社团',
+  'publish.findClubs': '看看社团',
   'square.module.clubs': '社团',
   // ── 广场「今日」tab（2026-10-18）────────────────────────────────────
   'square.today.courses': '今日课表',

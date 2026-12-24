@@ -179,10 +179,9 @@ describe('P2A-05 发布表单路由接线与端到端', () => {
 
       const view = await renderApp(withProviders(<PublishRoute />));
 
-      // A2-11 起发布表单有**顶部标题**（取注册表类型名），可能与分节标题同文 ——
-      // 分节断言只扫内容区，不扫顶栏（同一段文字不该在两个位置各算一次失败）。
+      // 与顶栏同名的分节不再重复画标题；其余分节照常
       const content = within(view.getByTestId('screen-content'));
-      expect(content.getByText(zh['secondary.confession'])).toBeTruthy();
+      expect(view.getAllByText(zh['secondary.confession'])).toHaveLength(1);
       expect(content.getByText(zh['secondary.wall'])).toBeTruthy();
 
       // 必填为空时不能提交（校验先拦下）

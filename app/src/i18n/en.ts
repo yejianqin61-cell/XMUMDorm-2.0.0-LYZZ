@@ -497,6 +497,8 @@ export const en: Record<MessageKey, string> = {
   'push.failed': 'Not connected yet',
   'shop.storeGone': 'Store closed',
   'shop.allStores': 'All stores',
+  'publish.noManagedClub': 'No club to manage',
+  'publish.findClubs': 'Browse clubs',
   'square.module.clubs': 'Clubs',
   // Square "Today" tab (2026-10-18)
   'square.today.ongoing': 'Now',

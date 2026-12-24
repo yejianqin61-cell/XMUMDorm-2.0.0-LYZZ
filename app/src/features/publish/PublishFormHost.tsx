@@ -27,7 +27,7 @@ import { TERMS_ROUTE, type SubmitGate } from './complianceGate';
 import type { PublishFormDescriptor } from './descriptor';
 import { PUBLISH_DESCRIPTORS } from './descriptors';
 import { getPublishEntry } from './registry';
-import { useResolvedDescriptor } from './resolveDescriptor';
+import { NO_MANAGED_CLUBS, useResolvedDescriptor } from './resolveDescriptor';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { usePublishForm } from './usePublishForm';
@@ -46,8 +46,11 @@ export function PublishFormHost({ descriptor }: PublishFormHostProps): React.Rea
 }
 function RegisteredPublishFormHost({descriptor}: PublishFormHostProps): React.ReactElement {
   const resolved = useResolvedDescriptor(descriptor, true);
+  const router = useRouter();
+  const { t } = useI18n();
   if (resolved.loading || resolved.error) return <Screen titleKey="publish.title" showMailbox={false}>
-    {resolved.error ? <ErrorState error={{kind:'unreachable'}} onAction={() => void resolved.retry()} /> : <LoadingState variant="skeleton" />}
+    {resolved.error?.message === NO_MANAGED_CLUBS ? <EmptyState testID="publish-no-club" kind="noResult" title={t('publish.noManagedClub')} actionLabel={t('publish.findClubs')} onAction={() => router.replace('/clubs' as never)} />
+      : resolved.error ? <ErrorState error={{kind:'unreachable'}} onAction={() => void resolved.retry()} /> : <LoadingState variant="skeleton" />}
   </Screen>;
   return <ResolvedPublishFormHost descriptor={resolved.descriptor} />;
 }
