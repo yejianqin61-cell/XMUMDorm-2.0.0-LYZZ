@@ -51,4 +51,10 @@ describe('issue 236 · 商城浏览', () => {
     const view = await renderApp(<ShopProductScreen slug="water-home" productId="99" />);
     await waitFor(() => expect(view.getByTestId('shop-product-gone')).toBeTruthy());
   });
+
+  it('店铺停业（404）给回店铺列表的出口', async () => {
+    mockCatalog.mockRejectedValue({ status: 404 });
+    const view = await renderApp(<ShopStoreScreen slug="gone" />);
+    await waitFor(() => expect(view.getByTestId('shop-store-gone')).toBeTruthy());
+  });
 });

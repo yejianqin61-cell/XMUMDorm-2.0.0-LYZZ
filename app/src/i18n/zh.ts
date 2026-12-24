@@ -503,6 +503,8 @@ export const zh = {
   'push.denied': '系统通知已关闭',
   'push.openSettings': '去设置',
   'push.failed': '尚未连接',
+  'shop.storeGone': '店铺已停业',
+  'shop.allStores': '全部店铺',
   'square.module.clubs': '社团',
   // ── 广场「今日」tab（2026-10-18）────────────────────────────────────
   'square.today.courses': '今日课表',

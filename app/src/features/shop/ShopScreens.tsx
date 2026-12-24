@@ -6,13 +6,13 @@ import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { Chip } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { ListItem } from '@/components/ui/ListItem';
 import { ListScreen } from '@/components/ui/ListScreen';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { Pressable } from '@/components/ui/Pressable';
 import { Screen } from '@/components/ui/Screen';
 import { SearchField } from '@/components/ui/SearchField';
 import { Text } from '@/components/ui/Text';
@@ -69,7 +69,10 @@ export function ShopStoreScreen({ slug }: { slug: string }): React.ReactElement 
 
   return <Screen testID="screen-shop-store" titleKey="shop.title" bottomMode="own">
     {data === null ? (catalog.loading ? <LoadingState testID="shop-loading" /> :
-      <ErrorState testID="shop-error" error={catalog.error ?? { kind: 'unknown' }} onAction={catalog.reload} />) :
+      // 404 = 店铺停业或不存在：给回店铺列表的出口，⛔ 不套用「内容未通过检查」
+      catalog.error?.kind === 'content'
+        ? <EmptyState testID="shop-store-gone" kind="noResult" title={t('shop.storeGone')} actionLabel={t('shop.allStores')} onAction={() => router.replace('/shop' as never)} />
+        : <ErrorState testID="shop-error" error={catalog.error ?? { kind: 'unknown' }} onAction={catalog.reload} />) :
       <View style={{ flex: 1, minHeight: 0, gap: theme.space('space_2') }}>
         <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_2') }}>
           <Text role="headline" emphasis="strong">{pick(locale, data.store.nameZh, data.store.nameEn)}</Text>
@@ -79,8 +82,13 @@ export function ShopStoreScreen({ slug }: { slug: string }): React.ReactElement 
         <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: theme.space('space_2') }}>
           {searching ? null : <View style={{ flex: 1, maxWidth: '30%', backgroundColor: theme.color['bg-sunken'].value }}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: theme.space('space_2'), padding: theme.space('space_2') }}>
-              {(Object.keys(SHOP_CATEGORIES) as CategoryKey[]).map((key) => <Chip key={key} testID={`shop-category-${key}`} variant="selectable"
-                label={SHOP_CATEGORIES[key][language]} selected={key === category} onPress={() => setCategory(key)} />)}
+              {(Object.keys(SHOP_CATEGORIES) as CategoryKey[]).map((key) => <Pressable key={key} testID={`shop-category-${key}`} accessibilityRole="button"
+                accessibilityLabel={SHOP_CATEGORIES[key][language]} accessibilityState={{ selected: key === category }} onPress={() => setCategory(key)}
+                style={{ minHeight: theme.touchTarget, justifyContent: 'center', alignItems: 'center', paddingHorizontal: theme.space('space_1'), paddingVertical: theme.space('space_2'),
+                  borderRadius: theme.radius('radius_medium'), backgroundColor: key === category ? theme.color['bg-surface'].value : undefined }}>
+                {/* 分类名要完整可读：允许换行，⛔ 不截断 */}
+                <Text role="label" emphasis={key === category ? 'strong' : undefined} colorToken={key === category ? 'text-brand' : 'text-secondary'}>{SHOP_CATEGORIES[key][language]}</Text>
+              </Pressable>)}
             </ScrollView>
           </View>}
           <View style={{ flex: 3, minWidth: 0 }}>
