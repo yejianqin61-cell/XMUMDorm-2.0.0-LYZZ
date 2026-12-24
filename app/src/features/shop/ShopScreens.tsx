@@ -1,11 +1,12 @@
 /**
  * 校园商城浏览（SH-01…03，issue 236）：店铺列表、店铺首页（左侧分类 + 商品 + 搜索）、商品详情。
- * 游客可看；购物车与下单在 issue 237。
+ * 游客可看；加购、购物车与下单需登录（issue 237）。
  */
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { InlineNotice } from '@/components/ui/InlineNotice';
@@ -23,6 +24,7 @@ import { useI18n } from '@/i18n';
 import { createShopApi, shopApi } from '../../../../shared/api/shop';
 import { SHOP_CATEGORIES } from '../../../../shared/constants/shop';
 import { money } from '../../../../shared/utils/shop';
+import { AddToCart } from './AddToCart';
 import { matches, pick, readCatalog, readStores, type Catalog, type Product, type Store } from './data';
 
 type CategoryKey = keyof typeof SHOP_CATEGORIES;
@@ -76,6 +78,10 @@ export function ShopStoreScreen({ slug }: { slug: string }): React.ReactElement 
       <View style={{ flex: 1, minHeight: 0, gap: theme.space('space_2') }}>
         <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_2') }}>
           <Text role="headline" emphasis="strong">{pick(locale, data.store.nameZh, data.store.nameEn)}</Text>
+          <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
+            <Button testID="shop-open-cart" variant="secondary" size="small" label={t('shop.cart')} onPress={() => router.push(`/shop/${slug}/cart` as never)} />
+            <Button testID="shop-open-orders" variant="link" size="small" label={t('shop.orders')} onPress={() => router.push(`/shop/${slug}/orders` as never)} />
+          </View>
           {data.open ? null : <InlineNotice testID="shop-closed" tone="warning" message={t('shop.closed')} />}
           <SearchField testID="shop-search" appearance="full" value={query} onChangeText={setQuery} placeholder={t('shop.search')} clearLabel={t('action.clear')} onSubmit={() => undefined} />
         </View>
@@ -126,6 +132,7 @@ export function ShopProductScreen({ slug, productId }: { slug: string; productId
         <Text role="label" colorToken="text-secondary">{pick(locale, product.specZh, product.specEn)}</Text>
         <Text role="label" colorToken="text-secondary">{product.soldOut ? t('shop.soldOut') : t('shop.stock', { n: product.stock })}</Text>
         {catalog.data.open ? null : <InlineNotice testID="shop-product-closed" tone="warning" message={t('shop.closed')} />}
+        <AddToCart slug={slug} productId={product.id} soldOut={product.soldOut} />
         <Text role="body">{pick(locale, product.descriptionZh, product.descriptionEn)}</Text>
       </View>}
   </Screen>;
