@@ -995,6 +995,7 @@ export const zh = {
   'publish.media.tooLarge': '图片超过8MB',
   'publish.media.gifDenied': '不支持GIF图片',
   'publish.media.failed': '图片无法使用，请选择JPG、PNG或WebP',
+  'publish.media.earlier': '前移',
   'publish.media.remove': '移除图片',
   'screen.errand.contact.copy': '复制联系方式',
   'screen.errand.contact.copied': '已复制',

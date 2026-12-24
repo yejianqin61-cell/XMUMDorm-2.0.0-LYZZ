@@ -986,6 +986,7 @@ export const en: Record<MessageKey, string> = {
   'publish.media.tooLarge': 'Image exceeds 8 MB',
   'publish.media.gifDenied': 'GIF images are not allowed',
   'publish.media.failed': 'Image unavailable. Choose JPG, PNG or WebP.',
+  'publish.media.earlier': 'Move up',
   'publish.media.remove': 'Remove image',
   'screen.errand.contact.copy': 'Copy contact',
   'screen.errand.contact.copied': 'Copied',
