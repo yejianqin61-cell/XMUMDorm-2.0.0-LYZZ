@@ -239,6 +239,7 @@ describe('P0-03 双语词条层与错误文案', () => {
       const knownPrefixes = [
         'contribute.',
       'users.',
+      'date.',
       'tab.',
         'topbar.',
         'a11y.',
