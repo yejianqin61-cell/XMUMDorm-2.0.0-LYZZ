@@ -87,10 +87,10 @@ export function TextArea({
       </Text>
       <View
         style={{
-          backgroundColor: theme.color['bg-sunken'].value,
+          backgroundColor: theme.color['bg-input'].value,
           borderRadius: theme.radius('radius_medium'),
           borderWidth: theme.borderWidth('border_width_hairline'),
-          borderColor: theme.color[hasError ? 'state-danger' : 'border-subtle'].value,
+          borderColor: theme.color[hasError ? 'state-danger' : 'border-input'].value,
           paddingHorizontal: theme.space('space_3'),
           paddingVertical: theme.space('space_2'),
         }}

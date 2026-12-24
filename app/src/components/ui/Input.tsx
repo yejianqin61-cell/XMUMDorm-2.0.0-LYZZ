@@ -124,7 +124,7 @@ export function Input({
     ? 'state-danger'
     : labelPlacement === 'inline'
     ? 'border-strong'
-    : 'border-subtle';
+    : 'border-input';
 
   const fieldLabel = (
     <Text
@@ -150,7 +150,7 @@ export function Input({
           },
           appearance === 'boxed'
             ? {
-                backgroundColor: theme.color['bg-sunken'].value,
+                backgroundColor: theme.color['bg-input'].value,
                 borderRadius: theme.radius('radius_medium'),
                 borderWidth: theme.borderWidth(borderWidthKey),
                 borderColor: theme.color[borderColorToken].value,
