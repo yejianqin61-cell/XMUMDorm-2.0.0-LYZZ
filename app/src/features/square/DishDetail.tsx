@@ -246,7 +246,7 @@ export function DishDetail(): React.ReactElement {
                 {t('canteen.noComments')}
               </Text>
             ) : (
-              <DishCommentThread comments={comments} onReply={(parentId) => {
+              <DishCommentThread comments={comments} isSignedIn={session.status === 'signedIn'} onReply={(parentId) => {
                 const canReply = comments.some((comment) => comment.id === parentId && comment.parentId === null);
                 if (session.status !== 'signedIn') {
                   // 登录后身份号会变，续做时现取

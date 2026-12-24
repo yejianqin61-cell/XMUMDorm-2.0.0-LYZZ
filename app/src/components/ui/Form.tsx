@@ -603,7 +603,8 @@ export function Form({
         {sections.map((section) => (
           <FormSection
             key={section.title}
-            title={t(section.title)}
+            // 分节标题与顶栏同名时不再重复画一遍
+            title={titleKey && t(section.title) === t(titleKey) ? '' : t(section.title)}
             description={section.description ? t(section.description) : undefined}
           >
             {section.fields.map((field) => (

@@ -44,7 +44,7 @@ export function SquareModuleEntries(): React.ReactElement {
             key={entry.key}
             testID={`square-module-${entry.key}`}
             accessibilityLabel={label}
-            onPress={() => router.push(entry.route)}
+            onPress={() => router.push(entry.route as never)}
             contentAlign="stretch"
             style={{ flex: 1, alignItems: 'center', gap: theme.space('space_1') }}
           >

@@ -34,6 +34,7 @@ import { SessionProvider } from '@/features/auth/session';
 import { SessionGate } from '@/features/auth/SessionGate';
 import { ReminderRuntimeHost } from '@/features/tools/reminders/ReminderRuntimeHost';
 import { ReminderNotificationHost } from '@/features/notifications/ReminderNotificationHost';
+import { PushHost } from '@/features/push/PushHost';
 import { SplashRelease, holdSplashScreen } from '@/features/launch/splash';
 
 /**
@@ -91,6 +92,7 @@ function GlobalOverlays(): React.ReactElement {
       <SessionGate topInset={insets.top} bottomInset={insets.bottom} />
       {/* 阶段C-02：提醒通知点击的**唯一**监听宿主（冷启动 + 前台） */}
       <ReminderNotificationHost />
+      <PushHost />
       <ReminderRuntimeHost />
     </>
   );

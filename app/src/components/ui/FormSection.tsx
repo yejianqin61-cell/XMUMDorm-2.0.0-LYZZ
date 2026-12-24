@@ -34,9 +34,9 @@ export function FormSection({
   return (
     <View testID={testID} style={[{ gap: theme.space('space_3') }, style]}>
       <View style={{ gap: theme.space('space_1') }}>
-        <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1}>
+        {title ? <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1}>
           {title}
-        </Text>
+        </Text> : null}
         {description ? (
           <Text role="caption" colorToken="text-secondary" numberOfLines={2}>
             {description}

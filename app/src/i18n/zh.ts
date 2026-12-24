@@ -304,7 +304,6 @@ export const zh = {
   'tools.systems.empty': '没有可用的系统',
   'tools.open': '打开',
   // ⚠️ 如实说明：我们只能看到"本机观察到什么"，看不到校方系统的权威状态
-  'tools.sessions.notice': '会话状态由本机观察得出；清除会话只删除本机记录，校方站点可能仍记得登录',
   'tools.sessions.short': '查看与清除会话状态',
   // `T-05` 工具栏（P1-14）
   'tools.readSchedule': '读取本页课表',
@@ -487,6 +486,27 @@ export const zh = {
   'square.module.schedule': '课表',
   'square.module.guides': '校园攻略',
   'square.module.market': '二手',
+  'square.module.shop': '商城',
+  'shop.title': '商城',
+  'shop.noStores': '暂无店铺',
+  'shop.search': '搜商品',
+  'shop.closed': '现在不在下单时段',
+  'shop.soldOut': '售罄',
+  'shop.stock': '库存 {n}',
+  'shop.noGoods': '暂无商品',
+  'shop.noMatch': '没有找到',
+  'shop.gone': '商品已下架',
+  'shop.backToStore': '回到店铺',
+  'push.title': '消息推送',
+  'push.prompt': '接收消息提醒',
+  'push.enable': '开启提醒',
+  'push.denied': '系统通知已关闭',
+  'push.openSettings': '去设置',
+  'push.failed': '尚未连接',
+  'shop.storeGone': '店铺已停业',
+  'shop.allStores': '全部店铺',
+  'publish.noManagedClub': '没有可管理的社团',
+  'publish.findClubs': '看看社团',
   'square.module.clubs': '社团',
   // ── 广场「今日」tab（2026-10-18）────────────────────────────────────
   'square.today.courses': '今日课表',
@@ -820,7 +840,6 @@ export const zh = {
   'clubs.follow': '关注',
   'clubs.unfollow': '取消关注',
   'clubs.followers': '{n} 人关注',
-  'clubs.followers.one': '{n} 人关注',
   'clubs.members': '{n} 名成员',
   'clubs.manage': '管理社团',
   'clubs.unavailable': '社团不存在',
@@ -997,6 +1016,7 @@ export const zh = {
   'publish.media.tooLarge': '图片超过8MB',
   'publish.media.gifDenied': '不支持GIF图片',
   'publish.media.failed': '图片无法使用，请选择JPG、PNG或WebP',
+  'publish.media.earlier': '前移',
   'publish.media.remove': '移除图片',
   'screen.errand.contact.copy': '复制联系方式',
   'screen.errand.contact.copied': '已复制',
@@ -1033,6 +1053,12 @@ export const zh = {
   'screen.agent.suggest.schedule': '我明天几点上课？',
   'screen.agent.suggest.todo': '还有哪些待办没做完？',
   'screen.agent.suggest.food': '学校附近有什么好吃的？',
+
+  // 帖子 / 评论 / 点评 AI 翻译
+  'translate.action': '翻译',
+  'translate.hide': '收起译文',
+  'translate.byAi': 'AI 翻译',
+  'translate.failed': '翻译失败，点收起后重试',
 } as const;
 
 /** 词条 key 的联合类型 —— `t()` 只接受它，**缺词条是编译期错误** */

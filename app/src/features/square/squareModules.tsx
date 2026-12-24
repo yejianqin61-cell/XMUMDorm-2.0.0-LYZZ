@@ -1,5 +1,5 @@
 /**
- * 广场 4 个模块入口的**注册表**（唯一真源）。
+ * 广场模块入口的**注册表**（唯一真源）。
  *
  * 2026-10-18 所有者裁决：品牌头下方放「课表 / 校园攻略 / 二手 / 社团」四个入口，
  * 点击直达对应页面；因此 `校园攻略 / 二手 / 社团` 从广场 Tab 条移除（独立路由保留）。
@@ -13,16 +13,17 @@
 import CalendarDays from 'lucide-react-native/icons/calendar-days';
 import Compass from 'lucide-react-native/icons/compass';
 import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import Users from 'lucide-react-native/icons/users';
 
 import type { IconComponent, IconTint } from '@/components/ui/Icon';
 import type { DarkColorTokenName } from '@/design-system/tokens';
 import type { MessageKey } from '@/i18n';
 
-export type SquareModuleRoute = '/tools/timetable' | '/guides' | '/market' | '/clubs';
+export type SquareModuleRoute = '/tools/timetable' | '/guides' | '/market' | '/clubs' | '/shop';
 
 export type SquareModuleEntry = {
-  key: 'schedule' | 'guides' | 'market' | 'clubs';
+  key: 'schedule' | 'guides' | 'market' | 'clubs' | 'shop';
   labelKey: MessageKey;
   /** 直达路由（⛔ 不新增中间页，也不切成 Tab） */
   route: SquareModuleRoute;
@@ -65,5 +66,13 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     icon: Users,
     fill: 'action-accent',
     iconTint: 'onAccent',
+  },
+  {
+    key: 'shop',
+    labelKey: 'square.module.shop',
+    route: '/shop',
+    icon: ShoppingCart,
+    fill: 'action-primary',
+    iconTint: 'onFill',
   },
 ];

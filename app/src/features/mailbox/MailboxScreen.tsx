@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/Button';
 import { ListItem } from '@/components/ui/ListItem';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { Screen } from '@/components/ui/Screen';
+import { PushPrompt } from '@/features/push/PushSetting';
 import { UnderlineFilter } from '@/components/ui/UnderlineFilter';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
@@ -228,6 +229,7 @@ export function MailboxScreen(): React.ReactElement {
             gap: theme.space('space_2'),
           }}
         >
+          <PushPrompt />
           {/* 分类 = **页内筛选**（P2B-05 裁决），所以不进 `tabs` 槽位（4.8.1-R4） */}
           <UnderlineFilter
             testID="mailbox-categories"

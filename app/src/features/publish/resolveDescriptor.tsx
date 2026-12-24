@@ -34,6 +34,9 @@ export function buildDescriptor(
     default: return undefined;
   }
 }
+/** 名下没有可管理社团：不是网络错误，页面要分开说 */
+export const NO_MANAGED_CLUBS = 'No managed clubs available';
+
 function managedClubOptions(value: unknown): RemoteOption[] {
   const list = value && typeof value === 'object' && Array.isArray((value as { list?: unknown }).list)
     ? (value as { list: unknown[] }).list
@@ -48,7 +51,7 @@ function managedClubOptions(value: unknown): RemoteOption[] {
     }
     if (row.role === 'admin') options.push({ id: Number(row.id), name_zh: row.name, name_en: row.name });
   }
-  if (options.length === 0) throw new Error('No managed clubs available');
+  if (options.length === 0) throw new Error(NO_MANAGED_CLUBS);
   return options;
 }
 
