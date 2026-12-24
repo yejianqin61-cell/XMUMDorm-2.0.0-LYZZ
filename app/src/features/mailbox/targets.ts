@@ -50,6 +50,8 @@ const ROUTES: Record<string, (id: number) => StringHref> = {
   marketplace_item: (id) => `/market/${id}` as StringHref,
   marketplace_thread: (id) => `/me/chat/${id}` as StringHref,
   handbook_article: (id) => `/guides/${id}` as StringHref,
+  // 菜品点评与回复（`canteen_review` / `canteen_reply`）
+  product: (id) => `/canteen/product/${id}` as StringHref,
 };
 
 /** 类型已知、但 App 侧还没有落点的目标 */
@@ -60,6 +62,8 @@ const PENDING: Record<string, TargetResolution> = {
   course_review: { kind: 'pending', reason: 'missing-route' },
   trending_post: { kind: 'pending', reason: 'missing-route' },
   announcement: { kind: 'pending', reason: 'missing-route' },
+  // 交友匹配：App 页面排在 issue 234
+  date_match: { kind: 'pending', reason: 'missing-route' },
   // 01–05 交付新增的校园快讯：服务端路径是 `/about/campus/{post_id}`，
   // 与 App 的万能墙详情 `/campus/[id]` **不是同一实体**，⛔ 不借路由冒充。
   // 快讯页面归属未定（丙/戊/甲都可），App 侧先定档为「无此页面」。

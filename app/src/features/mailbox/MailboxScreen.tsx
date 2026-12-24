@@ -178,19 +178,28 @@ export function MailboxScreen(): React.ReactElement {
     [markOneRead, router]
   );
 
-  /** 全部已读：按服务的硬上限 100 分批（⛔ 一批发 500 个会被 400） */
+  /**
+   * 全部已读（issue 221）：列表只显示前 50 条，所以向服务端要这一类的**全部未读**，读完为止。
+   * ⛔ 同一批 id 再次出现（服务端没记上）就停，不空转。
+   */
   const markAllRead = React.useCallback(async () => {
-    const ids = unreadIds(rows);
-    if (ids.length === 0) return;
     setRows((previous) => previous.map((row) => ({ ...row, isRead: true })));
+    const seen = new Set<number>();
     try {
-      for (const batch of chunkIds(ids)) {
-        await markNotificationsReadBatch(batch);
+      for (;;) {
+        const payload = await getNotifications({ page: 1, pageSize: 50, category, is_read: 0 });
+        const ids = unreadIds(normalizeNotificationPage(payload).list).filter((id) => !seen.has(id));
+        if (ids.length === 0) break;
+        for (const id of ids) seen.add(id);
+        for (const batch of chunkIds(ids)) await markNotificationsReadBatch(batch);
       }
+    } catch {
+      // 失败不假装成功：下面的刷新会把没读掉的条目和数字拿回来
     } finally {
       refreshUnread();
+      await load('refresh', category);
     }
-  }, [rows, refreshUnread]);
+  }, [category, load, refreshUnread]);
 
   const clearCurrentCategory = React.useCallback(async () => {
     setClearOpen(false);
@@ -245,7 +254,7 @@ export function MailboxScreen(): React.ReactElement {
                 label={t('mailbox.markAllRead')}
                 variant="secondary"
                 size="small"
-                disabled={unreadIds(rows).length === 0}
+                disabled={unreadIds(rows).length === 0 && (counts[category] ?? 0) === 0}
                 onPress={() => void markAllRead()}
               />
               <Button
