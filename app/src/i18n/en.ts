@@ -205,6 +205,7 @@ export const en: Record<MessageKey, string> = {
   // ── Tools tab: the three school systems ──────────────────────
   'tools.system.ac': 'AC System',
   'tools.system.moodle': 'Moodle',
+  'tools.aska': 'ASKA repairs',
   'tools.system.checkin': 'Check-in',
   'tools.system.network': 'Off campus? Connect to campus Wi-Fi and retry',
   'tools.moodle.firstLogin': 'Sign in to Moodle first',

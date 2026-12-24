@@ -157,10 +157,10 @@ export const SITE_PRIMARY_NAV_ITEMS = [
 
 export const SITE_FRIENDLY_LINK_ITEMS = [
   {
-    key: 'eservices',
-    labelZh: 'eServices',
-    labelEn: 'eServices',
-    href: 'https://eservices.xmu.edu.my/',
+    key: 'aska',
+    labelZh: 'ASKA 报修',
+    labelEn: 'ASKA Repairs',
+    href: 'https://app.xmu.edu.my/Maintenance',
     icon: Building2,
   },
   {

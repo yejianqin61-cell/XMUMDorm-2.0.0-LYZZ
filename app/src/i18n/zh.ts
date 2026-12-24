@@ -209,6 +209,7 @@ export const zh = {
   // ── 工具 Tab：三个校方系统（**只有这三个是网页**，宪法 4.1.2-1）──────
   'tools.system.ac': '教务 AC',
   'tools.system.moodle': 'Moodle',
+  'tools.aska': 'ASKA 报修',
   'tools.system.checkin': '签到',
   'tools.system.network': '不在校园网？连上后重试',
   'tools.moodle.firstLogin': '先登录 Moodle',
