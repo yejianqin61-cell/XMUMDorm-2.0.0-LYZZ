@@ -718,7 +718,7 @@ export const zh = {
   'me.courses.more': '还有 {n} 节',
   'me.todos.none': '今天没有待办',
   'me.section.failed': '这一块没加载出来',
-  'me.entries.title': '更多',
+  'me.entries.title': '我的发布',
   'me.entry.settings': '设置',
   'me.entry.about': '关于与法律',
   'me.guest.title': '登录后管理你的内容',
@@ -799,6 +799,8 @@ export const zh = {
   'me.legal.stale': '显示的是内置版本',
   'me.legal.empty': '这一页没有内容',
   // ── 资料编辑（M-02；P2C-06 起）──────────────────────────────────────
+  'me.edit.changeAvatar': '更换头像',
+  'me.edit.pick': '请选择',
   'me.edit.title': '编辑资料',
   'me.edit.section': '基本资料',
   'me.edit.entry': '编辑资料',

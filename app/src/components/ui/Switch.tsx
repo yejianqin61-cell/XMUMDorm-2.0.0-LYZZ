@@ -70,7 +70,8 @@ export function Switch({
         accessibilityRole="switch"
         accessibilityState={{ checked: value, disabled }}
         trackColor={{
-          false: theme.color['bg-sunken'].value,
+          // 关闭态要看得见（原 bg-sunken 与页面底色几乎一样）
+          false: theme.color['border-input'].value,
           true: theme.color['action-primary'].value,
         }}
         thumbColor={theme.color['bg-surface'].value}

@@ -20,11 +20,13 @@ import { renderApp } from './helpers/renderApp';
 import { stripComments } from './helpers/sourceScan';
 import { zh } from '@/i18n';
 import { IMAGE_MAX_BYTES, MediaPicker, validatePickedImage } from '@/components/ui/MediaPicker';
-import { avatarUploadFile, EditProfileScreen, PROFILE_MAX_LENGTH, formValuesToProfileBody, profileToFormValues } from '@/features/me/EditProfileScreen';
+import { avatarUploadFile, EditProfileScreen, PROFILE_MAX_LENGTH, formValuesToProfileBody, gradeOptions, profileToFormValues, readAcademic, withAcademic } from '@/features/me/EditProfileScreen';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+  useNavigation: () => ({ dispatch: jest.fn() }),
 }));
+jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: jest.fn() }));
 /** 资料取数自阶段2-03 起有会话门：这些用例只关心页面，直接给一个已登录会话 */
 jest.mock('@/features/auth/session', () => ({
   SessionProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -33,7 +35,10 @@ jest.mock('@/features/auth/session', () => ({
     login: jest.fn(), register: jest.fn(), logout: jest.fn(), markExpired: jest.fn(), handleAuthFailure: jest.fn(),
   }),
 }));
-jest.mock('../../../shared/api/users', () => ({ getMe: jest.fn(), updateProfileInfo: jest.fn() }));
+jest.mock('../../../shared/api/users', () => ({
+  getMe: jest.fn(), updateProfileInfo: jest.fn(),
+  getAcademicColleges: jest.fn().mockResolvedValue([]), getAcademicProgrammes: jest.fn().mockResolvedValue([]),
+}));
 
 const api = require('../../../shared/api/users') as { getMe: jest.Mock; updateProfileInfo: jest.Mock };
 
@@ -192,5 +197,20 @@ describe('P2C-06 M-02 资料编辑 / C20 MediaPicker', () => {
       expect(raw).toContain('依赖准入');
       expect(zh['me.edit.avatarUnavailable']).toBeTruthy();
     });
+  });
+});
+
+describe('学院 / 专业选择器', () => {
+  it('资料带目录身份时提交标识，不再带旧的文字字段', () => {
+    const value = readAcademic({ academicIdentity: { available: true }, collegeId: 'xmum-soc', programmeId: null });
+    expect(value).toEqual({ collegeId: 'xmum-soc', programmeId: '' });
+    expect(withAcademic({ nickname: 'a', college: '旧', major: '旧' }, value)).toEqual({ nickname: 'a', collegeId: 'xmum-soc', programmeId: null });
+    expect(withAcademic({ nickname: 'a', college: '旧', major: '旧' }, { collegeId: '', programmeId: '' })).toEqual({ nickname: 'a' });
+  });
+
+  it('老后端没有目录身份时保留文本框；年级保留老数据', () => {
+    expect(readAcademic({ college: '信息学院' })).toBeNull();
+    expect(withAcademic({ college: '信息学院' }, null)).toEqual({ college: '信息学院' });
+    expect(gradeOptions('大二', new Date('2026-12-24'))[0]).toEqual({ value: '大二', label: '大二' });
   });
 });

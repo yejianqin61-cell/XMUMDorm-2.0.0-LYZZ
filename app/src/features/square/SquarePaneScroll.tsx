@@ -24,6 +24,8 @@ export type SquarePaneScrollHandle = {
   tab: string;
   /** 上部是否已完全收起。消费方据此让出下拉刷新（见 UI 侧注释） */
   collapsed: boolean;
+  /** 列表底部要多留的高度（整列下沉的页头，见 `SnapHeader`）。广场不给 */
+  bottomInset?: number;
   /** 纵向滚动位置（dp） */
   reportOffset: (offsetY: number) => void;
   /** 手指按下开始拖动（安卓到顶不产生负偏移，展开判定要用到手势边界） */

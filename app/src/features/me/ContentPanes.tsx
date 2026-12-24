@@ -154,7 +154,7 @@ function MePostsPane({ active }: { active: boolean }): React.ReactElement {
         renderItem={(item) => (
           <View
             testID={`me-post-${item.id}`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1'), paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}
           >
             <View style={{ flex: 1 }}>
               {/* ⛔ 行不可点：帖子详情（C-02）是丙的页面，App 里还没有这个路由 */}
@@ -196,6 +196,7 @@ function MeOwnedPane({
   kind: Exclude<MeContentKey, 'posts'>;
   active: boolean;
 }): React.ReactElement {
+  const theme = useTheme();
   const { t } = useI18n();
   const router = useRouter();
   const [rows, setRows] = React.useState<readonly ContentRow[]>([]);
@@ -280,7 +281,8 @@ function MeOwnedPane({
   return (
     <View style={{ flex: 1 }} testID={`me-content-pane-${kind}`}>
       {kind === 'marketplace' ? (
-        <SegmentedControl
+        <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+          <SegmentedControl
           testID="me-market-mode"
           value={marketMode}
           onChange={switchMarketMode}
@@ -289,6 +291,7 @@ function MeOwnedPane({
             { value: 'wants', label: t('me.content.marketplace.tabWants') },
           ]}
         />
+        </View>
       ) : null}
       <ListScreen
         testID={`me-content-${kind}`}
@@ -313,7 +316,11 @@ function MeOwnedPane({
           retryLabel: t('action.retry'),
           endLabel: t('screen.list.end'),
         }}
-        renderItem={(row) => renderOwnedContentCard(row, kind, t, router)}
+        renderItem={(row) => (
+          <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+            {renderOwnedContentCard(row, kind, t, router)}
+          </View>
+        )}
       />
     </View>
   );

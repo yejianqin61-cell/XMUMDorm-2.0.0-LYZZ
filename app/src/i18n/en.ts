@@ -710,7 +710,7 @@ export const en: Record<MessageKey, string> = {
   'me.courses.more': '{n} more',
   'me.todos.none': 'Nothing due today',
   'me.section.failed': 'This part did not load',
-  'me.entries.title': 'More',
+  'me.entries.title': 'My posts',
   'me.entry.settings': 'Settings',
   'me.entry.about': 'About & legal',
   'me.guest.title': 'Sign in to manage yours',
@@ -791,6 +791,8 @@ export const en: Record<MessageKey, string> = {
   'me.legal.stale': 'Showing the built-in version',
   'me.legal.empty': 'This page has no content',
   // Edit profile (M-02; from P2C-06)
+  'me.edit.changeAvatar': 'Change photo',
+  'me.edit.pick': 'Choose',
   'me.edit.title': 'Edit profile',
   'me.edit.section': 'Basics',
   'me.edit.entry': 'Edit profile',

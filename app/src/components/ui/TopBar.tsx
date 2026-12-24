@@ -8,6 +8,7 @@
 import * as React from 'react';
 import { View } from 'react-native';
 import Mail from 'lucide-react-native/icons/mail';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 
 import { useI18n } from '@/i18n';
 import type { MessageKey } from '@/i18n';
@@ -25,6 +26,8 @@ export type TopBarProps = {
   /** 未读角标数（单一未读真源，客户端不本地递减） */
   unreadCount?: number;
   onMailboxPress?: () => void;
+  /** 二级页的返回动作；一级 Tab 不给 */
+  onBack?: () => void;
   /** 页面已登记的少量顶栏动作；不用于承载二级导航。 */
   rightActions?: React.ReactNode;
 };
@@ -36,6 +39,7 @@ export function TopBar({
   unreadCount = 0,
   onMailboxPress,
   rightActions,
+  onBack,
 }: TopBarProps): React.ReactElement {
   const theme = useTheme();
   const { t } = useI18n();
@@ -56,12 +60,15 @@ export function TopBar({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingLeft: theme.space('space_4'),
+          paddingLeft: theme.space(onBack ? 'space_1' : 'space_4'),
         }}
       >
-        <Text role="headline" emphasis="strong" colorToken="text-primary">
-          {t(titleKey)}
-        </Text>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}>
+          {onBack ? <IconButton testID="topbar-back" Icon={ArrowLeft} accessibilityLabel={t('action.back')} onPress={onBack} /> : null}
+          <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {t(titleKey)}
+          </Text>
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {rightActions}
           {showMailbox ? (

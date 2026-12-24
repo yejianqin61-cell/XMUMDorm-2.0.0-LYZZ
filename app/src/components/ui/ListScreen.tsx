@@ -358,6 +358,7 @@ export function ListScreen<T>({
    */
   const paneScroll = useSquarePaneScroll();
   const tabBar = useTabBarScroll();
+  const bottomInset = paneScroll?.bottomInset ?? 0;
 
   /**
    * 滚动位置恢复：只在**第一次拿到数据后**做一次。
@@ -395,7 +396,8 @@ export function ListScreen<T>({
   }, [scrollToTopSignal]);
 
   const fallback = (content: React.ReactNode) => (
-    <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
+    // 空态 / 错误态在可见区内居中
+    <View testID={testID} style={[{ flex: 1, minHeight: 0, paddingBottom: bottomInset }, style]}>
       {tabs}
       {filterChips}
       {scrollFallback ? (
@@ -501,7 +503,7 @@ export function ListScreen<T>({
             )}
           </>
         }
-        contentContainerStyle={contentStyle ?? { paddingBottom: theme.space('space_4') + tabBar.clearance }}
+        contentContainerStyle={contentStyle ?? { paddingBottom: theme.space('space_4') + tabBar.clearance + bottomInset }}
       />
       </Animated.View>
     </View>

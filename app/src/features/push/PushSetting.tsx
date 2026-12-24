@@ -40,17 +40,19 @@ function Problem({ problem, retry }: { problem: Exclude<EnableResult, 'on'>; ret
     : <InlineNotice testID="push-failed" tone="warning" message={t('push.failed')} actionLabel={t('action.retry')} onAction={retry} />;
 }
 
-export function PushSettingRow(): React.ReactElement | null {
-  return pushSupported() ? <SettingRow /> : null;
+/** `children` 是分类开关：总开关打开后才显示。 */
+export function PushSettingRow({ children }: { children?: React.ReactNode }): React.ReactElement | null {
+  return pushSupported() ? <SettingRow>{children}</SettingRow> : null;
 }
 
-function SettingRow(): React.ReactElement | null {
+function SettingRow({ children }: { children?: React.ReactNode }): React.ReactElement | null {
   const { t } = useI18n();
   const push = usePushSwitch();
   if (!push.ready) return null;
   return <View>
     <ListItem testID="settings-push" title={t('push.title')} variant="toggle" toggle={{ value: push.on, onValueChange: (next) => void push.set(next) }} />
     {push.problem ? <Problem problem={push.problem} retry={() => void push.set(true)} /> : null}
+    {push.on ? children : null}
   </View>;
 }
 

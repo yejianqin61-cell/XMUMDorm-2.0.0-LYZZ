@@ -51,7 +51,9 @@ export function Avatar({
 }: AvatarProps): React.ReactElement {
   const theme = useTheme();
   const dimension = theme.space(size);
-  const hasImage = typeof uri === 'string' && uri.length > 0;
+  // 图加载失败也要回到占位，⛔ 不能留一块空白
+  const [failedUri, setFailedUri] = React.useState<string | null>(null);
+  const hasImage = typeof uri === 'string' && uri.length > 0 && uri !== failedUri;
   const initial = avatarInitial(fallbackText);
 
   const base: StyleProp<ViewStyle> = [
@@ -76,6 +78,7 @@ export function Avatar({
           // 头像不承载文字，读屏标签由外层（列表行 / 作者行）给
           accessible={false}
           transition={0}
+          onError={() => setFailedUri(uri as string)}
         />
       </View>
     );

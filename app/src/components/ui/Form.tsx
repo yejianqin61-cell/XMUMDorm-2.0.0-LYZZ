@@ -440,6 +440,8 @@ export type FormProps = {
   onMailboxPress?: ScreenProps['onMailboxPress'];
   /** 提交位形态；默认 `inline`（既有行为）。 */
   submitPlacement?: SubmitPlacement;
+  /** 主按钮放到顶栏右侧（离开走返回键，仍受未保存确认保护），正文里不再有动作行 */
+  submitInTopBar?: boolean;
   /** 路由宿主启用系统返回保护；非导航环境的原语消费者不挂导航 hook。 */
   guardNavigation?: boolean;
   form: UseFormReturn;
@@ -508,6 +510,7 @@ export function Form({
   unreadCount,
   onMailboxPress,
   submitPlacement = 'inline',
+  submitInTopBar = false,
   guardNavigation = false,
   form,
   sections,
@@ -582,6 +585,12 @@ export function Form({
       footer={footer}
       testID={testID}
       titleKey={titleKey}
+      topBarActions={submitInTopBar ? (
+        <View style={{ paddingRight: theme.space('space_3') }}>
+          <Button testID={testID ? `${testID}-submit` : undefined} label={labels.submit} variant="primary" size="small"
+            loading={busy || validating} onPress={() => { void form.submit(); }} />
+        </View>
+      ) : undefined}
       unreadCount={unreadCount}
       onMailboxPress={onMailboxPress}
     >
@@ -626,7 +635,7 @@ export function Form({
         {preview ?? null}
 
         {/* inline 模式：动作行在内容末尾（既有行为）；footer 模式由 Screen 的 footer 槽承载 */}
-        {submitPlacement === 'inline' ? actionRow : null}
+        {submitPlacement === 'inline' && !submitInTopBar ? actionRow : null}
       </ScrollView>
 
       {/* DirtyGuard：仅在**真有**未保存内容时触发（§3.2.1） */}
