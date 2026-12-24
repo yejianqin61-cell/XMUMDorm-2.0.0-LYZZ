@@ -9,6 +9,7 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { getUploadUrl } from '../../../../shared/api/config';
+import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { ratingTierLabelKey, type CanteenComment } from './canteen';
 
@@ -17,13 +18,13 @@ const TIER_TONE: Record<string, BadgeTone> = { 夯爆了: 'accent', 顶级: 'suc
 
 /** Domain composition adds rating and media around the shared thread primitives. */
 export function DishCommentThread({ comments, onReply }: { comments: readonly CanteenComment[]; onReply?: (id: number) => void }): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(new Set());
   const byId = new Map(comments.map((comment) => [String(comment.id), comment]));
   const nodes: readonly CommentNode[] = comments.map((comment) => ({ id: String(comment.id), parentId: comment.parentId === null ? null : String(comment.parentId), depth: comment.parentId === null ? 0 : 1,
     author: comment.isMerchantReply ? { kind: 'named', name: comment.authorNickname ?? t('canteen.merchant'), avatarUri: comment.authorAvatar, levelLabel: t('canteen.merchant') } : { kind: 'anonymous' },
-    content: comment.content, createdAtLabel: comment.createdAt ?? '' }));
+    content: comment.content, createdAtLabel: comment.createdAt ? formatPostTime(comment.createdAt, { locale }) : '' }));
   const labels = { anonymous: t('canteen.anonymous'), deleteLabel: t('screen.campus.read.delete'), replyLabel: t('screen.campus.read.reply'), likeLabel: t('screen.campus.read.like') };
   const render = (node: CommentNode): React.ReactElement => {
     const comment = byId.get(node.id)!;

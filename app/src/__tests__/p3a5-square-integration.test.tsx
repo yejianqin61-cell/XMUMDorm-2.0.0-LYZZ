@@ -29,6 +29,7 @@ function mockModule(name: string) {
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, setParams: mockSetParams }),
   useLocalSearchParams: () => mockParams,
+  usePathname: () => '/',
 }));
 jest.mock('@/features/square/TodayPane', () => ({ TodayPane: mockModule('today') }));
 jest.mock('@/features/square/CanteenHome', () => ({ CanteenHome: mockModule('canteen') }));

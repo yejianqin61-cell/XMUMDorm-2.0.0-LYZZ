@@ -27,6 +27,8 @@ import {useReport,type ReportReason} from '@/features/reports/useReport';
 import {listErrands,getErrandDetail,takeErrand,doneErrand,deleteErrand} from '../../../../shared/api/errands';
 import {getMe} from '../../../../shared/api/users';
 import {AlertDialog} from '@/components/ui/AlertDialog';
+import {useLoginSheet} from '@/features/auth/useLoginSheet';
+import {ErrandSteps} from './ErrandSteps';
 import {errandTimeLeft,formatErrandDeadline,readErrandPage,readErrandDetail,type ErrandItem} from './model';
 type Filters={type?:string;status?:string};
 type Snapshot={rows:readonly ErrandItem[];page:number;hasMore:boolean;scrollOffset:number};
@@ -55,10 +57,10 @@ export function ErrandListScreen({ embedded = false }: { embedded?: boolean } = 
   </View>:null}
  </View>;
  return <FeatureScreen embedded={embedded} titleKey="screen.errand.title" showMailbox={false} testID="errand-screen">
-  <ErrandFeed key={JSON.stringify(filters)} filters={filters} header={header} onClear={hasFilters?clearAll:undefined}/>
+  <ErrandFeed aboveFab={embedded} key={JSON.stringify(filters)} filters={filters} header={header} onClear={hasFilters?clearAll:undefined}/>
  </FeatureScreen>;
 }
-function ErrandFeed({filters,header,onClear}:{filters:Filters;header:React.ReactNode;onClear?:()=>void}):React.ReactElement {
+function ErrandFeed({filters,header,onClear,aboveFab}:{aboveFab?:boolean;filters:Filters;header:React.ReactNode;onClear?:()=>void}):React.ReactElement {
  const {t,locale}=useI18n();const theme=useTheme();const router=useRouter();const client=getQueryClient();
  const key=React.useMemo(()=>['bing-errand','list',filters] as const,[filters]);
  const initial=React.useRef(client.getQueryData<Snapshot>(key));
@@ -98,7 +100,7 @@ function ErrandFeed({filters,header,onClear}:{filters:Filters;header:React.React
    onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
    labels={{retryLabel:t('action.retry'),endLabel: t('screen.list.end'),empty:onClear?{kind:'noResult',title:t('screen.errand.empty'),actionLabel:t('action.clear'),onAction:onClear}:{kind:'firstRun',title:t('screen.errand.emptyFirst'),actionLabel:t('action.goPublish'),onAction:()=>router.push('/publish-center' as never)}}}
    renderItem={r=>{const typeKey=typeKeys[r.type as keyof typeof typeKeys]??typeKeys.all;const left=r.status==='open'?errandTimeLeft(r.deadline,Date.now()):null;const deadline=formatErrandDeadline(r.deadline,locale);return <View style={{marginBottom:theme.space('space_3'),paddingHorizontal:theme.space('space_4')}}><EntityCard domain="errand" testID={`errand-row-${r.id}`} title={r.title} subtitle={[r.location,deadline].filter(Boolean).join(' · ')||undefined} badges={<><Badge text={t(typeKey)} tone={r.type==='urgent'?'warning':'neutral'}/><Badge text={t(statusKeys[r.status as 'open'|'taken'|'done'])} tone={r.status==='open'?'success':r.status==='taken'?'brand':'neutral'}/>{left?<Badge text={t(leftKeys[left.unit],{n:left.n})} tone={left.unit==='overdue'?'neutral':'warning'}/>:null}</>} metrics={[`RM ${r.reward.toFixed(2)}`]} style={{alignSelf:'stretch'}} onPress={()=>router.push(`/errand/${r.id}` as never)}/></View>;}}/>
-  <FloatingBackToTop visible={offset>480} onPress={()=>setScrollTopSignal(value=>value+1)} label={t('action.backToTop')} testID="errand-back-to-top"/>
+  <FloatingBackToTop visible={offset>480} onPress={()=>setScrollTopSignal(value=>value+1)} label={t('action.backToTop')} testID="errand-back-to-top" aboveFab={aboveFab}/>
  </View>;
 }
 type Detail=ReturnType<typeof readErrandDetail>;
@@ -123,6 +125,7 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
  React.useEffect(()=>{void load();return()=>{epoch.current++;};},[load]);
  React.useEffect(()=>{setReportOpen(false);setReportReason(null);setReportDetail('');},[errandId]);
  React.useEffect(()=>{if(report.state==='success'){setReportOpen(false);toast.show({message:t('screen.campus.report.success'),tone:'success'});}},[report.state,t,toast]);
+ const login=useLoginSheet();
  const block=useBlockUser(item?.ownerId,item?.ownerName??'',()=>router.replace('/errand' as never));
  const canBlock=!!(item&&viewer&&viewer.id!==item.ownerId&&viewer.role!=='admin');
  const manages=!!(item&&viewer&&(viewer.id===item.ownerId||viewer.role==='admin'));
@@ -162,16 +165,19 @@ export function ErrandDetailScreen({published=false,errandId}:{published?:boolea
   labels={{title:t('screen.campus.read.report'),reason:t('screen.campus.report.reason'),detail:t('screen.campus.report.detail'),submit:t('screen.campus.read.report'),cancel:t('action.cancel')}}/>;
  return <DetailScreen testID="errand-detail" title={item?.title??t('screen.errand.detail')} author={{kind:'named',name:item?.ownerName??t('screen.errand.owner')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} onBlock={canBlock?{label:t('me.block.action'),onPress:block.ask}:undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
   empty={{kind:'noResult',title:t('screen.errand.unavailable'),actionLabel:t('screen.errand.back'),onAction:back}}
-  body={item?<><View testID="errand-detail-summary" style={{gap:theme.space('space_2')}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text role="title" emphasis="strong" colorToken="text-brand">{`RM ${item.reward.toFixed(2)}`}</Text><Badge text={t(statusKeys[item.status as 'open'|'taken'|'done'])} tone={item.status==='open'?'success':item.status==='taken'?'brand':'neutral'}/></View>{item.location||formatErrandDeadline(item.deadline,locale)?<Surface rounded="radius_large" padding="space_3" style={{gap:theme.space('space_1')}}>{item.location?<Text role="body">{item.location}</Text>:null}{formatErrandDeadline(item.deadline,locale)?<Text role="caption" colorToken="text-secondary">{formatErrandDeadline(item.deadline,locale)}</Text>:null}</Surface>:null}</View><Text role="body">{item.description}</Text>
+  body={item?<><View testID="errand-detail-summary" style={{gap:theme.space('space_2')}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text role="title" emphasis="strong" colorToken="text-brand">{`RM ${item.reward.toFixed(2)}`}</Text><Badge text={t(statusKeys[item.status as 'open'|'taken'|'done'])} tone={item.status==='open'?'success':item.status==='taken'?'brand':'neutral'}/></View>{item.location||formatErrandDeadline(item.deadline,locale)?<Surface rounded="radius_large" padding="space_3" style={{gap:theme.space('space_1')}}>{item.location?<Text role="body">{item.location}</Text>:null}{formatErrandDeadline(item.deadline,locale)?<Text role="caption" colorToken="text-secondary">{formatErrandDeadline(item.deadline,locale)}</Text>:null}</Surface>:null}</View><ErrandSteps status={item.status}/><Text role="body">{item.description}</Text>
    <Surface testID="errand-contact-actions" rounded="radius_large" padding="space_3" style={{gap:theme.space('space_2')}}><Text role="caption" colorToken="text-secondary">{t('screen.errand.contact')}</Text>{item.contactInfo?<Text role="headline">{item.contactInfo}</Text>:<Text testID="errand-contact-hidden" role="body" colorToken="text-secondary">{t(session.isSignedIn?'screen.errand.contactAfterTake':'screen.errand.contactSignin')}</Text>}
    {item.contactInfo?<ContactCopy value={item.contactInfo}/>:null}{dialNumber?<Button testID="errand-dial" label={t('screen.errand.dial')} onPress={()=>void dial()}/>:null}
    {contactError?<Text role="body">{t('screen.errand.dialFailed')}</Text>:null}</Surface>
    <View testID="errand-status-actions" style={{gap:theme.space('space_3')}}>{identityError?<Button label={t('screen.errand.identityFailed')} onPress={()=>void load()}/>:null}
-   {canTake?<Button testID="errand-take" variant={canDone?'secondary':'primary'} disabled={busy||uncertain.current} label={t(item.status==='taken'?'screen.errand.untake':manages?'screen.errand.take':'screen.errand.claim')} onPress={()=>setConfirm('take')}/>:null}
-   {canDone?<Button testID="errand-done" disabled={busy||uncertain.current} label={t(item.status==='done'?'screen.errand.undo':'screen.errand.complete')} onPress={()=>setConfirm('done')}/>:null}
    {canDelete?<Button testID="errand-delete" variant="danger" disabled={busy||uncertain.current} label={t('screen.errand.delete')} onPress={()=>setConfirm('delete')}/>:null}
    {notice?<><Text role="body">{t(noticeKeys[notice])}</Text><Button testID="errand-detail-refresh" label={t('screen.errand.refresh')} onPress={()=>void load()}/></>:null}</View>
-   <AlertDialog testID="errand-confirm" visible={confirm!==null} title={t('screen.errand.detail')} body={t(confirm==='delete'?'screen.errand.deleteConfirm':'screen.errand.confirmBody')} confirmLabel={t('screen.errand.confirm')} cancelLabel={t('action.cancel')} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(confirm)void action(confirm);}}/>{block.dialog}{reportPanel}
+   <AlertDialog testID="errand-confirm" visible={confirm!==null} title={t('screen.errand.detail')} body={t(confirm==='delete'?'screen.errand.deleteConfirm':'screen.errand.confirmBody')} confirmLabel={t('screen.errand.confirm')} cancelLabel={t('action.cancel')} onCancel={()=>setConfirm(null)} onConfirm={()=>{if(confirm)void action(confirm);}}/>{block.dialog}{reportPanel}{login.sheet}
   </>:null}
+  footer={item&&(canTake||canDone||(!session.isSignedIn&&item.status==='open'))?<View testID="errand-footer-actions" style={{flexDirection:'row',justifyContent:'flex-end',gap:theme.space('space_2'),paddingVertical:theme.space('space_2'),paddingHorizontal:theme.space('space_4')}}>
+   {canTake?<Button testID="errand-take" variant={canDone?'secondary':'primary'} disabled={busy||uncertain.current} label={t(item.status==='taken'?'screen.errand.untake':manages?'screen.errand.take':'screen.errand.claim')} onPress={()=>setConfirm('take')}/>:null}
+   {!session.isSignedIn&&item.status==='open'?<Button testID="errand-claim-signin" label={t('screen.errand.claim')} onPress={()=>login.ask('auth.sheet.claim')}/>:null}
+   {canDone?<Button testID="errand-done" variant={item.status==='done'?'secondary':'primary'} disabled={busy||uncertain.current} label={t(item.status==='done'?'screen.errand.undo':'screen.errand.complete')} onPress={()=>setConfirm('done')}/>:null}
+  </View>:undefined}
   labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
 }

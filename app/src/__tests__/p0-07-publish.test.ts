@@ -154,22 +154,12 @@ describe('P0-07 注册表驱动的发布中心', () => {
       }
     });
 
-    it('⛔ 发布入口只有中央发布格：没有第二个打开发布中心的地方，也没有启用 FAB 降级', () => {
+    it('⛔ 发布入口唯一：只有广场的 PublishFab 打开发布中心（宪法 4.9）', () => {
       const files = walkSource(SRC_ROOT);
-      const openers = files.filter((f) => {
-        const content = fs.readFileSync(f, 'utf8');
-        return /router\.push\(PUBLISH_CENTER_ROUTE\)/.test(content);
-      });
-      expect(openers.map((f) => path.relative(SRC_ROOT, f))).toEqual([
-        path.join('app', '(tabs)', '_layout.tsx'),
-      ]);
-    });
-
-    it("⛔ 生产代码里没有调用降级路径 B（buildTabBarConfig('fab')）", () => {
-      const hits = walkSource(SRC_ROOT).filter((f) =>
-        /buildTabBarConfig\(\s*'fab'/.test(fs.readFileSync(f, 'utf8'))
-      );
-      expect(hits.map((f) => path.relative(SRC_ROOT, f))).toEqual([]);
+      const openers = files.filter((f) => /router\.push\(PUBLISH_CENTER_ROUTE\)/.test(fs.readFileSync(f, 'utf8')));
+      expect(openers.map((f) => path.relative(SRC_ROOT, f))).toEqual([path.join('features', 'publish', 'PublishFab.tsx')]);
+      const mounts = files.filter((f) => /<PublishFab\b/.test(fs.readFileSync(f, 'utf8')));
+      expect(mounts.map((f) => path.relative(SRC_ROOT, f))).toEqual([path.join('features', 'square', 'SquareHome.tsx')]);
     });
   });
 

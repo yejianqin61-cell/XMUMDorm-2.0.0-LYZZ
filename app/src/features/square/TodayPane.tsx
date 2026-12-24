@@ -11,6 +11,7 @@
  *   · 每 60s 重算一次"今天/明天/分钟"，让跨零点与临近 DDL 不会停在旧文案。
  */
 
+import { useTabBarScroll } from '@/features/navigation/tabBarState';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -66,6 +67,7 @@ const CHECKIN_WINDOW_MIN = 15;
 
 export function TodayPane(): React.ReactElement {
   const theme = useTheme();
+  const tabBar = useTabBarScroll();
   const { t } = useI18n();
   const router = useRouter();
   const [now, setNow] = React.useState(() => new Date());
@@ -95,6 +97,14 @@ export function TodayPane(): React.ReactElement {
     ...dueToday.map(({ deadline, index }) => ({ kind: 'deadline' as const, at: clockMinutes(deadlineWhen(now.getTime(), deadline.dueAt)?.clock) ?? 0, deadline, index })),
   ].sort((a, b) => a.at - b.at);
 
+  // 「多久后」只标下一节课（原型 Main）
+  const nowMinutes = schoolClockMinutes(now);
+  const nextIndex = courses.findIndex((course) => (clockMinutes(course.startTime) ?? -1) > nowMinutes);
+  const startsIn = (minutes: number): string => minutes < 60
+    ? t('square.today.startsInMinutes', { n: minutes })
+    : t('square.today.startsInHours', { n: Math.round(minutes / 60) });
+  const needsSignin = timetable.error?.kind === 'signin' && timetable.week === null;
+
   const deadlineRow = ({ deadline, index }: (typeof indexed)[number]) => {
     const line = deadlineLine(t, deadline, now.getTime());
     return (
@@ -112,12 +122,14 @@ export function TodayPane(): React.ReactElement {
   return (
     <ScrollView
       testID="today-pane"
+      onScroll={(event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={16}
       nestedScrollEnabled
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{
         padding: theme.space('space_4'),
-        paddingBottom: theme.space('space_8'),
+        paddingBottom: theme.space('space_8') + tabBar.clearance,
         gap: theme.space('space_6'),
       }}
     >
@@ -128,26 +140,29 @@ export function TodayPane(): React.ReactElement {
       </View>
       <View testID="today-courses" style={{ gap: theme.space('space_2') }}>
         <SectionHeader title={t('square.today.courses')} />
-        {loadingCourses ? (
-          <LoadingState testID="today-courses-loading" />
-        ) : timetable.error?.kind === 'signin' && timetable.week === null ? (
-          // 游客：一行入口，别让一整屏中间只剩「去登录」
+        {/* 游客：一行入口，下面仍排本机已有的截止（issue 171） */}
+        {!loadingCourses && needsSignin ? (
           <ListItem
             testID="today-courses-signin"
             title={t('error.signin.perceive')}
             subtitle={t('error.signin.understand')}
             onPress={() => router.push('/login')}
           />
-        ) : timetable.error !== null && timetable.week === null ? (
+        ) : null}
+        {loadingCourses ? (
+          <LoadingState testID="today-courses-loading" />
+        ) : timetable.error !== null && !needsSignin && timetable.week === null ? (
           <ErrorState
             testID="today-courses-error"
             error={timetable.error}
             onAction={timetable.reload}
           />
         ) : timeline.length === 0 ? (
-          <Text role="body" colorToken="text-secondary" style={{ paddingHorizontal: theme.space('space_4') }}>
-            {t('square.today.noCourses')}
-          </Text>
+          needsSignin ? null : (
+            <Text role="body" colorToken="text-secondary" style={{ paddingHorizontal: theme.space('space_4') }}>
+              {t('square.today.noCourses')}
+            </Text>
+          )
         ) : (
           timeline.map((entry) => {
             if (entry.kind === 'deadline') return deadlineRow(entry);
@@ -167,17 +182,20 @@ export function TodayPane(): React.ReactElement {
             >
               {ongoing ? (
                 <View testID={`today-course-${index}-ongoing`} style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2'), alignItems: 'flex-start' }}>
-                  <Badge text={t('square.today.ongoing')} tone="accent" />
+                  <Badge text={`${t('square.today.ongoing')} · ${t('square.today.remaining', { n: (end ?? nowMin) - nowMin })}`} tone="accent" />
                 </View>
               ) : null}
             <ListItem
               testID={`today-course-${index}`}
               title={course.courseName ?? course.courseCode}
-              subtitle={t('tools.dashboard.courseLine', {
-                start: formatClockTime(course.startTime),
-                end: formatClockTime(course.endTime),
-                venue: course.venue ?? t('tools.dashboard.noVenue'),
-              })}
+              subtitle={[
+                t('tools.dashboard.courseLine', {
+                  start: formatClockTime(course.startTime),
+                  end: formatClockTime(course.endTime),
+                  venue: course.venue ?? t('tools.dashboard.noVenue'),
+                }),
+                index === nextIndex && start !== null ? startsIn(start - nowMin) : '',
+              ].filter(Boolean).join(' · ')}
               leading={<Text role="label" emphasis="strong" colorToken="text-primary">{formatClockTime(course.startTime)}</Text>}
               onPress={() => router.push('/tools/timetable')}
             />

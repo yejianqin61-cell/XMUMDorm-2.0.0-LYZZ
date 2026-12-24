@@ -74,7 +74,9 @@ export function ShopMenu({ contribution }: { contribution?: { labels: AddDishLab
               <ListScreen<CanteenProduct> testID="shop-products" data={products.data ?? []} keyExtractor={(product) => String(product.id)}
                 pagination={{ refresh: products.loading ? 'loading' : products.error ? 'error' : 'idle', append: 'idle', error: products.error, errorScope: products.error ? 'refresh' : null, hasMore: false }}
                 onRefresh={products.reload} onEndReached={() => undefined}
-                labels={{ empty: { kind: 'noResult', title: t('canteen.noDishes'), actionLabel: t('action.refresh'), onAction: products.reload } }}
+                labels={{ empty: categoryId === null
+                  ? { kind: 'noResult', title: t('canteen.noDishes'), actionLabel: t('action.refresh'), onAction: products.reload }
+                  : { kind: 'noResult', title: t('canteen.noDishes'), actionLabel: t('canteen.allCategories'), onAction: () => chooseCategory(null) } }}
                 renderItem={(product) => <EntityCard testID={`shop-product-${product.id}`} domain="food" title={product.name} subtitle={product.categoryName ?? undefined}
                   badges={<CanteenMedia sharedTag={`dish-${product.id}`} uri={product.images[0] ?? null} name={product.name} testID={`shop-product-media-${product.id}`} style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} />}
                   metrics={[product.price === null ? t('canteen.valueNone') : t('canteen.priceValue', { price: product.price }), product.score === null ? t('canteen.scoreNone') : t('canteen.score', { score: product.score })]}

@@ -95,11 +95,10 @@ export function hasSecondaryTabs(primaryTab: string): boolean {
 /**
  * 二级 Tab 集合的不变量（P2A-03）——**"改集合不用动页面"的机器判据**。
  *
- * 四条：
+ * 三条：
  *   1. 同一一级格下 key 唯一（重复会让"选中哪个"歧义）；
  *   2. `labelKey` 必须在词条表里（否则界面上出现 key 本身）；
- *   3. 集合只能挂**存在的一级格**上（防拼错格名后静默变成"没有二级 Tab"）；
- *   4. ⛔ **动作型格位（中央"发布"）不得有二级 Tab** —— 它没有内容区（宪法 4.9.1）。
+ *   3. 集合只能挂**存在的一级格**上（防拼错格名后静默变成"没有二级 Tab"）。
  *
  * `registry` 可注入，只为让用例能验证"坏集合会抛"（⛔ 生产调用不传第二个参数）。
  */
@@ -111,9 +110,6 @@ export function assertSecondaryTabInvariants(
     const def = getTabDefinition(primaryTab as TabKey);
     if (!def) {
       throw new Error(`二级 Tab 挂在不存在的格上：${primaryTab}`);
-    }
-    if (def.isAction) {
-      throw new Error(`⛔ 动作型格位不得有二级 Tab（宪法 4.9.1）：${primaryTab}`);
     }
 
     const keys = tabs.map((tab) => tab.key);

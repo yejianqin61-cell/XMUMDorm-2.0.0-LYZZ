@@ -27,6 +27,8 @@ export type QuickAction = {
   label: string;
   /** 第 1 层 Lucide 组件（逐图标子路径导入，见 §16.2） */
   icon: IconComponent;
+  /** 字母牌（食堂区域）：给了就用它代替图标 */
+  glyph?: string;
   /** 未读/数量角标（`A08` 的口径） */
   badgeCount?: number;
   onPress: () => void;
@@ -47,6 +49,8 @@ export function quickActionColumns(count: number, variant: QuickActionVariant): 
 export type QuickActionGridProps = {
   actions: readonly QuickAction[];
   variant?: QuickActionVariant;
+  /** 覆盖按项数推出的列数 */
+  columns?: number;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -54,11 +58,12 @@ export type QuickActionGridProps = {
 export function QuickActionGrid({
   actions,
   variant = 'grid',
+  columns: fixedColumns,
   style,
   testID,
 }: QuickActionGridProps): React.ReactElement {
   const theme = useTheme();
-  const columns = quickActionColumns(actions.length, variant);
+  const columns = fixedColumns ?? quickActionColumns(actions.length, variant);
   if (columns === 0) return <View testID={testID} style={style} />;
 
   return (
@@ -94,11 +99,17 @@ export function QuickActionGrid({
             backgroundColor: theme.color['bg-sunken'].value,
           }}
         >
-          <Icon
-            source={action.icon}
-            size={variant === 'list' ? 'body' : 'large'}
-            tint={action.disabled ? 'disabled' : 'brand'}
-          />
+          {action.glyph ? (
+            <Text role="headline" emphasis="strong" colorToken="text-brand" numberOfLines={1}>
+              {action.glyph}
+            </Text>
+          ) : (
+            <Icon
+              source={action.icon}
+              size={variant === 'list' ? 'body' : 'large'}
+              tint={action.disabled ? 'disabled' : 'brand'}
+            />
+          )}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}>
             <Text
               role="label"

@@ -9,6 +9,7 @@ import { ErrandListScreen } from '@/features/errand/ErrandScreens';
 import { CanteenHome } from './CanteenHome';
 import { SquareBrandHeader } from './SquareBrandHeader';
 import { TodayPane } from './TodayPane';
+import { PublishFab } from '@/features/publish/PublishFab';
 import { SquarePaneScrollScope, type SquarePaneScrollHandle } from './SquarePaneScroll';
 import {
   collapseLayout,
@@ -267,6 +268,7 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
             </View>
           ))}
         </ScrollView>
+        <PublishFab />
       </View>
     </Screen>
   );

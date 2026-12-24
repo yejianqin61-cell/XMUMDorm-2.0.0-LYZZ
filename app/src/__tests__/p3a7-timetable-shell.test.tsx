@@ -57,7 +57,7 @@ describe('P3A7 课表页面骨架', () => {
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
     const user = userEvent.setup();
-    await user.press(view.getByTestId('timetable-next'));
+    await user.press(view.getByTestId(`week-number-${clampWeek(initial + 1, 20)}`));
     await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(clampWeek(initial + 1, 20)));
   });
 
@@ -66,7 +66,7 @@ describe('P3A7 课表页面骨架', () => {
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
     const user = userEvent.setup();
-    await user.press(view.getByTestId('timetable-prev'));
+    await user.press(view.getByTestId(`week-number-${clampWeek(initial - 1, 20)}`));
     await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(clampWeek(initial - 1, 20)));
   });
 

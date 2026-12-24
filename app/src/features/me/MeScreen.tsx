@@ -38,7 +38,6 @@ import { TopTabStrip } from '@/components/ui/TopTabStrip';
 import { getSecondaryTabs } from '@/features/navigation/secondaryTabs';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
-import { TAB_BAR_CLEARANCE } from '@/app/(tabs)/_layout';
 import { levelNameKey, type MeProfile } from './profile';
 import { MeContentPane, type MeContentKey } from './ContentPanes';
 import { useMeProfile } from './useMeProfile';
@@ -66,7 +65,7 @@ function GuestMeScreen(): React.ReactElement {
   const theme = useTheme();
   const router = useRouter();
   return (
-    <Screen testID="screen-me" titleKey="screen.me" bottomMode="tabbar" tabBarHeight={TAB_BAR_CLEARANCE}>
+    <Screen testID="screen-me" titleKey="screen.me" bottomMode="tabbar" tabBarHeight={0}>
       <View testID="me-guest" style={{ flex: 1, padding: theme.space('space_4'), gap: theme.space('space_4') }}>
         <Card variant="outlined" padding="space_4">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
@@ -131,7 +130,7 @@ function MemberMeScreen(): React.ReactElement {
       testID="screen-me"
       titleKey="screen.me"
       bottomMode="tabbar"
-      tabBarHeight={TAB_BAR_CLEARANCE}
+      tabBarHeight={0}
       topBarActions={<>
         <IconButton testID="me-edit-entry" Icon={Pencil} accessibilityLabel={t('me.edit.entry')} onPress={() => router.push('/me/edit')} />
         <IconButton testID="me-settings-entry" Icon={Settings} accessibilityLabel={t('me.entry.settings')} onPress={() => router.push('/me/settings')} />

@@ -37,10 +37,13 @@ describe('shop public and authorization contracts',()=>{
     expect(query.mock.calls.some(([sql])=>sql.includes('shop_addresses'))).toBe(false);
   });
   test('public catalog returns products, settings and available slots',async()=>{
+    // 钉在中午：时段结束时间只比到分钟，真实时钟走到 23:59 时全天时段也算已关闭。
+    jest.useFakeTimers({doNotFake:['hrtime','nextTick','performance','queueMicrotask','requestAnimationFrame','cancelAnimationFrame','requestIdleCallback','cancelIdleCallback','setImmediate','clearImmediate','setInterval','clearInterval','setTimeout','clearTimeout'],now:new Date('2026-06-15T12:00:00+08:00')});
     const today=service.campusNow().slice(0,10);
     const method={id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png',note_zh:'旧备注'};
     query.mockResolvedValueOnce([{id:1,slug:'water-home',enabled:1}]).mockResolvedValueOnce([product]).mockResolvedValueOnce([{id:2,delivery_date:today,delivery_start:'00:00:00',delivery_end:'23:59:59',capacity:2,is_special:1,enabled:1}]).mockResolvedValueOnce([{payment_zh:'演示',payment_methods:[method]}]).mockResolvedValueOnce([{slot_id:2,n:1}]);
     const res=await request(app).get('/api/shop/catalog');expect(res.status).toBe(200);expect(res.body.data.slots).toHaveLength(1);expect(res.body.data.slots[0].is_special).toBe(1);expect(res.body.data.order_window_open).toBe(true);expect(res.body.data.settings.payment_methods).toEqual([{id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png'}]);expect(query.mock.calls.some(([sql])=>sql.includes('shop_daily_schedules'))).toBe(false);
+    jest.useRealTimers();
   });
   test('public catalog hides payment methods outside the open date and time',async()=>{
     query.mockResolvedValueOnce([{id:1,slug:'water-home',enabled:1}]).mockResolvedValueOnce([product]).mockResolvedValueOnce([{id:2,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00',capacity:2,is_special:1,enabled:1}]).mockResolvedValueOnce([{payment_zh:'',payment_methods:[{id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png'}]}]).mockResolvedValueOnce([]);

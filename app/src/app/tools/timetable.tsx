@@ -25,8 +25,8 @@ export default function TimetableRoute(): React.ReactElement {
         getCourseAccent={props.getCourseAccent}
         highlightWeekday={props.highlightWeekday}
         onPressMeeting={props.onPressMeeting}
+        nowMinutes={props.nowMinutes}
       />
     )}
-    legacyControls
   />;
 }

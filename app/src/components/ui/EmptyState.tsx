@@ -73,7 +73,23 @@ export function EmptyState({
       ]}
     >
       {/* 空态图标：装饰性（语义由 title 表达）→ 不进无障碍树 */}
-      {illustration ?? <Icon source={EMPTY_ICON[kind]} size="hero" tint="secondary" />}
+      {/* 插图位（issue 218）：全站同一块圆形底托；页面可用 `illustration` 换成自己的图 */}
+      <View testID={testID ? `${testID}-art` : undefined}>
+        {illustration ?? (
+          <View
+            style={{
+              width: theme.space('space_12') * 2,
+              height: theme.space('space_12') * 2,
+              borderRadius: theme.radius('radius_full'),
+              backgroundColor: theme.color['bg-sunken'].value,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Icon source={EMPTY_ICON[kind]} size="hero" tint="secondary" />
+          </View>
+        )}
+      </View>
       <Text role="headline" emphasis="strong" colorToken="text-primary" align="center">
         {title}
       </Text>

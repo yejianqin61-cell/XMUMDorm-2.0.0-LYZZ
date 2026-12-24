@@ -24,6 +24,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarScroll } from '@/features/navigation/tabBarState';
 
 import type { MessageKey } from '@/i18n';
 import { useTheme } from '@/design-system/theme';
@@ -143,6 +144,8 @@ export function Screen({
   const { width } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight();
   const theme = useTheme();
+  const tabBar = useTabBarScroll();
+  const underTabBar = bottomMode === 'tabbar';
   const hasFooter = footer !== undefined && footer !== null;
   const hasHeader = header !== undefined && header !== null;
   // 「要顶栏」的两种来源：有标题（默认 TopBar）或有自定义头；显式 topMode 仍然优先
@@ -220,7 +223,9 @@ export function Screen({
             contentInsetAdjustmentBehavior="never"
             keyboardShouldPersistTaps="handled"
             style={{ flex: 1, minHeight: 0 }}
-            contentContainerStyle={{ flexGrow: 1 }}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: underTabBar ? tabBar.clearance : 0 }}
+            onScroll={underTabBar ? (event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y) : undefined}
+            scrollEventThrottle={16}
           >
             {content}
           </ScrollView>

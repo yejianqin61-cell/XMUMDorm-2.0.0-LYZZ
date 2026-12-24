@@ -440,6 +440,151 @@ router.get('/me/items', authenticateToken, async (req, res) => {
   }
 });
 
+// 迁移 089 之前部署也要能用：缺表时按「没有数据」处理
+async function ifTable(run, fallback) {
+  try {
+    return await run();
+  } catch (e) {
+    if (e && e.code === 'ER_NO_SUCH_TABLE') return fallback;
+    throw e;
+  }
+}
+
+// 详情附带的点赞与卖家摘要（#176）。任何一项取不到都不让详情失败。
+async function itemSocial(item, viewer) {
+  const social = { likesCount: null, liked: false, seller: {} };
+  try {
+    const likes = await ifTable(() => query(
+      'SELECT COUNT(*) AS c, COALESCE(SUM(user_id = ?), 0) AS mine FROM marketplace_item_likes WHERE item_id = ?',
+      [viewer?.id || 0, item.id]
+    ), null);
+    if (likes?.[0]) {
+      social.likesCount = Number(likes[0].c);
+      social.liked = Number(likes[0].mine) > 0;
+    }
+    const seller = await query(
+      `SELECT u.avatar, u.created_at,
+              (SELECT COUNT(*) FROM marketplace_items x WHERE x.seller_user_id = u.id AND x.status = 'on_sale' AND x.deleted_at IS NULL) AS onSale,
+              (SELECT COUNT(*) FROM marketplace_items x WHERE x.seller_user_id = u.id AND x.status = 'sold' AND x.deleted_at IS NULL) AS sold
+         FROM users u WHERE u.id = ?`,
+      [item.seller_user_id]
+    );
+    if (seller?.[0]?.onSale !== undefined) {
+      social.seller = {
+        avatar: seller[0].avatar ? assetUrl(seller[0].avatar) : null,
+        joined_at: seller[0].created_at || null,
+        on_sale_count: Number(seller[0].onSale),
+        sold_count: Number(seller[0].sold),
+      };
+    }
+  } catch (e) {
+    console.error('marketplace detail social error:', e);
+  }
+  return social;
+}
+
+// ============================================
+// 留言与点赞（#176）
+// ============================================
+const COMMENT_MAX = 500;
+const itemGone = (res) => res.status(404).json({ status: -1, message: '商品不存在或已删除' });
+const notReady = (res) => res.status(503).json({ status: -1, message: '留言功能暂未开放' });
+
+async function findItem(id) {
+  const rows = await query('SELECT id, seller_user_id, title FROM marketplace_items WHERE id = ? AND deleted_at IS NULL LIMIT 1', [id]);
+  return rows?.[0] || null;
+}
+
+router.get('/items/:id/comments', async (req, res) => {
+  try {
+    const id = toInt(req.params.id, 0);
+    if (!id) return res.status(400).json({ status: -1, message: 'id 不合法' });
+    const item = await findItem(id);
+    const viewer = parseOptionalUser(req);
+    const hidden = await userBlocks.blockedIds(viewer?.id);
+    if (!item || hidden.includes(Number(item.seller_user_id))) return itemGone(res);
+    const excluded = userBlocks.excludeSql('c.user_id', hidden);
+    const rows = await ifTable(() => query(
+      `SELECT c.id, c.user_id, c.content, c.created_at, COALESCE(NULLIF(u.nickname, ''), u.username) AS name, u.avatar
+         FROM marketplace_item_comments c
+         JOIN users u ON u.id = c.user_id
+        WHERE c.item_id = ? AND c.deleted_at IS NULL${excluded.sql}
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT 50`,
+      [id, ...excluded.params]
+    ), []);
+    const list = (rows || []).map((row) => ({
+      id: row.id,
+      content: row.content,
+      created_at: row.created_at,
+      author: { id: row.user_id, name: row.name, avatar: row.avatar ? assetUrl(row.avatar) : null },
+      is_seller: Number(row.user_id) === Number(item.seller_user_id),
+      can_delete: !!(viewer && (Number(viewer.id) === Number(row.user_id) || viewer.role === 'admin')),
+    })).reverse();
+    res.status(200).json({ status: 0, message: 'ok', data: { list } });
+  } catch (e) {
+    console.error('marketplace comments error:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
+router.post('/items/:id/comments', authenticateToken, requireCurrentTerms, checkSanction, sensitiveWordFilter, async (req, res) => {
+  try {
+    const id = toInt(req.params.id, 0);
+    if (!id) return res.status(400).json({ status: -1, message: 'id 不合法' });
+    const content = sanitizeHtml(String(req.body?.content || ''), { allowedTags: [], allowedAttributes: {} }).trim();
+    if (!content || content.length > COMMENT_MAX) return res.status(400).json({ status: -1, message: `留言需为 1–${COMMENT_MAX} 字` });
+    const item = await findItem(id);
+    if (!item) return itemGone(res);
+    if (await userBlocks.blockedEitherWay(req.user.id, item.seller_user_id)) return res.status(403).json(userBlocks.REJECTED);
+    const result = await query('INSERT INTO marketplace_item_comments (item_id, user_id, content) VALUES (?, ?, ?)', [id, req.user.id, content]);
+    createNotification({
+      userId: item.seller_user_id, type: 'marketplace_comment', fromUserId: req.user.id,
+      extra: { targetType: 'marketplace_item', targetId: id, targetTitle: item.title, targetPath: `/about/second-hand/item/${id}` },
+    }).catch(() => {});
+    res.status(201).json({ status: 0, message: 'ok', data: { id: result.insertId } });
+  } catch (e) {
+    if (e && e.code === 'ER_NO_SUCH_TABLE') return notReady(res);
+    console.error('marketplace comment create error:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
+router.delete('/comments/:commentId', authenticateToken, async (req, res) => {
+  try {
+    const commentId = toInt(req.params.commentId, 0);
+    if (!commentId) return res.status(400).json({ status: -1, message: 'id 不合法' });
+    const rows = await query('SELECT id, user_id FROM marketplace_item_comments WHERE id = ? AND deleted_at IS NULL LIMIT 1', [commentId]);
+    if (!rows?.[0]) return res.status(404).json({ status: -1, message: '留言不存在或已删除' });
+    if (Number(rows[0].user_id) !== Number(req.user.id) && !isAdmin(req)) return res.status(403).json({ status: -1, message: '无权限删除' });
+    await query('UPDATE marketplace_item_comments SET deleted_at = NOW() WHERE id = ?', [commentId]);
+    res.status(200).json({ status: 0, message: 'ok' });
+  } catch (e) {
+    if (e && e.code === 'ER_NO_SUCH_TABLE') return notReady(res);
+    console.error('marketplace comment delete error:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
+router.post('/items/:id/like', authenticateToken, async (req, res) => {
+  try {
+    const id = toInt(req.params.id, 0);
+    if (!id) return res.status(400).json({ status: -1, message: 'id 不合法' });
+    const item = await findItem(id);
+    if (!item) return itemGone(res);
+    if (await userBlocks.hasBlocked(item.seller_user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
+    const removed = await query('DELETE FROM marketplace_item_likes WHERE user_id = ? AND item_id = ?', [req.user.id, id]);
+    const liked = !removed?.affectedRows;
+    if (liked) await query('INSERT IGNORE INTO marketplace_item_likes (user_id, item_id) VALUES (?, ?)', [req.user.id, id]);
+    const count = await query('SELECT COUNT(*) AS c FROM marketplace_item_likes WHERE item_id = ?', [id]);
+    res.status(200).json({ status: 0, message: 'ok', data: { liked, likes_count: Number(count?.[0]?.c || 0) } });
+  } catch (e) {
+    if (e && e.code === 'ER_NO_SUCH_TABLE') return notReady(res);
+    console.error('marketplace like error:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
 // ============================================
 // 详情（公开读 + 可选登录态）
 // ============================================
@@ -498,6 +643,8 @@ router.get('/items/:id', async (req, res) => {
       }
     }
 
+    const social = await itemSocial(item, viewer);
+
     res.status(200).json({
       status: 0,
       message: 'ok',
@@ -514,9 +661,11 @@ router.get('/items/:id', async (req, res) => {
         views_count: item.views_count + 1, // 已自增
         images: (imgRows || []).map((x) => ({ url: assetUrl(x.file_path), sort_order: x.sort_order })),
         category: item.category,
-        sellerInfo: { id: item.seller_user_id, name: item.sellerName },
+        likes_count: social.likesCount,
+        sellerInfo: { id: item.seller_user_id, name: item.sellerName, ...social.seller },
         viewer: {
           want: viewerWant,
+          liked: social.liked,
           canEdit,
         },
         actions: {

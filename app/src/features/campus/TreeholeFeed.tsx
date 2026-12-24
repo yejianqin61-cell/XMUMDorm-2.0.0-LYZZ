@@ -24,7 +24,7 @@ import { useI18n } from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
-import { getPostList, getPostTagsList } from '../../../../shared/api/posts';
+import { getPostList, getPostTagsList, getHotPostTags } from '../../../../shared/api/posts';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { useCampusLike } from './useCampusActions';
 import { getPostDetail, toggleLike } from '../../../../shared/api/posts';
@@ -71,15 +71,21 @@ function useTreeholeTags(enabled: boolean): readonly PostTag[] {
       return;
     }
     let active = true;
-    void getPostTagsList({ limit: 20 })
-      .then((value) => {
+    // 热门在前（issue 172）：热度接口失败就按原顺序，不影响筛选条
+    const hot = Promise.resolve().then(() => getHotPostTags(12)).then(
+      (value) => (Array.isArray(value) ? value.map((item) => (item as { id?: unknown })?.id) : []),
+      () => [] as unknown[]
+    );
+    void Promise.all([getPostTagsList({ limit: 20 }), hot])
+      .then(([value, hotIds]) => {
         if (!active || !Array.isArray(value)) return;
         const unique = new Map<number, PostTag>();
         for (const item of value) {
           const tag = asPostTag(item);
           if (tag && tagLabel(tag, 'zh')) unique.set(tag.id, tag);
         }
-        setTags([...unique.values()]);
+        const rank = (tag: PostTag) => { const index = hotIds.indexOf(tag.id); return index < 0 ? hotIds.length : index; };
+        setTags([...unique.values()].sort((a, b) => rank(a) - rank(b)));
       })
       .catch(() => {
         if (active) setTags([]);

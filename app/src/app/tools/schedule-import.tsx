@@ -28,6 +28,8 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import type { AppError } from '@/i18n/errors';
 import { AlertDialog } from '@/components/ui/AlertDialog';
+import { notificationPermission } from '@/features/notifications/permissions';
+import { refreshRemindersAfterTimetableImport } from '@/features/tools/reminders/importRefresh';
 import { Button } from '@/components/ui/Button';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { FormSection } from '@/components/ui/FormSection';
@@ -92,6 +94,7 @@ function ScheduleImportForm({ acceptScrapedText }: { acceptScrapedText: boolean 
 
   const [state, dispatch] = React.useReducer(importReducer, INITIAL_IMPORT_STATE);
   const [overwriteOpen, setOverwriteOpen] = React.useState(false);
+  const [askReminder, setAskReminder] = React.useState(false);
   const previewVersion = React.useRef(0);
   const previewText = React.useRef<string | null>(null);
   const previewBusy = React.useRef(false);
@@ -164,6 +167,22 @@ function ScheduleImportForm({ acceptScrapedText }: { acceptScrapedText: boolean 
     }
   }, [text, session, t]);
 
+  const leave = React.useCallback(() => {
+    completeLeave(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace('/tools');
+    });
+  }, [completeLeave, router]);
+  const answerReminder = async (enable: boolean) => {
+    setAskReminder(false);
+    if (enable) {
+      // 只要授权；提醒的排程由课表页与后台刷新接手
+      const status = await notificationPermission.request().catch(() => 'unavailable' as const);
+      if (status === 'granted') await refreshRemindersAfterTimetableImport().catch(() => undefined);
+    }
+    leave();
+  };
+
   const runCommit = React.useCallback(async () => {
     if (commitBusy.current || !canCommit(state) || previewText.current !== text) return;
     commitBusy.current = true;
@@ -186,10 +205,11 @@ function ScheduleImportForm({ acceptScrapedText }: { acceptScrapedText: boolean 
         }),
         tone: 'success',
       });
-      completeLeave(() => {
-        if (router.canGoBack()) router.back();
-        else router.replace('/tools');
-      });
+      // 首次导入成功后再问提醒（issue 181）：系统还没问过才弹
+      const permission = await notificationPermission.read().catch(() => 'unavailable' as const);
+      if (!mounted.current || owner !== timetableIdentity().epoch) return;
+      if (permission === 'undetermined') setAskReminder(true);
+      else leave();
     } catch (error) {
       if (!mounted.current || owner !== timetableIdentity().epoch) return;
       const appError = await session.handleAuthFailure(error);
@@ -201,7 +221,7 @@ function ScheduleImportForm({ acceptScrapedText }: { acceptScrapedText: boolean 
     } finally {
       commitBusy.current = false;
     }
-  }, [text, session, toast, t, state, router, discardDraft, completeLeave]);
+  }, [text, session, toast, t, state, discardDraft, leave]);
 
   return (
     <Screen testID="screen-schedule-import" titleKey="import.title" bottomMode="own" {...badge}>
@@ -276,6 +296,16 @@ function ScheduleImportForm({ acceptScrapedText }: { acceptScrapedText: boolean 
         cancelLabel={t('form.leave.cancel')}
         onCancel={leaveGuard.cancel}
         onConfirm={() => { void leaveGuard.confirm(); }}
+      />
+      <AlertDialog
+        testID="import-reminder"
+        visible={askReminder}
+        title={t('tools.reminders.class.ask')}
+        body={t('tools.reminders.class.explanation')}
+        confirmLabel={t('timetable.reminder.enable')}
+        cancelLabel={t('action.later')}
+        onCancel={() => { void answerReminder(false); }}
+        onConfirm={() => { void answerReminder(true); }}
       />
       {/* 整表覆盖：服务端会**删旧写新**，所以必须二次确认（§2.5 `O03 danger`） */}
       <AlertDialog

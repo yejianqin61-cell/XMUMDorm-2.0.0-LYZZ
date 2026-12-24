@@ -53,7 +53,7 @@ import { ReviewScreen } from './ReviewScreen';
 import { DishCommentThread } from './DishCommentThread';
 import { useSession } from '@/features/auth/session';
 import { timetableIdentity } from '@/features/tools/cacheIdentity';
-import { DishActions } from './DishActions';
+import { DishActions, DishReviewButton } from './DishActions';
 
 /** 翻页追加的评论（首屏那一页由详情接口给） */
 type ExtraComments = {
@@ -165,13 +165,8 @@ export function DishDetail(): React.ReactElement {
       titleKey="canteen.dishTitle"
       bottomMode="own"
       {...badge}
-      footer={detail.data ? (
-        <View testID="dish-actions-footer" style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
-          <Surface rounded="radius_medium" bordered="subtle" padding="space_2"><DishActions productId={productId} /></Surface>
-        </View>
-      ) : undefined}
     >
-      <ScrollView testID="dish-scroll" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
+      <ScrollView testID="dish-scroll" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: theme.space('space_4'), paddingBottom: theme.space('space_12') * 2, gap: theme.space('space_4') }}>
         {detail.stale ? <OfflineBanner testID="dish-stale" variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={detail.reload} /> : null}
         {heroImages.length > 0 ? <DishImages key="images" images={heroImages} name={detail.data?.product.name ?? opened.name} sharedTag={`dish-${productId}`} /> : null}
         {detail.loading && detail.data === null ? (
@@ -190,6 +185,7 @@ export function DishDetail(): React.ReactElement {
           <>
             {heroImages.length === 0 ? <DishImages images={[]} name={detail.data.product.name} sharedTag="" /> : null}
 
+            <DishActions productId={productId}>
             <View style={{ gap: theme.space('space_2') }}>
               <Text role="title" emphasis="strong" colorToken="text-primary">
                 {detail.data.product.name}
@@ -200,6 +196,7 @@ export function DishDetail(): React.ReactElement {
                 </Text>
               ) : null}
             </View>
+            </DishActions>
 
             {/* 指标：**每一项都可能没有**（G17）→ 逐项判断，⛔ 不用 0 冒充"没有" */}
             <Surface rounded="radius_medium" bordered="subtle" padding="space_3">
@@ -275,6 +272,7 @@ export function DishDetail(): React.ReactElement {
           </>
         )}
       </ScrollView>
+      {detail.data ? <DishReviewButton productId={productId} /> : null}
     </Screen>
   );
 }

@@ -70,7 +70,8 @@ describe('TC-P1-05-2A · C01 Button：变体与 NB 稀缺性', () => {
       expect(src).toContain(`${variant}:`);
     }
     // brutal 只有 primary 为 true —— 数一下 true 的个数
-    expect((src.match(/brutal: true/g) ?? []).length).toBe(1);
+    expect(src).not.toMatch(/border_width_brutal/);
+    expect(src).toContain("fill: 'action-accent', label: 'text-on-accent'");
   });
 
   it('loading 时暴露 busy 且**不再触发 onPress**（防重复提交，§3.2.5）', async () => {

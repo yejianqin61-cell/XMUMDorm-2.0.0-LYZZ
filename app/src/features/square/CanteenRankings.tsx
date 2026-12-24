@@ -2,7 +2,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CanteenMedia } from './CanteenMedia';
-import { TopTabStrip } from '@/components/ui/TopTabStrip';
+import { Select } from '@/components/ui/Select';
 import { RankingRow } from '@/components/ui/RankingRow';
 import { Text } from '@/components/ui/Text';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -30,11 +30,13 @@ export function CanteenRankings({ tabs }: { tabs: readonly RankingTab[] }): Reac
   const router = useRouter();
   if (!tabs.length) return null;
   return <View testID="canteen-ranking" style={{ gap: theme.space('space_2') }}>
-    <TopTabStrip tabs={tabs} selectedKey={category} onSelect={(key) => { const tab = tabs.find((item) => item.key === key); if (tab) setSelected(tab.key); }} />
+    <Select testID="canteen-ranking-select" label={t('canteen.ranking.title')} value={category}
+      options={tabs.map((tab) => ({ value: tab.key, label: t(tab.labelKey) }))}
+      onChange={(key) => { const tab = tabs.find((item) => item.key === key); if (tab) setSelected(tab.key); }} />
     {result.stale ? <OfflineBanner variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={result.reload} /> : null}
     {result.loading && result.data === null ? <LoadingState testID="canteen-ranking-loading" /> :
       result.error && result.data === null ? <ErrorState testID="canteen-ranking-error" error={result.error} onAction={result.reload} /> :
-      !result.data?.length ? <EmptyState testID="canteen-ranking-empty" kind="noResult" title={t('canteen.search.noResults')} actionLabel={t('action.refresh')} onAction={result.reload} /> :
+      !result.data?.length ? <EmptyState testID="canteen-ranking-empty" kind="noResult" title={t('canteen.ranking.empty')} actionLabel={t('action.refresh')} onAction={result.reload} /> :
       result.data.map((row) => row.kind === 'user' ?
         <View key={row.id} testID={`canteen-ranking-user-${row.id}`} style={{ minHeight: theme.touchTarget, padding: theme.space('space_3'), gap: theme.space('space_1') }}>
           <Text role="body" emphasis="strong">{row.rank}. {row.name}</Text>
