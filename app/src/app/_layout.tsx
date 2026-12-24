@@ -28,6 +28,7 @@ import '../../global.css';
 import { ThemeProvider, useTheme } from '@/design-system/theme';
 import { I18nProvider, normalizeLocale } from '@/i18n';
 import { configureAppApi } from '@/shared/api';
+import { installUploadParts } from '@/shared/uploadParts';
 import { configureConnectivity, configureFocusTracking, getQueryClient } from '@/shared/queryClient';
 import { ToastHost, ToastProvider } from '@/components/ui/Toast';
 import { SessionProvider } from '@/features/auth/session';
@@ -52,6 +53,7 @@ holdSplashScreen();
  * 放在模块顶层（而不是某个 effect 里）：路由模块可能在任何组件挂载前就发出请求。
  */
 configureAppApi();
+installUploadParts();
 
 /**
  * heroui-native 在内部样式里读 shared value 的 `.value`，触发 reanimated 的 strict 告警
