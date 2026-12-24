@@ -7,6 +7,7 @@
  *
  * 依据：`docs/archive/app/task/phase-2/P2B-04-F01信箱页.md`、页面清单 §3-F 的十条要点。
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 
@@ -76,7 +77,7 @@ beforeEach(async () => {
   api.getUnreadSummary.mockResolvedValue({ total: 0, byType: {}, byModule: {}, byCategory: {} });
   unreadStore.reset();
   // 离线缓存（issue 249）会让上一条用例的结果顶掉本条的错误态
-  await require('@react-native-async-storage/async-storage').default.clear();
+  await AsyncStorage.clear();
   await clearToken();
   secondaryTabStore.clear();
 });
