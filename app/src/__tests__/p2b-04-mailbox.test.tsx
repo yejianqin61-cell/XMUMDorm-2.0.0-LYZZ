@@ -75,6 +75,8 @@ beforeEach(async () => {
   Object.values(api).forEach((fn) => fn.mockReset());
   api.getUnreadSummary.mockResolvedValue({ total: 0, byType: {}, byModule: {}, byCategory: {} });
   unreadStore.reset();
+  // 离线缓存（issue 249）会让上一条用例的结果顶掉本条的错误态
+  await require('@react-native-async-storage/async-storage').default.clear();
   await clearToken();
   secondaryTabStore.clear();
 });

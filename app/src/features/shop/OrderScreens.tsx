@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { ListItem } from '@/components/ui/ListItem';
+import { OfflineBanner } from '@/components/ui/OfflineBanner';
+import { offlineRead, useOfflineStale } from '@/shared/offline';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Screen } from '@/components/ui/Screen';
@@ -49,6 +51,7 @@ export function ShopOrdersScreen({ slug }: { slug: string }): React.ReactElement
 
 function OrderList({ slug }: { slug: string }): React.ReactElement {
   const { t } = useI18n();
+  const cached = useOfflineStale(`orders:${slug}`);
   const router = useRouter();
   const { pagination, dispatch } = useListPagination({ initial: { hasMore: true } });
   const [orders, setOrders] = React.useState<readonly Order[]>([]);
@@ -61,7 +64,8 @@ function OrderList({ slug }: { slug: string }): React.ReactElement {
     const next = mode === 'refresh' ? 1 : page.current + 1;
     dispatch({ type: mode === 'refresh' ? 'refresh:start' : 'append:start' });
     try {
-      const data = readOrderPage(await createShopApi(slug).orders(next));
+      const fetchPage = () => createShopApi(slug).orders(next);
+      const data = readOrderPage(next === 1 ? await offlineRead(`orders:${slug}`, fetchPage) : await fetchPage());
       if (!data) throw new Error('Invalid orders');
       page.current = next;
       setOrders((current) => (mode === 'refresh' ? data.orders : [...current, ...data.orders]));
@@ -75,7 +79,7 @@ function OrderList({ slug }: { slug: string }): React.ReactElement {
 
   useFocusEffect(React.useCallback(() => { void load('refresh'); }, [load]));
 
-  return <ListScreen<Order> testID="shop-orders" data={orders} keyExtractor={(order) => String(order.id)} pagination={pagination}
+  return <ListScreen<Order> testID="shop-orders" tabs={cached ? <OfflineBanner testID="shop-orders-stale" variant="stale" message={t('offline.stale')} actionLabel={t('action.refresh')} onAction={() => void load('refresh')} /> : undefined} data={orders} keyExtractor={(order) => String(order.id)} pagination={pagination}
     onRefresh={() => void load('refresh')} onRetryRefresh={() => void load('refresh')}
     onEndReached={() => void load('append')} onRetryAppend={() => void load('append')}
     labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
@@ -98,7 +102,8 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
   const theme = useTheme();
   const router = useRouter();
   const api = React.useMemo(() => createShopApi(slug), [slug]);
-  const resource = useCanteenResource<Order>(() => api.order(Number(orderId)), readOrder, [slug, orderId]);
+  const resource = useCanteenResource<Order>(() => offlineRead(`order:${slug}:${orderId}`, () => api.order(Number(orderId))), readOrder, [slug, orderId]);
+  const cachedOrder = useOfflineStale(`order:${slug}:${orderId}`);
   const [notice, setNotice] = React.useState<MessageKey | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
@@ -155,6 +160,7 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
   const block = { gap: theme.space('space_2') };
 
   return <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
+    {cachedOrder ? <OfflineBanner testID="shop-order-stale" variant="stale" message={t('offline.stale')} actionLabel={t('action.refresh')} onAction={resource.reload} /> : null}
     {notice ? <InlineNotice testID="shop-order-notice" tone="warning" message={t(notice)} /> : null}
     <View style={block}>
       <Text testID="shop-order-status" role="headline" emphasis="strong">{`#${order.id} · ${t(statusKey(order.status, order.hasProof))}`}</Text>

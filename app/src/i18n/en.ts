@@ -617,6 +617,7 @@ export const en: Record<MessageKey, string> = {
   'calendar.partial': 'Some weeks did not load',
   'calendar.todosFailed': 'To-dos did not load',
   'calendar.guest': 'Sign in to see classes',
+  'offline.stale': 'Showing the last loaded data',
   'shop.allStores': 'All stores',
   'shop.cart': 'Cart',
   'shop.orders': 'Orders',
