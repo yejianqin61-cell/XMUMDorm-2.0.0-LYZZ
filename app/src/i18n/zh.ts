@@ -304,7 +304,6 @@ export const zh = {
   'tools.systems.empty': '没有可用的系统',
   'tools.open': '打开',
   // ⚠️ 如实说明：我们只能看到"本机观察到什么"，看不到校方系统的权威状态
-  'tools.sessions.notice': '会话状态由本机观察得出；清除会话只删除本机记录，校方站点可能仍记得登录',
   'tools.sessions.short': '查看与清除会话状态',
   // `T-05` 工具栏（P1-14）
   'tools.readSchedule': '读取本页课表',
@@ -820,7 +819,6 @@ export const zh = {
   'clubs.follow': '关注',
   'clubs.unfollow': '取消关注',
   'clubs.followers': '{n} 人关注',
-  'clubs.followers.one': '{n} 人关注',
   'clubs.members': '{n} 名成员',
   'clubs.manage': '管理社团',
   'clubs.unavailable': '社团不存在',
