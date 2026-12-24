@@ -52,7 +52,7 @@ describe('P3A6 广场品牌头与模块入口', () => {
 
   it('4 个模块入口都在，且标签来自词条', async () => {
     const view = await renderApp(<SquareModuleEntries />);
-    expect(SQUARE_MODULES.map((entry) => entry.key)).toEqual(['schedule', 'guides', 'market', 'clubs']);
+    expect(SQUARE_MODULES.map((entry) => entry.key)).toEqual(['schedule', 'guides', 'market', 'clubs', 'shop']);
     expect(view.getByText('课表')).toBeTruthy();
     expect(view.getByText('校园攻略')).toBeTruthy();
     expect(view.getByText('二手')).toBeTruthy();

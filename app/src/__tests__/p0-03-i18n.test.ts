@@ -262,6 +262,8 @@ describe('P0-03 双语词条层与错误文案', () => {
         'wall.',
         // 帖子 / 评论 / 点评 AI 翻译（2026-11-16 由 wx 引入，任务管理表 #17）
         'translate.',
+        // 校园商城（issue 236）
+        'shop.',
       ];
       const stray = Object.keys(zh).filter((k) => !knownPrefixes.some((p) => k.startsWith(p)));
       expect(stray).toEqual([]);
