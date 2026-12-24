@@ -157,3 +157,9 @@ export function shiftMonth(year, monthIndex, delta) {
   const total = year * 12 + monthIndex + delta;
   return { year: Math.floor(total / 12), monthIndex: ((total % 12) + 12) % 12 };
 }
+
+/** `YYYY-MM-DD` → `{ year, monthIndex }` */
+export function parseMonth(ymd) {
+  const p = parseYmd(ymd);
+  return { year: p.y, monthIndex: p.m - 1 };
+}
