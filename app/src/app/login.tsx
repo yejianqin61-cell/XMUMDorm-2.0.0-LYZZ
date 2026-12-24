@@ -7,8 +7,6 @@ import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import Mail from 'lucide-react-native/icons/mail';
-import Lock from 'lucide-react-native/icons/lock';
 import Eye from 'lucide-react-native/icons/eye';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 
@@ -19,7 +17,6 @@ import { Button } from '@/components/ui/Button';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Input } from '@/components/ui/Input';
-import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { useSession } from '@/features/auth/session';
 import { takeAfterLogin } from '@/features/auth/afterLogin';
@@ -133,7 +130,7 @@ function LoginContent(): React.ReactElement {
         />
       ) : null}
 
-      <View style={{ gap: theme.space('space_8') }}>
+      <View style={{ gap: theme.space('space_4') }}>
         <Input
           testID="login-identifier"
           label={t('auth.identifier')}
@@ -141,9 +138,6 @@ function LoginContent(): React.ReactElement {
           value={identifier}
           onChangeText={setIdentifier}
           kind="email"
-          appearance="underline"
-          labelPlacement="inline"
-          prefix={<Icon source={Mail} size="body" tint="secondary" />}
           errorText={identifierError}
           required
         />
@@ -154,9 +148,7 @@ function LoginContent(): React.ReactElement {
           value={password}
           onChangeText={setPassword}
           kind={showPassword ? 'text' : 'password'}
-          appearance="underline"
-          labelPlacement="inline"
-          prefix={<Icon source={Lock} size="body" tint="secondary" />}
+          autoCapitalize="none"
           suffix={
             <IconButton
               testID="login-toggle-password"

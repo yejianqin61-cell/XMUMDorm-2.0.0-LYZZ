@@ -92,8 +92,6 @@ export function TextArea({
           borderRadius: theme.radius('radius_medium'),
           borderWidth: theme.borderWidth('border_width_hairline'),
           borderColor: theme.color[hasError ? 'state-danger' : 'border-input'].value,
-          paddingHorizontal: theme.space('space_3'),
-          paddingVertical: theme.space('space_2'),
         }}
       >
         <TextInput
@@ -110,7 +108,9 @@ export function TextArea({
           allowFontScaling
           accessibilityLabel={counter ? `${a11yLabel}，${counterLabel(value.length, maxLength)}` : a11yLabel}
           accessibilityState={{ disabled }}
-          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12') }}
+          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12'),
+            // 内边距长在输入框上，整个框都点得进去
+            paddingHorizontal: theme.space('space_3'), paddingVertical: theme.space('space_2'), textAlignVertical: 'top' }}
         />
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
