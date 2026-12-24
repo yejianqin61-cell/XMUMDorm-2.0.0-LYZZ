@@ -26,7 +26,7 @@ const api = require('../../../shared/api/notifications') as { getUnreadSummary: 
 
 const SRC_ROOT = path.resolve(__dirname, '..');
 const TABS_LAYOUT = path.join(SRC_ROOT, 'app', '(tabs)', '_layout.tsx');
-const NATIVE_TABS = path.join(SRC_ROOT, 'features', 'navigation', 'nativeTabs.tsx');
+const NATIVE_TABS = path.join(SRC_ROOT, 'features', 'navigation', 'CapsuleTabBar.tsx');
 
 let probe: { current: (UnreadState & { refresh: () => void }) | null } = { current: null };
 
@@ -118,12 +118,12 @@ describe('P2B-01 未读真源与消息格角标', () => {
   });
 
   describe('TC-P2B-01-5A · 源码扫描：消息格独占入口', () => {
-    it('未读真源只接进原生消息格，而不是重复接进顶栏', () => {
+    it('未读真源只接进消息格，而不是重复接进顶栏', () => {
       const layout = stripComments(fs.readFileSync(TABS_LAYOUT, 'utf8'));
       const nativeTabs = stripComments(fs.readFileSync(NATIVE_TABS, 'utf8'));
       expect(layout).toContain('useUnread');
       expect(layout).toContain('unreadCount={total ?? 0}');
-      expect(nativeTabs).toContain('NativeTabs.Trigger.Badge');
+      expect(nativeTabs).toContain('<Badge');
     });
 
     it('⛔ 没有页面写死角标（未读只能来自真源）', () => {

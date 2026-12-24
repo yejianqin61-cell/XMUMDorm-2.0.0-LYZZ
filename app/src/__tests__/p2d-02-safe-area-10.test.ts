@@ -54,14 +54,16 @@ describe('P2D-02 安全区 10 条清单', () => {
       if (!screen.includes('bottomMode="tabbar"')) continue;
       expect({ file, tabBarHeight: screen.includes('tabBarHeight') }).toEqual({ file, tabBarHeight: true });
     }
-    // 原生 Tab 栏高度只在一处定义，四屏共用
-    expect(stripComments(readApp(path.join('(tabs)', '_layout.tsx')))).toContain('TAB_BAR_CLEARANCE');
+    // 悬浮胶囊盖在内容上：净空不由整屏留白，而由滚动容器垫在末尾（两处共用容器）
+    for (const file of ['Screen.tsx', path.join('ListScreen.tsx')]) {
+      expect(readUi(file)).toContain('useTabBarScroll');
+    }
   });
 
-  it('第 2 条 · 消息改为一级 Tab 后，列表复用唯一 Tab 栏净空（⛔ 沿用旧全屏模式）', () => {
+  it('第 2 条 · 消息是一级 Tab：仍按 tabbar 模式，⛔ 不整屏重复留白', () => {
     const mailbox = stripComments(read(path.join('features', 'mailbox', 'MailboxScreen.tsx')));
     expect(mailbox).toContain('bottomMode="tabbar"');
-    expect(mailbox).toContain('tabBarHeight={TAB_BAR_CLEARANCE}');
+    expect(mailbox).toContain('tabBarHeight={0}');
   });
 
   it('第 4 条 · 键盘：走容器显式计算（⛔ 不用 `KeyboardAvoidingView` 的隐式行为）', () => {
@@ -121,6 +123,8 @@ describe('P2D-02 安全区 10 条清单', () => {
       // 2026-11-09：阶段 2 文字海报按窗口宽度决定行宽 / 预览列数（不是平板断点布局）
       path.join('features', 'campus', 'WallPosterBody.tsx'),
       path.join('features', 'campus', 'WallPosterLab.tsx'),
+      // 2026-12-24：悬浮胶囊底栏按窗口宽度定胶囊宽（上限固定，不是平板断点）
+      path.join('features', 'navigation', 'CapsuleTabBar.tsx'),
     ]);
   });
 

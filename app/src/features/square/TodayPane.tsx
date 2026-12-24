@@ -11,6 +11,7 @@
  *   · 每 60s 重算一次"今天/明天/分钟"，让跨零点与临近 DDL 不会停在旧文案。
  */
 
+import { useTabBarScroll } from '@/features/navigation/tabBarState';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -66,6 +67,7 @@ const CHECKIN_WINDOW_MIN = 15;
 
 export function TodayPane(): React.ReactElement {
   const theme = useTheme();
+  const tabBar = useTabBarScroll();
   const { t } = useI18n();
   const router = useRouter();
   const [now, setNow] = React.useState(() => new Date());
@@ -120,12 +122,14 @@ export function TodayPane(): React.ReactElement {
   return (
     <ScrollView
       testID="today-pane"
+      onScroll={(event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={16}
       nestedScrollEnabled
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{
         padding: theme.space('space_4'),
-        paddingBottom: theme.space('space_8'),
+        paddingBottom: theme.space('space_8') + tabBar.clearance,
         gap: theme.space('space_6'),
       }}
     >

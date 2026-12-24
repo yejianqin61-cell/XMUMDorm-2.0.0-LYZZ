@@ -28,6 +28,7 @@ import {
   type SecondaryTabState,
 } from '@/features/navigation/secondaryTabs';
 import { useSquarePaneScroll } from '@/features/square/SquarePaneScroll';
+import { useTabBarScroll } from '@/features/navigation/tabBarState';
 import { EmptyState, type EmptyKind } from './EmptyState';
 import { ErrorState } from './ErrorState';
 import { ListFooter } from './ListFooter';
@@ -350,6 +351,7 @@ export function ListScreen<T>({
    * ⛔ 单独使用的 26 个页面拿到的仍是 `null`，三个回调与下拉刷新都保持原样。
    */
   const paneScroll = useSquarePaneScroll();
+  const tabBar = useTabBarScroll();
 
   /**
    * 滚动位置恢复：只在**第一次拿到数据后**做一次。
@@ -465,6 +467,7 @@ export function ListScreen<T>({
           const offset = event.nativeEvent.contentOffset.y;
           onScrollOffset?.(offset);
           paneScroll?.reportOffset(offset);
+          tabBar.onScrollOffset(offset);
         }}
         onScrollBeginDrag={paneScroll ? () => paneScroll.beginDrag() : undefined}
         onScrollEndDrag={
@@ -489,7 +492,7 @@ export function ListScreen<T>({
             />
           )
         }
-        contentContainerStyle={{ paddingBottom: theme.space('space_4') }}
+        contentContainerStyle={{ paddingBottom: theme.space('space_4') + tabBar.clearance }}
       />
       </Animated.View>
     </View>

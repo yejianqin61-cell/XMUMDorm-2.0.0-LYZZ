@@ -73,9 +73,6 @@ export const TAB_DEFINITIONS: readonly TabDefinition[] = [
 export const PUBLISH_CENTER_ROUTE = '/publish-center';
 export const MAILBOX_ROUTE = '/mailbox';
 
-/** 底栏高度（不含 insets）—— 【提案】，须真机校准；S5 靠它而不是靠 insets.bottom */
-export const TAB_BAR_HEIGHT = 56;
-
 /** 格数硬上限（宪法 4.9.4） */
 export const MAX_TAB_SLOTS = 5;
 

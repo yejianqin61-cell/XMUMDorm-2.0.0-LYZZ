@@ -66,11 +66,10 @@ describe('P0-05 四格底栏导航壳', () => {
       }
     });
 
-    it('原生底栏不画字、不画选中胶囊，但保留文字给读屏', () => {
-      const bar = readSrc(path.join('features', 'navigation', 'nativeTabs.tsx'));
-      expect(bar).toContain('labelVisibilityMode="unlabeled"');
-      expect(bar).toContain('disableIndicator');
-      expect(bar).toContain('<NativeTabs.Trigger.Label>');
+    it('胶囊底栏只画图标，读屏靠词条', () => {
+      const bar = readSrc(path.join('features', 'navigation', 'CapsuleTabBar.tsx'));
+      expect(bar).toContain('accessibilityLabel={labels[tab.key]}');
+      expect(bar).not.toMatch(/<Text/);
     });
   });
 
@@ -112,27 +111,9 @@ describe('P0-05 四格底栏导航壳', () => {
   describe('TC-P0-05-8A · 源码扫描：原生容器纪律与唯一安全区 Provider', () => {
     const files = walkSource(SRC_ROOT);
 
-    it('⛔ 0 处自绘 Tab 栏（4.3）', () => {
-      const banned = [
-        /createBottomTabNavigator/,
-        /createMaterialTopTabNavigator/,
-        /tabBarStyle\s*:/,
-        /tabBarComponent\s*:/,
-      ];
-      const hits = files.filter((f) => {
-        const content = fs.readFileSync(f, 'utf8');
-        return banned.some((re) => re.test(content));
-      });
-      expect(hits.map((f) => path.relative(SRC_ROOT, f))).toEqual([]);
-    });
-
-    it('底栏用原生容器（unstable-native-tabs），且只有一处渲染它', () => {
-      const hits = files.filter((f) =>
-        /expo-router\/unstable-native-tabs/.test(fs.readFileSync(f, 'utf8'))
-      );
-      expect(hits.map((f) => path.relative(SRC_ROOT, f))).toEqual([
-        path.join('features', 'navigation', 'nativeTabs.tsx'),
-      ]);
+    it('底栏只有一处挂载（宪法 v1.8：自绘悬浮胶囊）', () => {
+      const hits = files.filter((f) => /<CapsuleTabBar\b/.test(fs.readFileSync(f, 'utf8')));
+      expect(hits.map((f) => path.relative(SRC_ROOT, f))).toEqual([path.join('app', '(tabs)', '_layout.tsx')]);
     });
 
     it('SafeAreaProvider **恰好 1 处**，且在根布局（宪法 17.1-S4）', () => {

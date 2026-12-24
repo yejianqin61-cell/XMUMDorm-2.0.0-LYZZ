@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'expo-router';
 import Plus from 'lucide-react-native/icons/plus';
 
 import { Fab } from '@/components/ui/Fab';
+import { useTabBar } from '@/features/navigation/tabBarState';
 import { PUBLISH_CENTER_ROUTE } from '@/features/navigation/tabConfig';
 import {
   INITIAL_PUBLISH_CENTER_STATE,
@@ -17,6 +18,9 @@ export function PublishFab(): React.ReactElement {
   const router = useRouter();
   const pathname = usePathname();
   const gateRef = React.useRef(INITIAL_PUBLISH_CENTER_STATE);
+  const { minimized, bottom, clearance } = useTabBar();
+  // 底栏展开时停在胶囊上方，缩小后落到同一行
+  const offset = clearance === 0 ? undefined : minimized ? bottom + 3 : clearance + 10;
 
   // 重复点击不叠加（4.4.4）
   const open = () => {
@@ -31,5 +35,5 @@ export function PublishFab(): React.ReactElement {
     }
   }, [pathname]);
 
-  return <Fab testID="publish-fab" Icon={Plus} accessibilityLabel={t('tab.publish')} onPress={open} />;
+  return <Fab testID="publish-fab" Icon={Plus} accessibilityLabel={t('tab.publish')} onPress={open} bottom={offset} />;
 }
