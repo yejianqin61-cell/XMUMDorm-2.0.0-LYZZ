@@ -19,6 +19,8 @@ import { IconButton } from './IconButton';
 export type TopBarProps = {
   /** 一级 Tab 显示**格名**；进入二级后标题保持格名（骨架规范 §5） */
   titleKey: MessageKey;
+  /** 用数据当标题时（聊天对象的名字）覆盖词条 */
+  titleText?: string;
   /** 顶栏内容相对屏幕顶边的偏移（= 真实顶部 inset，由 Screen 计算） */
   headerPaddingTop: number;
   /** 是否显示旧信箱动作；仅保留给尚未迁移的显式调用。 */
@@ -34,6 +36,7 @@ export type TopBarProps = {
 
 export function TopBar({
   titleKey,
+  titleText,
   headerPaddingTop,
   showMailbox = false,
   unreadCount = 0,
@@ -66,7 +69,7 @@ export function TopBar({
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}>
           {onBack ? <IconButton testID="topbar-back" Icon={ArrowLeft} accessibilityLabel={t('action.back')} onPress={onBack} /> : null}
           <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {t(titleKey)}
+            {titleText ?? t(titleKey)}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>

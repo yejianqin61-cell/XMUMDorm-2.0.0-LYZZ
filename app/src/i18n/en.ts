@@ -1113,6 +1113,8 @@ export const en: Record<MessageKey, string> = {
   'screen.market.denied': "This account cannot perform this action",
   'screen.market.detail': "Item details",
   'screen.market.seller': "Seller",
+  'screen.market.chat': 'Chat',
+  'screen.market.postedAt': 'Posted {time}',
   'screen.market.contact': 'Message seller',
   'screen.market.send': 'Send',
   'screen.market.comments': 'Comments {n}',

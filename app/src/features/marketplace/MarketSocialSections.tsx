@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { ReportSheet } from '@/components/ui/ReportSheet';
+import { Pressable } from '@/components/ui/Pressable';
 import { Surface } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
@@ -18,6 +19,7 @@ import { classifyAuthFailure, isSessionInvalid } from '@/features/auth/authFailu
 import { useSession } from '@/features/auth/session';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { useReport, type ReportReason } from '@/features/reports/useReport';
+import { formatMonth } from '@/shared/time';
 import { useI18n } from '@/i18n';
 import { getUploadUrl } from '../../../../shared/api/config';
 import {
@@ -40,15 +42,15 @@ function useWriteFailure() {
   };
 }
 
-export function SellerCard({ name, social }: { name: string; social: MarketSocial }): React.ReactElement {
+export function SellerCard({ name, social, onPress }: { name: string; social: MarketSocial; onPress?: () => void }): React.ReactElement {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const meta = [
     social.onSale === null ? '' : t('screen.market.sellerOnSale', { n: social.onSale }),
     social.sold === null ? '' : t('screen.market.sellerSold', { n: social.sold }),
-    social.joined === null ? '' : t('screen.market.sellerJoined', { date: social.joined }),
+    social.joined === null ? '' : t('screen.market.sellerJoined', { date: formatMonth(social.joined, locale) }),
   ].filter(Boolean).join(' · ');
-  return <Surface testID="market-seller-card" rounded="radius_large" padding="space_3">
+  const card = <Surface testID="market-seller-card" rounded="radius_large" padding="space_3">
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
       <Avatar size="space_8" uri={image(social.sellerAvatar)} fallbackText={name} />
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -57,6 +59,9 @@ export function SellerCard({ name, social }: { name: string; social: MarketSocia
       </View>
     </View>
   </Surface>;
+  return onPress
+    ? <Pressable testID="market-seller-open" accessibilityLabel={name} contentAlign="stretch" onPress={onPress}>{card}</Pressable>
+    : card;
 }
 
 /** 底部操作栏里的「私信卖家」：返回按钮和写第一句的输入区两块，由页面摆放。 */
@@ -94,7 +99,7 @@ export function useSellerContact(itemId: number | null): { button: React.ReactNo
     finally { lock.current = false; setBusy(false); }
   };
   return {
-    button: composing ? null : <Button testID="market-contact" size="small" variant="ghost" loading={busy} label={t('screen.market.contact')}
+    button: composing ? null : <Button testID="market-contact" variant="primary" fullWidth loading={busy} label={t('screen.market.chat')}
       onPress={() => { if (session.isSignedIn) void contact(); else login.ask('auth.sheet.chat', () => setComposing(true)); }} />,
     composer: <>
       {login.sheet}
@@ -213,8 +218,13 @@ export function MarketComments({ itemId }: { itemId: number }): React.ReactEleme
         : <Button testID={`market-comment-${comment.id}-report`} variant="link" size="small" label={t('screen.campus.read.report')}
             onPress={() => { if (session.isSignedIn) setReporting(comment.id); else login.ask('auth.sheet.comment'); }} />}
     </View>)}
-    <Input testID="market-comment-input" label={t('screen.market.commentPlaceholder')} value={draft} onChangeText={setDraft} maxLength={COMMENT_MAX} />
-    <Button testID="market-comment-send" variant="secondary" loading={busy} disabled={!draft.trim()} label={t('screen.market.send')} onPress={() => void send()} />
+    {/* 输入框与发送同一行 */}
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space('space_2') }}>
+      <View style={{ flex: 1 }}>
+        <Input testID="market-comment-input" label={t('screen.market.commentPlaceholder')} value={draft} onChangeText={setDraft} maxLength={COMMENT_MAX} />
+      </View>
+      <Button testID="market-comment-send" variant="secondary" size="small" loading={busy} disabled={!draft.trim()} label={t('screen.market.send')} onPress={() => void send()} />
+    </View>
     <ReportSheet maxDetailLength={1000} visible={reporting !== null} reasons={(Object.keys(REASON_KEYS) as (keyof typeof REASON_KEYS)[]).map((value) => ({ value, label: t(REASON_KEYS[value]) }))}
       reason={reason} detail={detail} onReason={setReason} onDetail={setDetail} busy={report.state === 'sending'}
       onSubmit={() => { if (reason) void report.submit(reason as ReportReason, detail); }} onCancel={closeReport}

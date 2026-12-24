@@ -50,3 +50,10 @@ export function formatWhen(value: string | number | Date | null | undefined, loc
   if (days === 1) return `${zh ? '明天' : 'Tomorrow'} ${clock}`;
   return options.clock ? `${calendar} ${clock}` : calendar;
 }
+
+/** `2026-12` → 2026年12月 / Dec 2026（只知道到月的信息，如加入时间） */
+export function formatMonth(value: string, locale: TimeLocale): string {
+  const match = /^(\d{4})-(\d{2})/.exec(value);
+  if (!match) return value;
+  return locale === 'zh' ? `${match[1]}年${Number(match[2])}月` : `${MONTHS[Number(match[2]) - 1]} ${match[1]}`;
+}

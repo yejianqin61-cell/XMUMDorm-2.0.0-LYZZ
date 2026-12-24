@@ -80,6 +80,7 @@ function useKeyboardHeight(): number {
 export type ScreenProps = {
   /** 顶栏标题（一级 Tab 用格名） */
   titleKey?: MessageKey;
+  titleText?: string;
   topMode?: TopMode;
   bottomMode?: BottomMode;
   /** 顶栏是否显示旧信箱动作（默认不显示；消息格是唯一一级入口） */
@@ -131,6 +132,7 @@ function canGoBack(router: ReturnType<typeof useRouter> | undefined): boolean {
 
 export function Screen({
   titleKey,
+  titleText,
   topMode,
   bottomMode = 'none',
   showMailbox = false,
@@ -211,6 +213,7 @@ export function Screen({
       ) : resolvedTopMode === 'topbar' && titleKey ? (
         <TopBar
           titleKey={titleKey}
+          titleText={titleText}
           headerPaddingTop={resolved.headerPaddingTop}
           showMailbox={showMailbox}
           unreadCount={unreadCount}

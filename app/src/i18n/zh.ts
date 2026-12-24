@@ -1122,6 +1122,8 @@ export const zh = {
   'screen.market.denied': "当前账号不能操作",
   'screen.market.detail': "商品详情",
   'screen.market.seller': "卖家",
+  'screen.market.chat': '聊一聊',
+  'screen.market.postedAt': '{time} 发布',
   'screen.market.contact': '私信卖家',
   'screen.market.send': '发送',
   'screen.market.comments': '留言 {n}',

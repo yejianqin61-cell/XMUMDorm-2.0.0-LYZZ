@@ -144,6 +144,8 @@ export type DetailScreenProps = {
   /** 时间/来源等次要信息 */
   metaLabel?: string;
   interactions: InteractionState;
+  /** 页面自己排标题与作者（如二手：价格在标题之前）时，不画默认的两行 */
+  headingHidden?: boolean;
   /** TreeholePost 已呈现动作栏时，保留详情壳而不重复渲染旧动作栏。 */
   hideActions?: boolean;
   /** Treehole detail renders its own discussion thread inside the body. */
@@ -180,6 +182,7 @@ export function DetailScreen({
   body,
   metaLabel,
   interactions,
+  headingHidden = false,
   hideActions = false,
   hideComments = false,
   onToggleLike,
@@ -307,6 +310,7 @@ export function DetailScreen({
       <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: theme.space('space_8') }}>
         {hero}
         {heroLoading ? <LoadingState testID={testID ? `${testID}-loading` : undefined} /> : <View style={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
+          {headingHidden ? null : <>
           <Text role="title" emphasis="strong" colorToken="text-primary">
             {title}
           </Text>
@@ -342,6 +346,7 @@ export function DetailScreen({
               </Text>
             ) : null}
           </View>
+          </>}
 
           {body}
 
