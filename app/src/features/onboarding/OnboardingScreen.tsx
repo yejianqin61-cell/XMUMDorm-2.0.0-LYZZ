@@ -1,6 +1,7 @@
 /**
- * 首次启动引导 OB-01…03（issue 162；线框 `docs/specs/线框/波次3-5.md`）
- * 任一屏「跳过」即结束；通知权限**只**在第三屏点「开启提醒」时请求。
+ * 首次启动引导（issue 162；线框 `docs/specs/线框/波次3-5.md`）
+ * 顺序：今天 → 登录 → 连校方系统 → 上课提醒（所有者 2026-12-25：先登录，课表才导得进来）。
+ * 任一屏「跳过」即结束；通知权限**只**在最后一屏点「开启提醒」时请求。
  * 系统返回键不劫持（宪法 4.4.2）：按返回等于跳过。
  */
 import * as React from 'react';
@@ -13,6 +14,7 @@ import { Surface } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
+import { useSession } from '@/features/auth/session';
 import { notificationPermission } from '@/features/notifications/permissions';
 
 type Row = { mark: string; title: string; detail: string };
@@ -40,12 +42,16 @@ export function OnboardingScreen(): React.ReactElement {
   const router = useRouter();
   const [step, setStep] = React.useState(0);
   const [asking, setAsking] = React.useState(false);
+  const signedIn = useSession().status === 'signedIn';
+
+  // 登录屏：登录成功（从登录页返回）或本来就登录着 → 直接进下一屏
+  React.useEffect(() => { if (step === 1 && signedIn) setStep(2); }, [step, signedIn]);
 
   // 结束后落在工具页：今日时间轴在那里，游客也能看到下一步
   const finish = React.useCallback(() => router.dismissTo('/tools' as never), [router]);
 
   const connect = () => {
-    setStep(2); // 从校方系统返回后直接是第三屏
+    setStep(3); // 从校方系统返回后直接是最后一屏
     router.push({ pathname: '/system/[id]', params: { id: 'ac' } });
   };
   const enableReminders = async () => {
@@ -71,6 +77,17 @@ export function OnboardingScreen(): React.ReactElement {
       onPrimary: () => setStep(1),
     },
     {
+      title: t('onboarding.login.title'),
+      rows: [
+        { mark: t('onboarding.login.timetableMark'), title: t('onboarding.login.timetable'), detail: t('onboarding.login.timetableDetail') },
+        { mark: t('onboarding.login.communityMark'), title: t('onboarding.login.community'), detail: t('onboarding.login.communityDetail') },
+      ],
+      primary: t('onboarding.login.action'),
+      onPrimary: () => router.push('/login' as never),
+      secondary: t('action.later'),
+      onSecondary: () => setStep(2),
+    },
+    {
       title: t('onboarding.school.title'),
       rows: [
         { mark: 'AC', title: t('tools.system.ac'), detail: t('onboarding.school.acDetail') },
@@ -81,7 +98,7 @@ export function OnboardingScreen(): React.ReactElement {
       primary: t('onboarding.school.connect'),
       onPrimary: connect,
       secondary: t('action.later'),
-      onSecondary: () => setStep(2),
+      onSecondary: () => setStep(3),
     },
     {
       title: t('onboarding.remind.title'),
