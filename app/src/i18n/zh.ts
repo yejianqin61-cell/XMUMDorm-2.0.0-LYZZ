@@ -782,6 +782,7 @@ export const zh = {
   'me.block.unblock': '解除',
   'me.block.unblockFailed': '解除失败，请重试',
   'me.settings.schoolLogins': '校方系统登录',
+  'tools.dashboard.holidayToday': '今天',
   'tools.dashboard.fullTimetable': '完整课表',
   'tools.dashboard.allTodos': '全部待办',
   'timetable.importFromAc': '去教务 AC 导入',

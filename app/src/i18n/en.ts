@@ -774,6 +774,7 @@ export const en: Record<MessageKey, string> = {
   'me.block.unblock': 'Unblock',
   'me.block.unblockFailed': 'Could not unblock, try again',
   'me.settings.schoolLogins': 'School logins',
+  'tools.dashboard.holidayToday': 'Today',
   'tools.dashboard.fullTimetable': 'Full timetable',
   'tools.dashboard.allTodos': 'All to-dos',
   'timetable.importFromAc': 'Import from AC',

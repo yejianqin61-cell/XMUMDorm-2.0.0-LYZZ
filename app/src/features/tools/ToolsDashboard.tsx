@@ -1,11 +1,7 @@
 import * as React from 'react';
 import { AppState, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import BookOpen from 'lucide-react-native/icons/book-open';
-import ListChecks from 'lucide-react-native/icons/list-checks';
-import ShieldCheck from 'lucide-react-native/icons/shield-check';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
-import Wrench from 'lucide-react-native/icons/wrench';
 import { currentTeachingWeek, clampWeek, kualaLumpurCalendarParts, resolveSemesterContext, addDaysYmd } from '../../../../shared/config/semesters';
 import { getScheduleWeek } from '../../../../shared/api/schedule';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +10,7 @@ import { ListItem } from '@/components/ui/ListItem';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { Screen } from '@/components/ui/Screen';
+import { BookIcon, PinIcon, StudentIcon, WrenchIcon } from '@/components/ui/BrandIcons';
 import { Icon } from '@/components/ui/Icon';
 import { Pressable } from '@/components/ui/Pressable';
 import { Surface } from '@/components/ui/Surface';
@@ -38,7 +35,7 @@ import { toToolsError } from './requestError';
 import { nextHoliday, remainingTodayCourses, schoolClockMinutes, selectCoursesNow } from './todaySummary';
 import { HolidaysContent } from './HolidaysScreen';
 
-const SYSTEM_ICONS = { ac: ListChecks, moodle: BookOpen, checkin: ShieldCheck } as const;
+const SYSTEM_ICONS = { ac: StudentIcon, moodle: BookIcon, checkin: PinIcon } as const;
 export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (error: unknown) => Promise<AppError> }): React.ReactElement {
   const session = useSession();
   const handleError = onRequestError ?? session.handleAuthFailure;
@@ -141,8 +138,11 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
       <Surface rounded="radius_large" padding="space_4">
         <View testID="tools-holiday-open" style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
           {holiday ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1'), paddingHorizontal: theme.space('space_3'), paddingVertical: theme.space('space_2'), borderRadius: theme.radius('radius_medium'), backgroundColor: theme.color['action-accent'].value }}>
-            <Text role="headline" emphasis="strong" colorToken="text-on-accent">{String(Math.max(0, Math.round((Date.parse(`${holiday.start}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000)))}</Text>
-            <Text role="label" emphasis="strong" colorToken="text-on-accent">{t('tools.dashboard.holidayDays', { n: Math.max(0, Math.round((Date.parse(`${holiday.start}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000)) })}</Text>
+            {/* 假期当天写「今天」，⛔ 不写「0 天」 */}
+            {holiday.start <= day ? <Text role="label" emphasis="strong" colorToken="text-on-accent">{t('tools.dashboard.holidayToday')}</Text> : <>
+              <Text role="headline" emphasis="strong" colorToken="text-on-accent">{String(Math.max(0, Math.round((Date.parse(`${holiday.start}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000)))}</Text>
+              <Text role="label" emphasis="strong" colorToken="text-on-accent">{t('tools.dashboard.holidayDays', { n: Math.max(0, Math.round((Date.parse(`${holiday.start}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000)) })}</Text>
+            </>}
           </View> : null}
           <View style={{ flex: 1 }}>
             <Text role="body" emphasis="strong" colorToken="text-primary" numberOfLines={2}>{holiday ? { zh: holiday.nameZh, en: holiday.nameEn }[locale] : t('tools.dashboard.noHoliday')}</Text>
@@ -159,7 +159,7 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
       <View testID="tools-school-actions" style={{ flexDirection: 'row', paddingHorizontal: theme.space('space_2') }}>
         {[
           ...SCHOOL_SYSTEMS.map((system) => ({ key: system.id as string, label: t(system.titleKey), icon: SYSTEM_ICONS[system.id], onPress: () => router.push({ pathname: '/system/[id]', params: { id: system.id } }) })),
-          { key: 'aska', label: t('tools.aska'), icon: Wrench, onPress: () => { void WebBrowser.openBrowserAsync(ASKA_URL); } },
+          { key: 'aska', label: t('tools.aska'), icon: WrenchIcon, onPress: () => { void WebBrowser.openBrowserAsync(ASKA_URL); } },
         ].map((action) => (
           <Pressable key={action.key} testID={`tools-school-actions-${action.key}`} accessibilityLabel={action.label} onPress={action.onPress}
             contentAlign="stretch" style={{ flex: 1, alignItems: 'center', gap: theme.space('space_1'), paddingVertical: theme.space('space_2') }}>

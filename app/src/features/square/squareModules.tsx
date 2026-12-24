@@ -12,12 +12,8 @@
  *   3. ⛔ 页面里不要再写第二份入口数组（`P2A-03` 的源码扫描同款纪律）。
  */
 
-import Compass from 'lucide-react-native/icons/compass';
-import MessageCircle from 'lucide-react-native/icons/message-circle';
-import ShoppingBag from 'lucide-react-native/icons/shopping-bag';
-import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
-import Users from 'lucide-react-native/icons/users';
 
+import { BagIcon, ClubsIcon, CompassIcon, SparkleIcon, StorefrontIcon } from '@/components/ui/BrandIcons';
 import type { IconComponent, IconTint } from '@/components/ui/Icon';
 import type { DarkColorTokenName } from '@/design-system/tokens';
 import type { MessageKey } from '@/i18n';
@@ -41,7 +37,7 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     key: 'guides',
     labelKey: 'square.module.guides',
     route: '/guides',
-    icon: Compass,
+    icon: CompassIcon,
     fill: 'action-accent',
     iconTint: 'onAccent',
   },
@@ -49,7 +45,7 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     key: 'market',
     labelKey: 'square.module.market',
     route: '/market',
-    icon: ShoppingBag,
+    icon: StorefrontIcon,
     fill: 'action-primary',
     iconTint: 'onFill',
   },
@@ -57,7 +53,7 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     key: 'clubs',
     labelKey: 'square.module.clubs',
     route: '/clubs',
-    icon: Users,
+    icon: ClubsIcon,
     fill: 'action-accent',
     iconTint: 'onAccent',
   },
@@ -65,7 +61,7 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     key: 'shop',
     labelKey: 'square.module.shop',
     route: '/shop',
-    icon: ShoppingCart,
+    icon: BagIcon,
     fill: 'action-primary',
     iconTint: 'onFill',
   },
@@ -73,7 +69,7 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     key: 'agent',
     labelKey: 'square.module.agent',
     route: '/agent',
-    icon: MessageCircle,
+    icon: SparkleIcon,
     fill: 'action-accent',
     iconTint: 'onAccent',
   },
