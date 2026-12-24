@@ -11,10 +11,18 @@
 |---|---|---|
 | PR #278 合并之后打出的 APK（含新增原生依赖 `expo-web-browser`） | 全部 | 待备 |
 | 一台 Android 真机；Android 14 及以下的另算（见 A8） | 全部 | 待备 |
-| 生产库执行迁移 089 | B3 二手点赞与留言 | 待备 |
-| 生产库执行迁移 090（`node scripts/run-migration-090-push-triggers.js`） | C3 提醒我、课前远端提醒 | 待备 |
+| 生产库执行迁移 089、090（见 0.1） | B3、C3 | 待备 |
 | `app/google-services.json` + 后端 `FCM_SERVICE_ACCOUNT_JSON` | C1 推送 | 待备 |
 | `TRANSLATE_API_BASE_URL` / `KEY` / `MODEL` | C2 翻译 | 待备 |
+
+### 0.1 生产库待执行的迁移
+
+所有者 2026-12-24：记在这里，回头一块做、一块验收。没说执行之前不动生产库。
+
+| 迁移 | 命令（仓库根目录，连生产库的环境变量下） | 没跑时的表现 | 状态 |
+|---|---|---|---|
+| 089 二手留言与点赞 | `node scripts/run-migration-089-marketplace-comments.js` | 详情页不显示点赞和留言区 | 未执行 |
+| 090 推送闭环 | `node scripts/run-migration-090-push-triggers.js` | 不显示「提醒我」开关；定时推送静默跳过 | 未执行 |
 
 ## A. 只有真机或你的账号能验
 
