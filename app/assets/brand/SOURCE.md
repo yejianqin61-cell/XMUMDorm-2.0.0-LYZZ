@@ -115,7 +115,7 @@ No text, icons, inputs, buttons, phone frame or watermark. Output a square high 
 
 ## 8. 独立深色登录素材（2026-10-21）
 
-- 文件：`login-hero-dark.webp`，1254×1254 PNG，2,160,331 字节，随 App 本地打包。
+- 文件：`login-hero-dark.webp`，1254×1254 WebP（质量 90，由原 PNG 转出），随 App 本地打包。
 - 来源：内置 imagegen 编辑用户确认构图的精修图，保留人物、姿势与低拱接触线。
 - 生成标识：`exec-1207244f-30b7-48c8-b529-db5fca27511c.png`。
 - 设计：夜蓝花园、月光照明、烟灰蓝玻璃与细冷反光；不使用浅色乳白卡片再叠黑底。
