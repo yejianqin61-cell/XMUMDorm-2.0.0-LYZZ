@@ -92,6 +92,11 @@ async function registerDevice(userId, installationId, input = {}) {
     }
     const bindingId = sameOwnerAndToken ? row.binding_id : crypto.randomBytes(16).toString('hex');
 
+    // 换号：上一个账号的本机提醒覆盖范围不能沿用
+    if (row && Number(row.user_id) !== Number(userId)) {
+      await run('UPDATE push_devices SET class_local_until = NULL WHERE installation_id = ?', [installationId])
+        .catch((error) => { if (error.code !== 'ER_BAD_FIELD_ERROR') throw error; });
+    }
     // 同一平台令牌只保留一个归属（重装、换号）
     await run(
       `UPDATE push_devices SET token_enc = NULL, token_hash = NULL, revoked_at = NOW()
@@ -133,6 +138,17 @@ async function revokeDevice(userId, installationId, revisionInput) {
     );
     return {};
   });
+}
+
+/** App 上报本机课前提醒排到了什么时候（#225）：远端只补之后的场次 */
+async function setClassCoverage(userId, installationId, coveredUntil) {
+  const at = typeof coveredUntil === 'string' ? Date.parse(coveredUntil) : NaN;
+  if (!validInstallation(installationId) || !Number.isFinite(at)) return INVALID;
+  await query(
+    'UPDATE push_devices SET class_local_until = ? WHERE installation_id = ? AND user_id = ? AND revoked_at IS NULL',
+    [new Date(at), installationId, userId]
+  );
+  return {};
 }
 
 /* ---------- 载荷 ---------- */
@@ -256,7 +272,7 @@ async function deliver(account, userId, installationId, event, attempt) {
  * 给一个用户的全部 Android 设备发一条事件。永不抛错（推送失败不能回滚业务）。
  * event: { eventId, type, deepLink, targetId, body:{zh,en}, expiresAt, notificationId?, commentId?, badge?, collapseKey? }
  */
-async function sendToUser(userId, event) {
+async function sendToUser(userId, event, only = {}) {
   const account = serviceAccount();
   if (!account) return { sent: 0, skipped: 'unconfigured' };
   try {
@@ -267,6 +283,7 @@ async function sendToUser(userId, event) {
     );
     let sent = 0;
     for (const row of rows || []) {
+      if (only.installationId && row.installation_id !== only.installationId) continue;
       if ((await deliver(account, userId, row.installation_id, event, 0)) === 'sent') sent += 1;
     }
     return { sent };
@@ -276,4 +293,4 @@ async function sendToUser(userId, event) {
   }
 }
 
-module.exports = { registerDevice, revokeDevice, sendToUser, buildFcmMessage, encryptToken, decryptToken };
+module.exports = { registerDevice, revokeDevice, setClassCoverage, sendToUser, buildFcmMessage, encryptToken, decryptToken };

@@ -1,28 +1,7 @@
 {
   "permissions": {
-    "allow": [
-      {
-        "tool": "Bash",
-        "prompt": "run tests with npm test or npx jest"
-      },
-      {
-        "tool": "Bash",
-        "prompt": "run database migrations"
-      },
-      {
-        "tool": "Bash",
-        "prompt": "git operations (add, commit, status, log)"
-      },
-      {
-        "tool": "Bash",
-        "prompt": "npm install dependencies"
-      },
-      {
-        "tool": "Bash",
-        "prompt": "create directories with mkdir"
-      }
-    ],
-    "defaultMode": "require-approval"
+    "allow": [],
+    "defaultMode": "default"
   },
   "hooks": {
     "Stop": [

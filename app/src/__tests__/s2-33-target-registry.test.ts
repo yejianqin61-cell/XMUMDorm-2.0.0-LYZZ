@@ -24,6 +24,7 @@ const SERVER_TARGET_TYPES = [
   'club_post',
   'course_review',
   'date_match',
+  'errand',
   'handbook_article',
   'marketplace_item',
   'marketplace_thread',

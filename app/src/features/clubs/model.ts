@@ -10,6 +10,8 @@ export type ClubSummary = {
   description: string;
   avatar: string | null;
   followers: number;
+  /** 最近一次发活动或日常的时间；只有发现列表返回 */
+  lastActiveAt?: string;
   viewer: { following: boolean };
 };
 
@@ -54,6 +56,7 @@ function club(value: unknown): ClubSummary {
     description: row.description,
     avatar: row.avatar as string | null,
     followers: row.followers as number,
+    ...(typeof row.lastActiveAt === 'string' ? { lastActiveAt: row.lastActiveAt } : {}),
     viewer: { following: viewer.following },
   };
 }

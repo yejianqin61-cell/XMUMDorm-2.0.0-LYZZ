@@ -35,6 +35,9 @@ import { exportClubActivityRegistrationsToDevice } from './exportRegistrations';
 import { useClubFollow, type ClubFollowState } from './useClubFollow';
 import { useClubLike, type ClubLikeState } from './useClubLike';
 import { useSession } from '@/features/auth/session';
+import { formatPostTime } from '../../../../shared/utils/formatTime';
+import { RecentClubActivities } from './RecentClubActivities';
+import { ActivityReminderSwitch } from './ActivityReminderSwitch';
 import { classifyAuthFailure, isSessionInvalid } from '@/features/auth/authFailure';
 
 function asPositiveId(value: string): number | null {
@@ -104,7 +107,7 @@ const CATEGORY_LABELS: Record<ClubCategory, MessageKey> = {
 
 export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean } = {}): React.ReactElement {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const { pagination, dispatch } = useListPagination({ initial: { hasMore: true } });
   const [rows, setRows] = React.useState<readonly ClubSummary[]>([]);
@@ -114,6 +117,7 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
   const [queryInput, setQueryInput] = React.useState('');
   const query = React.useRef('');
   const [category, setCategory] = React.useState<ClubCategory | null>(null);
+  const [refreshKey, setRefreshKey] = React.useState(0);
   const categoryRef = React.useRef<ClubCategory | null>(null);
 
   const load = React.useCallback(async (mode: 'refresh' | 'append') => {
@@ -192,7 +196,9 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
         data={rows}
         keyExtractor={(row) => String(row.id)}
         pagination={pagination}
-        onRefresh={() => void load('refresh')}
+        // 「近期活动」只在浏览全部时出现：搜索或选了分类时它和结果无关
+        listHeader={category === null && !query.current ? <RecentClubActivities refreshKey={refreshKey} /> : undefined}
+        onRefresh={() => { setRefreshKey((key) => key + 1); void load('refresh'); }}
         onEndReached={() => void load('append')}
         onRetryRefresh={() => void load('refresh')}
         onRetryAppend={() => void load('append')}
@@ -206,7 +212,10 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
             testID={`club-list-row-${club.id}`}
             title={club.name}
             subtitle={club.description.trim() || undefined}
-            meta={t('clubs.followers', { n: club.followers })}
+            meta={[
+              t('clubs.followers', { n: club.followers }),
+              club.lastActiveAt ? t('clubs.lastActive', { time: formatPostTime(club.lastActiveAt, { locale }) }) : null,
+            ].filter(Boolean).join(' · ')}
             leading={<Avatar size="space_8" uri={club.avatar ?? undefined} />}
             variant="nav"
             onPress={() => router.push(`/clubs/${club.id}` as never)}
@@ -457,7 +466,7 @@ function detailLabels(t: ReturnType<typeof useI18n>['t']) {
       anonymous: t('screen.campus.read.anonymous'), deleteLabel: t('square.guides.delete'), replyLabel: t('square.guides.reply'),
       likeLabel: t('square.guides.like'), moreReplies: (count: number) => String(count), collapse: t('square.guides.collapse'),
     },
-    commentsEnd: t('clubs.end'), commentsRetry: t('action.retry'),
+    commentsEnd: t('screen.list.end'), commentsRetry: t('action.retry'),
   };
 }
 
@@ -495,7 +504,7 @@ function ClubDetailState({
 
 export function ClubActivityDetailScreen({ activityId }: { activityId: string }): React.ReactElement {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const session = useSession();
   const id = asPositiveId(activityId);
   const [detail, setDetail] = React.useState<ClubActivityDetail | null>(null);
@@ -547,7 +556,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
       testID="club-activity-detail"
       title={detail.title}
       author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.time ?? undefined}
+      metaLabel={detail.time ? formatPostTime(detail.time, { absolute: true, locale }) : undefined}
       onBack={back}
       onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}
@@ -556,7 +565,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
         // 报名是承诺类操作：只说明原因，登录后回到本页由本人再点
         if (!session.isSignedIn) login.ask('auth.sheet.join');
         else void (current.registered ? registration.cancel() : registration.register());
-      }} /><Text testID="club-activity-registration-count" role="caption" colorToken="text-muted">{t('clubs.registrationCount', { n: current.count })}</Text><ClubActionNotice state={registration.state} testID="club-activity-registration-notice" onLogin={() => router.push('/login')} />{detail.viewer.canManage ? <><Button testID="club-activity-export-registrations" label={t('clubs.exportRegistrations')} loading={exporting} onPress={() => void exportRegistrations()} />{exportFailed ? <Text role="body" colorToken="text-danger">{t('clubs.exportFailed')}</Text> : null}</> : null}{comments.body}</>}
+      }} /><Text testID="club-activity-registration-count" role="caption" colorToken="text-muted">{t('clubs.registrationCount', { n: current.count })}</Text>{session.isSignedIn && id !== null ? <ActivityReminderSwitch activityId={id} registered={current.registered} /> : null}<ClubActionNotice state={registration.state} testID="club-activity-registration-notice" onLogin={() => router.push('/login')} />{detail.viewer.canManage ? <><Button testID="club-activity-export-registrations" label={t('clubs.exportRegistrations')} loading={exporting} onPress={() => void exportRegistrations()} />{exportFailed ? <Text role="body" colorToken="text-danger">{t('clubs.exportFailed')}</Text> : null}</> : null}{comments.body}</>}
       comments={comments.comments}
       labels={detailLabels(t)}
     />
@@ -565,7 +574,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
 
 export function ClubPostDetailScreen({ postId }: { postId: string }): React.ReactElement {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const id = asPositiveId(postId);
   const [detail, setDetail] = React.useState<ClubPostDetail | null>(null);
   const [loading, setLoading] = React.useState(id !== null);
@@ -602,7 +611,7 @@ export function ClubPostDetailScreen({ postId }: { postId: string }): React.Reac
       testID="club-post-detail"
       title={detail.title}
       author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.createdAt ?? undefined}
+      metaLabel={detail.createdAt ? formatPostTime(detail.createdAt, { locale }) : undefined}
       onBack={back}
       onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}

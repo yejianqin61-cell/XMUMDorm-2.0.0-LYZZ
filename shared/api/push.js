@@ -22,6 +22,11 @@ export function registerPushDevice(installationId, body) {
   return put(`/api/push/devices/${encodeURIComponent(installationId)}`, body);
 }
 
+/** 本机课前提醒排到了什么时候，远端只补之后的场次（#225） */
+export function reportClassCoverage(installationId, coveredUntil) {
+  return put(`/api/push/devices/${encodeURIComponent(installationId)}/class-coverage`, { covered_until: coveredUntil });
+}
+
 export function unregisterPushDevice(installationId, revision) {
   return del(`/api/push/devices/${encodeURIComponent(installationId)}?revision=${encodeURIComponent(revision)}`);
 }

@@ -169,6 +169,7 @@ export function canOpenNotification(row: NotificationRow): boolean {
 export function notificationKindKey(type: string): MessageKey {
   if (ANNOUNCEMENT_TYPES.includes(type)) return 'mailbox.kind.announcement';
   if (type === 'marketplace_chat') return 'mailbox.kind.chat';
+  if (type === 'errand_taken') return 'mailbox.kind.errand';
   if (type.endsWith('_like') || type === 'like') return 'mailbox.kind.like';
   if (type.endsWith('_comment') || type === 'comment') return 'mailbox.kind.comment';
   return 'mailbox.kind.other';

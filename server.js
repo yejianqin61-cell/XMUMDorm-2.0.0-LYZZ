@@ -275,6 +275,12 @@ app.listen(PORT, process.env.HOST || undefined, async () => {
         runClassReminderTick().catch((e) => console.warn('[class-reminder]', e.message || e));
       }, 60 * 1000);
       runClassReminderTick().catch(() => {});
+      // 原生推送的两个定时闭环（#225）：课前、活动报名截止
+      const pushEvents = require('./services/pushEvents');
+      setInterval(() => {
+        pushEvents.runNativeClassReminders();
+        pushEvents.runDeadlineReminders();
+      }, 60 * 1000);
     } catch (e) {
       console.warn('上课提醒任务未启动:', e.message);
     }

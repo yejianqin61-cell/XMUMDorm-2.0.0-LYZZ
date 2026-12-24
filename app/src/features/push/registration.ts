@@ -8,7 +8,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 import { loadNotificationClient } from '@/features/notifications/client';
-import { registerPushDevice, unregisterPushDevice } from '../../../../shared/api/push';
+import { registerPushDevice, reportClassCoverage, unregisterPushDevice } from '../../../../shared/api/push';
 
 const KEY = 'xmum:push:v1';
 export const PUSH_CHANNEL_ID = 'messages';
@@ -78,6 +78,13 @@ export const syncPush = (ownerId: number, locale: string, token?: string) => ser
     return;
   }
   await bind(ownerId, false, locale, token);
+});
+
+/** 已开推送时告诉服务端本机课前提醒排到哪天；没开、离线或失败都忽略 */
+export const reportLocalClassCoverage = (coveredUntil: string) => serial(async () => {
+  const state = await readPushState();
+  if (!state.bindingId) return;
+  try { await reportClassCoverage(state.installationId, coveredUntil); } catch { /* 下次刷新再报 */ }
 });
 
 /** 关闭、退出前调用：尽力解绑，本地一定清掉 */

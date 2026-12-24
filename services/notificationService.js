@@ -26,6 +26,7 @@ const MODULE_MAP = {
   club_like: 'club',
   club_comment: 'club',
   date_match: 'date',
+  errand_taken: 'errand',
   activity_register_success: 'affairs',
   activity_start_reminder: 'affairs',
   activity_deadline_reminder: 'affairs',
@@ -51,6 +52,7 @@ const MODULE_TYPES = {
   marketplace: ['marketplace_want', 'marketplace_chat', 'marketplace_comment', 'marketplace'],
   club: ['club_follow', 'club_like', 'club_comment'],
   date: ['date_match'],
+  errand: ['errand_taken'],
   affairs: ['activity_register_success', 'activity_start_reminder', 'activity_deadline_reminder'],
   system: ['system_announcement', 'system_ban', 'announcement'],
 };
@@ -85,7 +87,8 @@ const CATEGORY_TYPES = {
     'marketplace',
   ],
   transaction: ['marketplace_chat'],
-  system: [...MODULE_TYPES.system, ...MODULE_TYPES.affairs, ...MODULE_TYPES.campus],
+  // errand_taken 放这里：交易 Tab 只列二手私聊会话，放过去会有角标没列表
+  system: [...MODULE_TYPES.system, ...MODULE_TYPES.affairs, ...MODULE_TYPES.campus, ...MODULE_TYPES.errand],
 };
 
 /**
@@ -107,11 +110,12 @@ async function createNotification({ userId, type, fromUserId, postId, commentId,
     // 接收者屏蔽了触发者：不生成
     if (fromUserId && (await userBlocks.hasBlocked(userId, fromUserId))) return;
     const extraJson = extra ? JSON.stringify(extra) : null;
-    await query(
+    const result = await query(
       `INSERT INTO notifications (user_id, type, post_id, comment_id, from_user_id, extra)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [userId, type, postId || null, commentId || null, fromUserId || null, extraJson]
     );
+    return result?.insertId;
   } catch (err) {
     console.error('[notificationService] createNotification error:', err.message);
   }

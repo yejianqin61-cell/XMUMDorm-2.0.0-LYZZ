@@ -21,6 +21,7 @@ import {
   buildAffairsText,
   buildAggregateText,
   buildDateMatchText,
+  buildErrandText,
   buildMarketplaceText,
   displayName,
 } from './mailboxDisplay';
@@ -326,7 +327,7 @@ function Mailbox() {
               const isAnnouncement = (g.target && g.target.type === 'announcement') || g.latest?.type === 'announcement' || g.latest?.type === 'system_announcement';
               const isCampus = g.latest?.type === 'campus_news_publication';
               const isDateMatch = g.latest?.type === 'date_match';
-              const aggregateText = isDateMatch ? buildDateMatchText({ isZh, names: g.names }) : isCampus ? (g.target?.available ? (isZh ? '校园快讯 · 学院通知' : 'Campus news · College update') : (isZh ? '该校园快讯暂不可查看' : 'This campus news is unavailable')) : g.isAffair
+              const aggregateText = g.latest?.type === 'errand_taken' ? buildErrandText({ isZh, names: g.names, contentTitle: title }) : isDateMatch ? buildDateMatchText({ isZh, names: g.names }) : isCampus ? (g.target?.available ? (isZh ? '校园快讯 · 学院通知' : 'Campus news · College update') : (isZh ? '该校园快讯暂不可查看' : 'This campus news is unavailable')) : g.isAffair
                 ? buildAffairsText({ isZh, latest: g.latest })
                 : g.category === 'transaction'
                   ? buildMarketplaceText({ isZh, names: g.names, othersCount: g.othersCount, contentTitle: title })
