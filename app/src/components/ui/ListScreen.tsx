@@ -295,6 +295,10 @@ export type ListScreenProps<T> = {
    *    所以新槽位换一个**不会与它混淆**的名字。
    */
   listHeader?: React.ReactNode;
+  /** 列表下方的内容区，随列表滚动（详情页评论区的「加载更多」等，issue 167） */
+  listFooter?: React.ReactNode;
+  /** 覆盖内容区内边距；不给则只留底栏避让 */
+  contentStyle?: ViewStyle;
   /** 让首屏加载、空态和错误态中的长内容保持可滚动。 */
   scrollFallback?: boolean;
   /**
@@ -332,6 +336,8 @@ export function ListScreen<T>({
   tabs,
   filterChips,
   listHeader,
+  listFooter,
+  contentStyle,
   scrollFallback = false,
   itemSeparator,
   numColumns = 1,
@@ -477,22 +483,25 @@ export function ListScreen<T>({
         }
         scrollEventThrottle={16}
         ListFooterComponent={
-          footer === 'idle' ? null : (
-            <ListFooter
-              {...(footer === 'retry'
-                ? {
-                    state: 'retry' as const,
-                    onRetry: onRetryAppend ?? onRefresh,
-                    retryLabel: labels.retryLabel ?? '',
-                  }
-                : footer === 'end'
-                  ? { state: 'end' as const, endLabel: labels.endLabel }
-                  : { state: 'loading' as const })}
-              testID={testID ? `${testID}-footer` : undefined}
-            />
-          )
+          <>
+            {listFooter}
+            {footer === 'idle' ? null : (
+              <ListFooter
+                {...(footer === 'retry'
+                  ? {
+                      state: 'retry' as const,
+                      onRetry: onRetryAppend ?? onRefresh,
+                      retryLabel: labels.retryLabel ?? '',
+                    }
+                  : footer === 'end'
+                    ? { state: 'end' as const, endLabel: labels.endLabel }
+                    : { state: 'loading' as const })}
+                testID={testID ? `${testID}-footer` : undefined}
+              />
+            )}
+          </>
         }
-        contentContainerStyle={{ paddingBottom: theme.space('space_4') + tabBar.clearance }}
+        contentContainerStyle={contentStyle ?? { paddingBottom: theme.space('space_4') + tabBar.clearance }}
       />
       </Animated.View>
     </View>

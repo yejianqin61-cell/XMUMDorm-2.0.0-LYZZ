@@ -35,6 +35,8 @@ import { PushPrompt } from '@/features/push/PushSetting';
 import { UnderlineFilter } from '@/components/ui/UnderlineFilter';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
+import { offlineRead, useOfflineStale } from '@/shared/offline';
+import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import {
   clearNotificationsByCategory,
   getNotifications,
@@ -79,6 +81,7 @@ export function MailboxScreen(): React.ReactElement {
   const [clearOpen, setClearOpen] = React.useState(false);
   /** 交易分类列的是会话，不是通知（阶段D-01 / R-16） */
   const isTrade = category === 'transaction';
+  const cached = useOfflineStale(`notices:${category}`);
   const { pagination, dispatch, restoredScrollOffset, persistScrollOffset } = useListPagination({
     scope: { primaryTab: 'mailbox', secondaryTab: category },
   });
@@ -87,7 +90,7 @@ export function MailboxScreen(): React.ReactElement {
     async (mode: 'refresh' | 'append', which: NotificationCategory) => {
       dispatch({ type: mode === 'refresh' ? 'refresh:start' : 'append:start' });
       try {
-        const payload = await getNotifications({ page: 1, pageSize: 50, category: which });
+        const payload = await offlineRead(`notices:${which}`, () => getNotifications({ page: 1, pageSize: 50, category: which }));
         const page = normalizeNotificationPage(payload);
         setRows((previous) => {
           if (mode === 'refresh') return page.list;
@@ -273,6 +276,7 @@ export function MailboxScreen(): React.ReactElement {
           <ConversationList scope={TRADE_SCOPE} />
         ) : (
           <ListScreen
+            tabs={cached ? <OfflineBanner testID="mailbox-stale" variant="stale" message={t('offline.stale')} actionLabel={t('action.refresh')} onAction={() => void load('refresh', category)} /> : undefined}
             testID="mailbox-list"
             data={rows}
             keyExtractor={(row) => String(row.id)}

@@ -66,6 +66,15 @@ jobs:
         working-directory: app
         run: npm ci
 
+      # 推送（#224）：客户端配置不进仓库，从仓库密钥写出；没配密钥也能正常打包，只是收不到推送
+      - name: 写入 Firebase 配置
+        if: steps.fresh.outputs.skip != 'true'
+        working-directory: app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json; fi
+
       - name: 生成原生工程
         if: steps.fresh.outputs.skip != 'true'
         working-directory: app

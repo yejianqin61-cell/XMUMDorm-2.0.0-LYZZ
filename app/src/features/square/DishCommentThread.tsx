@@ -18,6 +18,22 @@ import { TranslateToggle } from '../translate/TranslateToggle';
 const TIER_TONE: Record<string, BadgeTone> = { 夯爆了: 'accent', 顶级: 'success', 人上人: 'brand', NPC: 'neutral', 拉完了: 'danger' };
 
 /** Domain composition adds rating and media around the shared thread primitives. */
+/** 没有评论时列表里的占位项 */
+export const NO_THREAD: readonly CanteenComment[] = [];
+
+/** 把平铺的评论分成一组组（根评论在前，回复跟着）；父评论还没加载到的回复单独成组 */
+export function threadsOf(comments: readonly CanteenComment[]): readonly (readonly CanteenComment[])[] {
+  const groups = new Map<number, CanteenComment[]>();
+  for (const comment of comments) {
+    const key = comment.parentId ?? comment.id;
+    const group = groups.get(key);
+    if (!group) groups.set(key, [comment]);
+    else if (comment.parentId === null) group.unshift(comment);
+    else group.push(comment);
+  }
+  return [...groups.values()];
+}
+
 export function DishCommentThread({ comments, onReply, isSignedIn = false }: { comments: readonly CanteenComment[]; onReply?: (id: number) => void; isSignedIn?: boolean }): React.ReactElement {
   const { t, locale } = useI18n();
   const theme = useTheme();

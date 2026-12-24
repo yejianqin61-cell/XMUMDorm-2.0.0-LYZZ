@@ -188,6 +188,8 @@ app.use('/api/todos', todosRoutes);
 // Dedicated route checks current database admin status; never inherit JWT-role shortcut.
 app.use('/api/admin/campus-news', campusNewsRoutes.adminRouter);
 app.use('/api/campus-news', campusNewsRoutes.publicRouter);
+// 学校通知邮件 → 快讯草稿（issue 232）
+app.use('/api/inbound/school-mail', require('./routes/schoolMail').createSchoolMailRouter({ news: campusNewsRoutes.service }));
 app.use('/api/admin', adminRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/advertisements', advertisementRoutes);

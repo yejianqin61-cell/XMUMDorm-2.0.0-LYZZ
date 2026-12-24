@@ -3,6 +3,7 @@
  * 页面只从这里取函数，⛔ 不直接 import shared/api/todos —— 否则游客又会撞 401。
  */
 import * as remote from '../../../../shared/api/todos';
+import { offlineRead } from '@/shared/offline';
 import { isGuestMode } from './guestMode';
 import {
   localCreateTodo,
@@ -16,7 +17,10 @@ import {
 type Loose = Record<string, unknown>;
 
 export function getTodos(options: Loose = {}): Promise<unknown> {
-  return isGuestMode() ? localGetTodos() : remote.getTodos(options);
+  if (isGuestMode()) return localGetTodos();
+  // 只缓存第一页：断网时能看到最近的待办
+  const page = Number(options.page ?? 1);
+  return page === 1 ? offlineRead('todos', () => remote.getTodos(options)) : remote.getTodos(options);
 }
 export function getTodayTodos(): Promise<unknown> {
   return isGuestMode() ? localGetTodayTodos() : remote.getTodayTodos();

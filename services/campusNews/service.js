@@ -69,7 +69,8 @@ function createNewsService(repository, clock = () => new Date()) {
   }
   return {
     assertAdmin: actor => authorized(actor, () => true),
-    createDraft: (actor, body) => create(actor, body, 'draft'),
+    createDraft: (actor, body, requestKey) => create(actor, body, 'draft', requestKey),
+    findByRequestKey: (actor, requestKey) => authorized(actor, async session => (await session.findPublication(actor, requestKey))?.postId ?? null, true),
     createPublished: (actor, body, publicationKey) => create(actor, body, 'published', publicationKey), mutate,
     list: (actor, query) => authorized(actor, session => session.list(d.filters(query))),
     legacyList: (actor, query) => authorized(actor, session => session.list(d.filters(query), false, true)),

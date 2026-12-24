@@ -18,7 +18,7 @@
 
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import * as React from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useTheme } from '@/design-system/theme';
@@ -50,7 +50,8 @@ import { canteenRevision } from './canteenCache';
 import { CanteenMedia } from './CanteenMedia';
 import { sharedFor } from '@/components/ui/SharedImage';
 import { ReviewScreen } from './ReviewScreen';
-import { DishCommentThread } from './DishCommentThread';
+import { ListScreen } from '@/components/ui/ListScreen';
+import { DishCommentThread, NO_THREAD, threadsOf } from './DishCommentThread';
 import { useSession } from '@/features/auth/session';
 import { timetableIdentity } from '@/features/tools/cacheIdentity';
 import { DishActions, DishReviewButton } from './DishActions';
@@ -166,7 +167,31 @@ export function DishDetail(): React.ReactElement {
       bottomMode="own"
       {...badge}
     >
-      <ScrollView testID="dish-scroll" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ padding: theme.space('space_4'), paddingBottom: theme.space('space_12') * 2, gap: theme.space('space_4') }}>
+      {/* 点评用回收列表（issue 167）：页头是菜品信息，每条根评论连同回复是一项。
+          没有评论时放一个空项，避免列表骨架另画一个空态 */}
+      <ListScreen<readonly CanteenComment[]>
+        testID="dish"
+        data={detail.data !== null && comments.length > 0 ? threadsOf(comments) : [NO_THREAD]}
+        keyExtractor={(thread) => String(thread[0]?.id ?? 'none')}
+        pagination={{ refresh: 'idle', append: 'idle', error: null, errorScope: null, hasMore: true }}
+        onRefresh={detail.reload}
+        onEndReached={() => undefined}
+        labels={{ empty: { kind: 'noResult', title: t('canteen.noComments'), actionLabel: t('action.retry'), onAction: detail.reload } }}
+        contentStyle={{ padding: theme.space('space_4'), paddingBottom: theme.space('space_12') * 2 }}
+        renderItem={(thread) => (thread.length === 0 ? null : (
+          <View style={{ paddingBottom: theme.space('space_3') }}>
+            <DishCommentThread comments={thread} isSignedIn={session.status === 'signedIn'} onReply={(parentId) => {
+                const canReply = comments.some((comment) => comment.id === parentId && comment.parentId === null);
+                if (session.status !== 'signedIn') {
+                  // 登录后身份号会变，续做时现取
+                  login.ask('auth.sheet.reply', canReply ? () => setReply({ productId, parentId, owner: timetableIdentity().epoch }) : undefined);
+                  return;
+                }
+                if (canReply) setReply({ productId, parentId, owner });
+              }} />
+          </View>
+        ))}
+        listHeader={<View style={{ gap: theme.space('space_4'), paddingBottom: theme.space('space_4') }}>
         {detail.stale ? <OfflineBanner testID="dish-stale" variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={detail.reload} /> : null}
         {heroImages.length > 0 ? <DishImages key="images" images={heroImages} name={detail.data?.product.name ?? opened.name} sharedTag={`dish-${productId}`} /> : null}
         {detail.loading && detail.data === null ? (
@@ -245,18 +270,11 @@ export function DishDetail(): React.ReactElement {
               <Text role="caption" colorToken="text-muted" testID="dish-no-comments">
                 {t('canteen.noComments')}
               </Text>
-            ) : (
-              <DishCommentThread comments={comments} isSignedIn={session.status === 'signedIn'} onReply={(parentId) => {
-                const canReply = comments.some((comment) => comment.id === parentId && comment.parentId === null);
-                if (session.status !== 'signedIn') {
-                  // 登录后身份号会变，续做时现取
-                  login.ask('auth.sheet.reply', canReply ? () => setReply({ productId, parentId, owner: timetableIdentity().epoch }) : undefined);
-                  return;
-                }
-                if (canReply) setReply({ productId, parentId, owner });
-              }} />
-            )}
-
+            ) : null}
+          </>
+        )}
+        </View>}
+        listFooter={detail.data === null ? null : <View style={{ gap: theme.space('space_3') }}>
             {moreError ? <ErrorState testID="dish-comments-error" error={moreError} onAction={() => void loadMore()} /> : null}
             {canLoadMore ? (
               <Button
@@ -269,9 +287,8 @@ export function DishDetail(): React.ReactElement {
                 }}
               />
             ) : null}
-          </>
-        )}
-      </ScrollView>
+        </View>}
+      />
       {detail.data ? <DishReviewButton productId={productId} /> : null}
     </Screen>
   );

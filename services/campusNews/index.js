@@ -11,6 +11,7 @@ const assets = createAssetService(repository);
 const favorites = require('../campusFavorites').createCampusFavorites(pool);
 const delivery = require('../campusNewsNotifications').createDeliveryWorker(pool);
 module.exports = {
+  service,
   startDeliveryLoop() { if (process.env.STAGE2_LOCAL_ISOLATED === '1' || process.env.ENABLE_CAMPUS_NEWS_DELIVERY === '1') delivery.start(); },
   adminRouter: createAdminRouter({ authenticate, service, assets, afterWrite: delivery.wake }),
   publicRouter: createPublicRouter({ authenticate, service, assets, favorites }),
