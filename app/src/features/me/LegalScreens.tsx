@@ -41,6 +41,9 @@ export function LegalHubScreen(): React.ReactElement {
             onPress={() => router.push(doc.route as never)}
           />
         ))}
+        <ListItem testID="info-entry-level" title={t('info.level.title')} variant="nav" onPress={() => router.push('/me/about/level' as never)} />
+        <ListItem testID="info-entry-disclaimer" title={t('info.disclaimer.title')} variant="nav" onPress={() => router.push('/me/about/disclaimer' as never)} />
+        <ListItem testID="info-entry-join" title={t('info.join.title')} variant="nav" onPress={() => router.push('/me/about/join' as never)} />
       </View>
     </Screen>
   );
