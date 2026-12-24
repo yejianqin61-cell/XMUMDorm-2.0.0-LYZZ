@@ -1,4 +1,5 @@
 /** 「我的发布」里的一条帖子：整卡点进详情（删除等操作在详情页）。 */
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
@@ -10,11 +11,10 @@ import { Icon } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
-import { formatDay } from './formatDay';
 import { postExcerpt, type MyPostRow } from './posts';
 
 export function MyPostCard({ post, onPress }: { post: MyPostRow; onPress: () => void }): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const text = postExcerpt(post.excerpt, t('me.posts.noText'), 140);
   const metric = (source: typeof Heart, value: number) => (
@@ -37,7 +37,7 @@ export function MyPostCard({ post, onPress }: { post: MyPostRow; onPress: () => 
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_4'), marginTop: theme.space('space_2') }}>
         <View style={{ flex: 1 }}>
-          <Text role="caption" colorToken="text-muted">{post.createdAt ? formatDay(post.createdAt) : ''}</Text>
+          <Text role="caption" colorToken="text-muted">{formatWhen(post.createdAt, locale)}</Text>
         </View>
         {metric(Heart, post.likeCount)}
         {metric(MessageCircle, post.commentCount)}

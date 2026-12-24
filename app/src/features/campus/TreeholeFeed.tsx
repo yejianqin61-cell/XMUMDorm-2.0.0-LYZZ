@@ -11,6 +11,7 @@
  * 滚动位置/筛选仍写 `SecondaryTabStore`（切模块回来位置还在）。
  */
 
+import { formatWhen } from '@/shared/time';
 import { onTreeholeSearch } from './treeholeSearchRequest';
 import { onPostRemoved } from './postRemoved';
 import * as React from 'react';
@@ -27,7 +28,6 @@ import { useSession } from '@/features/auth/session';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
 import { getPostList, getPostTagsList, getHotPostTags } from '../../../../shared/api/posts';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { useCampusLike } from './useCampusActions';
 import { getPostDetail, toggleLike } from '../../../../shared/api/posts';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
@@ -441,7 +441,7 @@ function TreeholeFeedData({
               row={row}
               query={query || undefined}
               onOpen={() => router.push(`/campus/${row.id}` as never)}
-              timeLabel={row.created_at ? formatPostTime(row.created_at, { locale }) : ''}
+              timeLabel={row.created_at ? formatWhen(row.created_at, locale) : ''}
             />
           </Surface>
         </View>

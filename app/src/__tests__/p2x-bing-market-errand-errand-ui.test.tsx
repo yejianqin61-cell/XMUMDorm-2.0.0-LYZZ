@@ -38,9 +38,9 @@ it('任务卡显示类型地点截止时间和报酬',async()=>{
  const card=v.getByTestId('errand-row-2');
  const cardView=within(card);
  expect(cardView.getByText('紧急')).toBeTruthy();
- expect(cardView.getByText('Library · 2026/10/16 20:00')).toBeTruthy();
+ expect(cardView.getByText('Library · 10月16日 20:00')).toBeTruthy();
  expect(cardView.getByText('RM 5.00')).toBeTruthy();
- expect(card.props.accessibilityLabel).toContain('2026/10/16 20:00');
+ expect(card.props.accessibilityLabel).toContain('10月16日 20:00');
 });
 it('跑腿类型和状态分组筛选并可独立清除',async()=>{
  list.mockResolvedValue({list:[row],page:1,pageSize:5,total:1});const v=await renderApp(<ErrandListScreen/>);
@@ -88,7 +88,7 @@ it('非所有者可认领待接单任务，但不能标记完成',async()=>{
 it('任务详情首屏显示报酬地点截止时间和状态摘要',async()=>{
  const task={...full,location:'Library',deadline:'2026-10-16T12:00:00.000Z'};detail.mockResolvedValue(task);me.mockResolvedValue({id:9,role:'student'});
  const v=await renderApp(<ErrandDetailScreen errandId="2"/>);await waitFor(()=>expect(v.getByText('test contact')).toBeTruthy());
- expect(v.getByTestId('errand-detail-summary')).toBeTruthy();expect(v.getByText('RM 5.00')).toBeTruthy();expect(v.getByText('Library')).toBeTruthy();expect(v.getByText('2026/10/16 20:00')).toBeTruthy();
+ expect(v.getByTestId('errand-detail-summary')).toBeTruthy();expect(v.getByText('RM 5.00')).toBeTruthy();expect(v.getByText('Library')).toBeTruthy();expect(v.getByText('10月16日 20:00')).toBeTruthy();
 });
 it('任务详情将联系方式和状态动作分区',async()=>{
  detail.mockResolvedValue({...full,contactInfo:'+60 12-345 6789'});me.mockResolvedValue({id:3,role:'student'});

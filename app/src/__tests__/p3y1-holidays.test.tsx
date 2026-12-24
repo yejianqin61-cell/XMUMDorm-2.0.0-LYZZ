@@ -54,6 +54,6 @@ it('shows existing empty copy when the local calendar has no later dates', async
 
 it('renders English holiday names using the shared calendar data', async () => {
   const view = await renderApp(<HolidaysContent now={new Date('2026-10-11T00:00:00Z')} onBack={jest.fn()} />, { locale: 'en', scheme: 'light' });
-  expect(view.getByText('Deepavali · 2026-11-08 to 2026-11-09')).toBeTruthy();
+  expect(view.getByText('Deepavali · 8 Nov to 9 Nov')).toBeTruthy();
   expect(view.getByText('Back')).toBeTruthy();
 });

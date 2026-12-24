@@ -3,6 +3,7 @@
  * 布局见 docs/archive/app/task/login-curve-ui/00-实施计划.md。
  */
 
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -23,7 +24,6 @@ import { IconButton } from '@/components/ui/IconButton';
 import { useSession } from '@/features/auth/session';
 import { takeAfterLogin } from '@/features/auth/afterLogin';
 import { LoginLayout } from '@/features/auth/LoginLayout';
-import { formatDay } from '@/features/me/formatDay';
 import { restoreAccount } from '../../../shared/api/auth';
 
 export default function LoginScreen(): React.ReactElement {
@@ -37,7 +37,7 @@ export default function LoginScreen(): React.ReactElement {
 
 function LoginContent(): React.ReactElement {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const inputAccessibilityCopy = {
     required: t('form.required'),
     separator: t('form.labelSeparator'),
@@ -118,7 +118,7 @@ function LoginContent(): React.ReactElement {
         <InlineNotice
           testID="login-pending-deletion"
           tone="warning"
-          message={t('auth.pendingDeletion', { date: formatDay(pendingDeletionAt) })}
+          message={t('auth.pendingDeletion', { date: formatWhen(pendingDeletionAt, locale, { dateOnly: true }) })}
           actionLabel={t('auth.restore')}
           onAction={() => void restore()}
         />

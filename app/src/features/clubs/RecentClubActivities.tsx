@@ -1,4 +1,5 @@
 /** 社团列表顶部的「近期活动」横滑区（线框 CL-01）。拉不到或没有未结束的活动就整块不显示。 */
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -8,7 +9,6 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { listClubActivities } from '../../../../shared/api/clubs';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 
 type RecentActivity = { id: number; title: string; clubName: string; time: string | null };
 
@@ -70,7 +70,7 @@ export function RecentClubActivities({ refreshKey }: { refreshKey: number }): Re
           >
             <Text numberOfLines={2}>{item.title}</Text>
             <Text role="caption" numberOfLines={1}>{item.clubName}</Text>
-            {item.time ? <Text role="caption" numberOfLines={1}>{formatPostTime(item.time, { absolute: true, locale })}</Text> : null}
+            {item.time ? <Text role="caption" numberOfLines={1}>{formatWhen(item.time, locale, { clock: true })}</Text> : null}
           </Card>
         ))}
       </ScrollView>

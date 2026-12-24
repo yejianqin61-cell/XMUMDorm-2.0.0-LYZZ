@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
-import { NewsDetailScreen, NewsListScreen, linksIn } from '@/features/campus-news/NewsScreens';
+import { NewsDetailScreen, NewsListScreen, newsMarkdown } from '@/features/campus-news/NewsScreens';
 import { getCampusNews, listCampusNews } from '../../../shared/api/campusNews';
 
 const mockPush = jest.fn();
@@ -24,12 +24,12 @@ it('lists published news, opens one and filters by category', async () => {
   await waitFor(() => expect(list).toHaveBeenLastCalledWith({ page: 1, category: 'competition' }));
 });
 
-it('shows the article with its links as buttons', async () => {
+it('shows the article as plain paragraphs with tappable links', async () => {
   detail.mockResolvedValue(row);
   const view = await renderApp(<NewsDetailScreen newsId="7" />);
   await waitFor(() => expect(view.getByText('Public lecture')).toBeTruthy());
-  expect(view.getByTestId('news-link-0')).toBeTruthy();
-  expect(linksIn('a https://x.my/a b https://x.my/a')).toEqual(['https://x.my/a']);
+  expect(view.getByTestId('news-body')).toBeTruthy();
+  expect(newsMarkdown('# not a heading https://x.my/a_b')).toBe('\\# not a heading [https://x.my/a_b](https://x.my/a_b)');
 });
 
 it('offers sign-in when the session is missing', async () => {

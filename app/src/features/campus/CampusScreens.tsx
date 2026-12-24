@@ -9,6 +9,7 @@
  * ⛔ 不在这里拼 HeroUI 原语、不自己画返回按钮、不自己算 insets。
  */
 
+import { formatWhen } from '@/shared/time';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import * as React from 'react';
@@ -39,7 +40,6 @@ import { toggleLike, getPostDetail, deletePost } from '../../../../shared/api/po
 import { toggleConfessionFavorite, toggleConfessionLike, deleteConfession, getConfession } from '../../../../shared/api/confessions';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { asPost, asWall, errorFor, type Post } from './campusModel';
 import { useBlockUser } from '@/features/blocks/useBlockUser';
 import { useViewerId } from '@/features/blocks/useViewerId';
@@ -503,7 +503,7 @@ export function CampusDetailScreen({
 
   const vm = post ? toTreeholePostViewModel(post) : null;
   const timeLabel =
-    post && post.created_at ? formatPostTime(post.created_at, { locale, absolute: true }) : '';
+    post && post.created_at ? formatWhen(post.created_at, locale, { clock: true }) : '';
 
   const likeNotice =
     actions.likeNotice === null ? null : actions.likeNotice === 'login' ? (

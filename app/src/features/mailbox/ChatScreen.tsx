@@ -13,9 +13,9 @@
  * ⚠️ 读会话时把 `marketplace_chat` 通知一并标已读，否则**读完了角标还在**。
  */
 
+import { formatWhen } from '@/shared/time';
 import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { isReadByPeer } from '../../../../shared/utils/marketplaceChat';
 import { AppState, View } from 'react-native';
 import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
@@ -258,7 +258,7 @@ export function ChatScreen(): React.ReactElement {
               mine={message.mine}
               content={message.content}
               senderLabel={message.mine ? undefined : message.senderName ?? undefined}
-              timeLabel={message.createdAt ? formatPostTime(message.createdAt, { locale }) : undefined}
+              timeLabel={message.createdAt ? formatWhen(message.createdAt, locale) : undefined}
               read={message.mine && isReadByPeer({ created_at: message.createdAt }, thread?.peerLastReadAt)}
               readLabel={t('mailbox.chat.read')}
             />

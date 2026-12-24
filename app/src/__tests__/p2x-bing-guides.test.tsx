@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Button } from '@/components/ui/Button';
 import * as WebBrowser from 'expo-web-browser';
-import { act, fireEvent, waitFor } from '@testing-library/react-native';
+import {act, fireEvent, waitFor} from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
 import { GuidesListScreen, GuideDetailScreen } from '@/features/guides/GuidesScreens';
 import { getHandbookTabs, listHandbookArticles, getHandbookArticleDetail, listHandbookComments, toggleHandbookLike, createHandbookComment } from '../../../shared/api/handbook';
@@ -241,7 +241,10 @@ it('中英长文的首尾和目录均渲染', async () => {
  detail.mockResolvedValue({id:7,title:'长文',contentType:'markdown',content});
  const v = await renderApp(<GuideDetailScreen articleId="7" />, {locale:'en'});
  await waitFor(() => expect(v.getByText('End of article')).toBeTruthy());
- expect(v.getByText('Contents')).toBeTruthy();
+ // 目录默认收起（所有者 2026-12-25 线框）
+ expect(v.getAllByText('入学材料').length).toBe(1);
+ await act(async () => { fireEvent.press(v.getByTestId('guide-toc-toggle')); });
+ expect(v.getByText('Hide contents')).toBeTruthy();
  expect(v.getAllByText('入学材料').length).toBe(2);
  expect(v.getAllByText('最后一步').length).toBe(2);
 });

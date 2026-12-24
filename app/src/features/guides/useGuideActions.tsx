@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatWhen } from '@/shared/time';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import { Button } from '@/components/ui/Button';
@@ -15,29 +16,29 @@ type GuideArticle = { id: number; viewer?: { liked?: boolean }; liked?: boolean;
 type RawComment = { id?: unknown; content?: unknown; parent_id?: unknown; created_at?: unknown; author?: { nickname?: unknown; username?: unknown }; replies?: unknown };
 
 function asCount(value: unknown): number | null { return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null; }
-function asNode(value: unknown, parentId: number | null): CommentNode {
+function asNode(value: unknown, parentId: number | null, locale: 'zh' | 'en'): CommentNode {
  if (!value || typeof value !== 'object') throw new Error('Invalid handbook comment');
  const row = value as RawComment;
  if (!Number.isSafeInteger(row.id) || Number(row.id) <= 0 || typeof row.content !== 'string') throw new Error('Invalid handbook comment');
  return { id: String(row.id), parentId: parentId === null ? null : String(parentId), depth: parentId === null ? 0 : 1,
-  content: row.content, createdAtLabel: typeof row.created_at === 'string' ? row.created_at : '',
+  content: row.content, createdAtLabel: typeof row.created_at === 'string' ? formatWhen(row.created_at, locale) : '',
   author: { kind: 'named', name: typeof row.author?.nickname === 'string' ? row.author.nickname : typeof row.author?.username === 'string' ? row.author.username : '—' } };
 }
-function asNodes(value: unknown): CommentNode[] {
+function asNodes(value: unknown, locale: 'zh' | 'en'): CommentNode[] {
  if (!Array.isArray(value)) throw new Error('Invalid handbook comments');
  const nodes: CommentNode[] = [];
  for (const row of value) {
-  const root = asNode(row, null); nodes.push(root);
+  const root = asNode(row, null, locale); nodes.push(root);
   const replies = (row as RawComment).replies;
   if (replies !== undefined && !Array.isArray(replies)) throw new Error('Invalid handbook replies');
-  for (const reply of replies ?? []) nodes.push(asNode(reply, Number(root.id)));
+  for (const reply of replies ?? []) nodes.push(asNode(reply, Number(root.id), locale));
  }
  return nodes;
 }
 
 /** Handbook mutations stay within this feature and consume only existing server contracts. */
 export function useGuideActions(article: GuideArticle | null) {
- const { t } = useI18n(); const session = useSession(); const router = useRouter();
+ const { t, locale } = useI18n(); const session = useSession(); const router = useRouter();
  const [nodes, setNodes] = React.useState<CommentNode[]>([]);
  const [draft, setDraft] = React.useState(''); const [reply, setReply] = React.useState<CommentNode | null>(null);
  const [liked, setLiked] = React.useState(false); const [likeCount, setLikeCount] = React.useState<number | null>(null);
@@ -48,10 +49,10 @@ export function useGuideActions(article: GuideArticle | null) {
  const loadComments = React.useCallback(async () => {
   if (!article || busy.current.read) return;
   busy.current.read = true; const request = epoch.current; dispatch({ type: 'append:start' });
-  try { const data = await listHandbookComments(article.id); if (request !== epoch.current) return; setNodes(asNodes(data)); dispatch({ type: 'append:success', hasMore: false }); }
+  try { const data = await listHandbookComments(article.id); if (request !== epoch.current) return; setNodes(asNodes(data, locale)); dispatch({ type: 'append:success', hasMore: false }); }
   catch { if (request === epoch.current) dispatch({ type: 'append:failure', error: { kind: 'unknown' } }); }
   finally { if (request === epoch.current) busy.current.read = false; }
- }, [article, dispatch]);
+ }, [article, dispatch, locale]);
  React.useEffect(() => {
   ++epoch.current; busy.current = { read: false, like: false, send: false }; setNodes([]); setDraft(''); setReply(null); setSending(false); setNotice(null);
   setLiked(article?.viewer?.liked === true || article?.liked === true); setLikeCount(asCount(article?.likes_count ?? (article as { stats?: { likes?: unknown } } | null | undefined)?.stats?.likes)); setCommentCount(asCount(article?.comment_count ?? (article as { stats?: { comments?: unknown } } | null | undefined)?.stats?.comments ?? 0));
@@ -78,7 +79,7 @@ export function useGuideActions(article: GuideArticle | null) {
   if (!session.isSignedIn) { login.ask('auth.sheet.comment'); return; }
   busy.current.send = true; const request = epoch.current; const target = reply; setSending(true); setNotice(null);
   try { const payload = target ? { content, parent_id: Number(target.id) } : { content }; const result = await createHandbookComment(article.id, payload);
-   if (request !== epoch.current) return; const node = asNode(result, target ? Number(target.id) : null);
+   if (request !== epoch.current) return; const node = asNode(result, target ? Number(target.id) : null, locale);
    setNodes(current => current.some(item => item.id === node.id) ? current : [...current, node]); setCommentCount(current => current === null ? null : current + 1); setDraft(''); setReply(null);
   } catch { if (request === epoch.current) setNotice('sendFailed'); }
   finally { if (request === epoch.current) { busy.current.send = false; setSending(false); } }

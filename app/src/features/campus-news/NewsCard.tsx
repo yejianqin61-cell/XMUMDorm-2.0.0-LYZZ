@@ -1,4 +1,5 @@
 /** 广场「今日」里的快讯卡：直接露出最新两条。取不到就只留标题行（入口仍在）。 */
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -11,7 +12,6 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { readTokenSync, subscribeToken } from '@/features/auth/tokenStore';
 import { listCampusNews } from '../../../../shared/api/campusNews';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 
 type Item = { id: string; title: string; publishedAt?: string; createdAt?: string };
 
@@ -45,7 +45,7 @@ export function NewsCard(): React.ReactElement {
       </View>
       {items.map(item => (
         <ListItem key={item.id} testID={`today-news-${item.id}`} title={item.title}
-          subtitle={formatPostTime(item.publishedAt || item.createdAt || '', { locale })}
+          subtitle={formatWhen(item.publishedAt || item.createdAt, locale)}
           onPress={() => router.push(`/news/${item.id}` as never)} />
       ))}
     </Surface>

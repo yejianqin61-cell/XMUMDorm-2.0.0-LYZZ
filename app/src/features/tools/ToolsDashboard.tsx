@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatWhen } from '@/shared/time';
 import { AppState, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
@@ -122,7 +123,7 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
       {current ? <Text role="caption" testID="tools-current-course">{t('tools.dashboard.current', { name: current.courseName ?? current.courseCode })}</Text> : null}
       {next ? <Text role="caption" testID="tools-next-course">{t('tools.dashboard.next', { name: next.courseName ?? next.courseCode })}</Text> : null}
       {!next && future ? <Text role="caption" testID="tools-next-course">{t('tools.dashboard.next', {
-        name: `${future.course.courseName ?? future.course.courseCode} (${future.date} ${formatClockTime(future.course.startTime)})`,
+        name: `${future.course.courseName ?? future.course.courseCode} (${formatWhen(future.date, locale, { dateOnly: true })} ${formatClockTime(future.course.startTime)})`,
       })}</Text> : null}
       {futureError ? <ErrorState testID="tools-next-error" error={{ kind: 'unknown' }} onAction={() => setFutureRetry((value) => value + 1)} /> : null}
       {timetable.source === 'cache' ? <OfflineBanner testID="tools-courses-stale" variant="stale" message={t('timetable.stale')} actionLabel={t('action.refresh')} onAction={timetable.reload} /> : null}
@@ -131,7 +132,7 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
     </Surface>
     <Pressable
       testID="tools-holidays"
-      accessibilityLabel={holiday ? t('tools.dashboard.holidayLine', { name: { zh: holiday.nameZh, en: holiday.nameEn }[locale], start: holiday.start, end: holiday.end }) : t('tools.dashboard.noHoliday')}
+      accessibilityLabel={holiday ? t('tools.dashboard.holidayLine', { name: { zh: holiday.nameZh, en: holiday.nameEn }[locale], start: formatWhen(holiday.start, locale, { dateOnly: true }), end: formatWhen(holiday.end, locale, { dateOnly: true }) }) : t('tools.dashboard.noHoliday')}
       contentAlign="stretch"
       onPress={() => setHolidaysOpen(true)}
     >
@@ -146,7 +147,7 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
           </View> : null}
           <View style={{ flex: 1 }}>
             <Text role="body" emphasis="strong" colorToken="text-primary" numberOfLines={2}>{holiday ? { zh: holiday.nameZh, en: holiday.nameEn }[locale] : t('tools.dashboard.noHoliday')}</Text>
-            {holiday ? <Text role="caption" colorToken="text-secondary">{holiday.start === holiday.end ? holiday.start : `${holiday.start} – ${holiday.end}`}</Text> : null}
+            {holiday ? <Text role="caption" colorToken="text-secondary">{holiday.start === holiday.end ? formatWhen(holiday.start, locale, { dateOnly: true }) : `${formatWhen(holiday.start, locale, { dateOnly: true })} – ${formatWhen(holiday.end, locale, { dateOnly: true })}`}</Text> : null}
           </View>
           <Icon source={ChevronRight} size="body" tint="secondary" />
         </View>

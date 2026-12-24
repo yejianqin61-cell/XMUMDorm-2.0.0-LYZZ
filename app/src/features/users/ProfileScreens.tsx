@@ -2,6 +2,7 @@
  * 他人主页与关注列表（线框 PF-01…03，issue 228）。
  * 只列实名发布的帖子：点评和万能墙是匿名的，不出现在任何人的主页。
  */
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -27,7 +28,6 @@ import { toToolsError } from '@/features/tools/requestError';
 import { useTheme } from '@/design-system/theme';
 import { useI18n, type MessageKey } from '@/i18n';
 import { followUser, getProfile, getUserRelations, unblockUser, unfollowUser } from '../../../../shared/api/users';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { readPeople, readProfile, type Person, type Profile, type ProfilePost } from './model';
 
 const REASON_KEYS: Record<ReportReason, MessageKey> = {
@@ -152,7 +152,7 @@ export function UserProfileScreen({ userId }: { userId: string }): React.ReactEl
         labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
           empty: { kind: 'noResult', title: t(profile.blocked ? 'users.blocked' : 'users.noPosts'), actionLabel: t('action.refresh'), onAction: posts.refresh } }}
         renderItem={(post) => <ListItem testID={`profile-post-${post.id}`} variant="nav" title={post.content || t('users.imagePost')}
-          subtitle={[post.createdAt ? formatPostTime(post.createdAt, { locale }) : '', t('users.postMeta', { likes: post.likes, comments: post.comments })].filter(Boolean).join(' · ')}
+          subtitle={[post.createdAt ? formatWhen(post.createdAt, locale) : '', t('users.postMeta', { likes: post.likes, comments: post.comments })].filter(Boolean).join(' · ')}
           onPress={() => router.push(`/campus/${post.id}` as never)} />} />}
     {block.dialog}
     {login.sheet}
