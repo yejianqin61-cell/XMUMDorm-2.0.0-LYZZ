@@ -12,12 +12,13 @@ import { getUploadUrl } from '../../../../shared/api/config';
 import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { ratingTierLabelKey, type CanteenComment } from './canteen';
+import { TranslateToggle } from '../translate/TranslateToggle';
 
 /** 五个评级档位用不同颜色的小标签：夯爆了黄、顶级绿、人上人蓝、NPC 灰、拉完了红 */
 const TIER_TONE: Record<string, BadgeTone> = { 夯爆了: 'accent', 顶级: 'success', 人上人: 'brand', NPC: 'neutral', 拉完了: 'danger' };
 
 /** Domain composition adds rating and media around the shared thread primitives. */
-export function DishCommentThread({ comments, onReply }: { comments: readonly CanteenComment[]; onReply?: (id: number) => void }): React.ReactElement {
+export function DishCommentThread({ comments, onReply, isSignedIn = false }: { comments: readonly CanteenComment[]; onReply?: (id: number) => void; isSignedIn?: boolean }): React.ReactElement {
   const { t, locale } = useI18n();
   const theme = useTheme();
   const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(new Set());
@@ -34,6 +35,7 @@ export function DishCommentThread({ comments, onReply }: { comments: readonly Ca
     return <Surface key={node.id} testID={`dish-comment-${node.id}`} rounded="radius_medium" bordered="subtle" padding="space_3">
       {tier ? <View style={{ flexDirection: 'row' }}><View testID={`dish-comment-${node.id}-tier`}><Badge text={t(tier)} tone={TIER_TONE[String(comment.rating)] ?? 'neutral'} /></View></View> : null}
       <CommentItem author={node.author} content={node.content} createdAtLabel={node.createdAtLabel} depth={depth} labels={labels}
+        contentAccessory={<TranslateToggle kind="review" id={comment.id} text={comment.content} isSignedIn={isSignedIn} testID={`dish-comment-${node.id}-translate`} />}
         onReply={onReply && canReplyTo(depth) ? () => onReply(comment.id) : undefined} />
       {comment.images.length > 0 ? <MediaGrid testID={`dish-comment-${node.id}-images`} uris={comment.images.map(getUploadUrl)} alt={comment.images.map(() => comment.content)} /> : null}
     </Surface>;
