@@ -15,6 +15,7 @@ import * as React from 'react';
 import { TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
 
+import { FONT_FAMILY } from '@/design-system/typography';
 import { useTheme } from '@/design-system/theme';
 import { Icon } from './Icon';
 import { inputAccessibilityLabel } from './Input';
@@ -109,7 +110,7 @@ export function TextArea({
           allowFontScaling
           accessibilityLabel={counter ? `${a11yLabel}，${counterLabel(value.length, maxLength)}` : a11yLabel}
           accessibilityState={{ disabled }}
-          style={{ color: theme.color['text-primary'].value, minHeight: theme.space('space_12') }}
+          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12') }}
         />
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

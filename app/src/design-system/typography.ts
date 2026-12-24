@@ -46,6 +46,12 @@ export function resolveFontMetrics(role: TextRole): FontMetrics {
 }
 
 /**
+ * 全 App 唯一的字族名（宪法 2.5）：英文与数字走 Figtree，中文由系统回退。
+ * 字体文件由 app.json 的 expo-font 插件编进原生包，改名要两处一起改。
+ */
+export const FONT_FAMILY = 'Figtree';
+
+/**
  * 角色 → RN 文本样式三件套（**唯一的映射实现**）。
  *
  * 为什么抽出来：`A02 Text` 与 `D18 MarkdownReader` 都要把字阶落到 RN 的
@@ -53,12 +59,14 @@ export function resolveFontMetrics(role: TextRole): FontMetrics {
  * （而 `design-debt-report.js` 只查"有没有数字字号"，查不出"少映射了一个字段"）。
  */
 export function textStyleForRole(role: TextRole): {
+  fontFamily: string;
   fontSize: number;
   lineHeight: number;
   letterSpacing: number;
 } {
   const metrics = resolveFontMetrics(role);
   return {
+    fontFamily: FONT_FAMILY,
     fontSize: metrics.size,
     lineHeight: metrics.lineHeight,
     letterSpacing: metrics.tracking,

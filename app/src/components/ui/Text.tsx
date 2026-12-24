@@ -27,6 +27,7 @@ import type { ColorToken, DarkColorTokenName } from '@/design-system/tokens';
 import {
   LABEL_MAX_FONT_SCALE,
   numericVariant,
+  FONT_FAMILY,
   resolveFontMetrics,
   resolveFontWeight,
   type TextEmphasis,
@@ -105,6 +106,7 @@ export function Text({
         {
           color: token?.value,
           // 2.5-②：字号**不在这里写数字**，取的是生成期分端生成的 M3 数值
+          fontFamily: FONT_FAMILY,
           fontSize: metrics.size,
           lineHeight: metrics.lineHeight,
           letterSpacing: metrics.tracking,
