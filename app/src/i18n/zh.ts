@@ -675,6 +675,12 @@ export const zh = {
   'shop.status.cancelled': '已取消',
   'publish.noManagedClub': '没有可管理的社团',
   'publish.findClubs': '看看社团',
+  'news.title': '校园快讯',
+  'news.all': '全部',
+  'news.competition': '竞赛',
+  'news.lecture': '讲座',
+  'news.campusLife': '校园生活',
+  'news.empty': '还没有快讯',
   'square.module.clubs': '社团',
   // ── 广场「今日」tab（2026-10-18）────────────────────────────────────
   'square.today.courses': '今日课表',
