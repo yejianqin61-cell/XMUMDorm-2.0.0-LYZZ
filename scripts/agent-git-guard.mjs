@@ -14,8 +14,8 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const LOG = path.join(ROOT, '.verify', 'guard-log.ndjson');
 
 const DENY = [
-  { re: /\bgit\s+add\s+(\.|-A|--all)\s*$/i, why: '禁止 `git add .` / `-A`：会把 .env、临时文件一起提交（守则 §四）。请用显式路径 `git add <file>...`。' },
-  { re: /\bgit\s+push\b.*\s(--force|--force-with-lease)\b/i, why: '禁止强推（守则 §四）：会覆盖别人的提交。' },
+  { re: /\bgit\s+add\s+(\.|-A|--all)(?=\s*(?:$|[;&|)\n]))/i, why: '禁止 `git add .` / `-A`：会把 .env、临时文件一起提交（守则 §四）。请用显式路径 `git add <file>...`。' },
+  { re: /\bgit\s+push\b[^;&|\n]*\s(--force|--force-with-lease|-[a-z]*f[a-z]*)\b/i, why: '禁止强推（守则 §四）：会覆盖别人的提交。' },
   { re: /\bgit\s+reset\s+--hard\b/i, why: '禁止 `git reset --hard`（守则 §四）：会删掉别人的未提交改动。先 `git status` 把现状贴给人类。' },
   { re: /\bgit\s+clean\s+-[a-z]*[fd]/i, why: '禁止 `git clean`（守则 §四）：会删除未跟踪文件。' },
   { re: /\bgit\s+checkout\s+--\s+\./i, why: '禁止 `git checkout -- .`（守则 §四）：会丢掉工作区改动。' },
