@@ -5,7 +5,7 @@
  *   1. **语言切换**（本地状态，⛔ 不请求后端；切完当前页立即跟着变）；
  *   2. **入口聚合**：指向已经能进去的页面。
  *
- * ⛔ **未上线的入口不显示**（通知与推送页还没有，显示成"禁用占位"等于把用户送到一个不存在的页面）。
+ * ⛔ **未上线的入口不显示**（显示成"禁用占位"等于把用户送到一个不存在的页面）。
  * 这条与 `ME_ENTRIES` 的账本同一判据。
  */
 
@@ -19,6 +19,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useTheme } from '@/design-system/theme';
 import { useI18n, type Locale } from '@/i18n';
+import { PushSettingRow } from '@/features/push/PushSetting';
 import { NotificationSettingsSection } from '@/features/notifications/NotificationSettingsSection';
 import { useSession } from '@/features/auth/session';
 import { ME_ENTRIES, visibleEntries } from './profile';
@@ -51,6 +52,7 @@ export function SettingsScreen(): React.ReactElement {
         />
 
         <NotificationSettingsSection />
+        <PushSettingRow />
 
         {session.isSignedIn ? <>
         <SectionHeader title={t('me.settings.account')} />

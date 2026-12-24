@@ -20,6 +20,7 @@
  *    否则下一个账号会看到上一个账号的草稿与缓存。
  */
 
+import { disablePush } from '@/features/push/registration';
 import * as React from 'react';
 
 import { clearNamespace } from '@/shared/storage';
@@ -162,6 +163,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
   }, []);
 
   const logout = React.useCallback(async () => {
+    // 趁会话还在解绑推送；最多等 2 秒，不挡退出
+    await Promise.race([disablePush(), new Promise((resolve) => setTimeout(resolve, 2000))]).catch(() => undefined);
     await clearToken();
     // ⛔ 不清落盘的话，下一个账号会看到上一个账号的草稿与缓存
     await clearNamespace();

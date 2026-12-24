@@ -489,6 +489,12 @@ export const en: Record<MessageKey, string> = {
   'shop.noMatch': 'No matches',
   'shop.gone': 'No longer on sale',
   'shop.backToStore': 'Back to store',
+  'push.title': 'Push messages',
+  'push.prompt': 'Get message alerts',
+  'push.enable': 'Turn on',
+  'push.denied': 'Notifications are off',
+  'push.openSettings': 'Settings',
+  'push.failed': 'Not connected yet',
   'square.module.clubs': 'Clubs',
   // Square "Today" tab (2026-10-18)
   'square.today.ongoing': 'Now',

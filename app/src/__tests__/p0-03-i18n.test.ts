@@ -264,6 +264,8 @@ describe('P0-03 双语词条层与错误文案', () => {
         'translate.',
         // 校园商城（issue 236）
         'shop.',
+        // 远端推送（issue 224）
+        'push.',
       ];
       const stray = Object.keys(zh).filter((k) => !knownPrefixes.some((p) => k.startsWith(p)));
       expect(stray).toEqual([]);
