@@ -619,6 +619,7 @@ export const en: Record<MessageKey, string> = {
   'calendar.guest': 'Sign in to see classes',
   'offline.stale': 'Showing the last loaded data',
   'shop.allStores': 'All stores',
+  'shop.summary': '{n} {n, plural, one {item} other {items}} · {amount}',
   'shop.cart': 'Cart',
   'shop.orders': 'Orders',
   'shop.addToCart': 'Add to cart',

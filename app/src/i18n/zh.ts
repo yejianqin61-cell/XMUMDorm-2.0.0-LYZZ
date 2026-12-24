@@ -627,6 +627,7 @@ export const zh = {
   'calendar.guest': '登录后显示课表',
   'offline.stale': '现在是上次加载的内容',
   'shop.allStores': '全部店铺',
+  'shop.summary': '{n} 件 · {amount}',
   'shop.cart': '购物车',
   'shop.orders': '订单',
   'shop.addToCart': '加入购物车',
