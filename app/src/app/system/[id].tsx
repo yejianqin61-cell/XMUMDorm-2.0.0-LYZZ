@@ -19,16 +19,15 @@
 import * as React from 'react';
 import { Linking, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
-import X from 'lucide-react-native/icons/x';
 
 import { Screen } from '@/components/ui/Screen';
-import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
-import { IconButton } from '@/components/ui/IconButton';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { useI18n } from '@/i18n';
 import { useTheme } from '@/design-system/theme';
 import { extractScheduleFromMessage, toTabSeparated } from '@/features/tools/extractSchedule';
+import { CheckinRoute } from '@/features/tools/CheckinRoute';
+import { SystemHeader } from '@/features/tools/SystemHeader';
 import {
   SchoolSystemWebView,
   type SchoolSystemWebViewHandle,
@@ -115,6 +114,9 @@ export default function SchoolSystemScreen(): React.ReactElement {
     return <Redirect href="/tools" />;
   }
 
+  // 签到页常驻在根布局（issue 183）
+  if (system.id === 'checkin' && mode === 'webview') return <CheckinRoute />;
+
   const close = () => router.back();
   const isScheduleSystem = system.id === 'ac';
 
@@ -125,43 +127,18 @@ export default function SchoolSystemScreen(): React.ReactElement {
       bottomMode="own"
       {...badge}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingLeft: theme.space('space_4'),
-          gap: theme.space('space_2'),
-        }}
-      >
-        <Text
-          role="headline"
-          emphasis="strong"
-          colorToken="text-primary"
-          numberOfLines={1}
-          style={{ flex: 1 }}
-        >
-          {t(system.titleKey)}
-        </Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
-          {/* 只在课表系统上给这个动作（其余系统没有表可读） */}
-          {isScheduleSystem && mode === 'webview' ? (
-            <Button
-              testID="school-read-schedule"
-              label={t('tools.readSchedule')}
-              variant="link"
-              size="small"
-              onPress={() => { manualRead.current = true; webRef.current?.readSchedule(); }}
-            />
-          ) : null}
-          <IconButton
-            testID="school-system-close"
-            Icon={X}
-            accessibilityLabel={t('action.close')}
-            onPress={close}
+      <SystemHeader titleKey={system.titleKey} closeTestID="school-system-close" onClose={close}>
+        {/* 只在课表系统上给这个动作（其余系统没有表可读） */}
+        {isScheduleSystem && mode === 'webview' ? (
+          <Button
+            testID="school-read-schedule"
+            label={t('tools.readSchedule')}
+            variant="link"
+            size="small"
+            onPress={() => { manualRead.current = true; webRef.current?.readSchedule(); }}
           />
-        </View>
-      </View>
+        ) : null}
+      </SystemHeader>
 
       {/* 读表结果如实回显（⛔ 不弹对话框；成功不弹、失败也说清是哪一种） */}
       {schedule !== null ? (

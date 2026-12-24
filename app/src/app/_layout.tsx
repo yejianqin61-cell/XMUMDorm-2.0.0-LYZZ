@@ -35,6 +35,7 @@ import { SessionGate } from '@/features/auth/SessionGate';
 import { ReminderRuntimeHost } from '@/features/tools/reminders/ReminderRuntimeHost';
 import { ReminderNotificationHost } from '@/features/notifications/ReminderNotificationHost';
 import { PushHost } from '@/features/push/PushHost';
+import { CheckinHost } from '@/features/tools/CheckinHost';
 import { OnboardingHost } from '@/features/onboarding/OnboardingHost';
 import { SplashRelease, holdSplashScreen } from '@/features/launch/splash';
 
@@ -84,6 +85,8 @@ function GlobalOverlays(): React.ReactElement {
   const insets = useSafeAreaInsets();
   return (
     <>
+      {/* 常驻签到页（issue 183）：排在最前，Toast 与会话门盖在它上面 */}
+      <CheckinHost />
       <ToastHost bottomInset={insets.bottom} testID="toast-host" />
       {/*
         `A-01` 的启动位与会话门（P2C2-01）：**挂在这里且只挂一次**。
