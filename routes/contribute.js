@@ -9,6 +9,7 @@
  * 登录、点赞这类不产出内容的经验不算；只统计学生账号（商家、官方号不上榜）。
  */
 const express = require('express');
+const { createContributorService } = require('../services/githubContributors');
 
 const CONTRIBUTION_ACTIONS = Object.freeze([
   'post',
@@ -34,8 +35,22 @@ function displayName(row) {
   return nick || row.username || null;
 }
 
-function createContributeRouter({ query, cache, auth, assetUrl }) {
+function createContributeRouter({ query, cache, auth, assetUrl, developers = createContributorService() }) {
   const router = express.Router();
+
+  // 开发贡献榜（#233）：公开
+  router.get('/developers', async (req, res) => {
+    const range = String(req.query.range || 'all');
+    if (!Object.hasOwn(RANGES, range)) {
+      return res.status(400).json({ status: -1, message: 'range 只能是 30d 或 all' });
+    }
+    try {
+      res.status(200).json({ status: 0, message: 'ok', data: await developers(range) });
+    } catch (e) {
+      console.error('contribute developers error:', e.message);
+      res.status(502).json({ status: -1, message: '暂时读不到 GitHub，请稍后重试' });
+    }
+  });
 
   async function loadLeaderboard(days) {
     const params = [...CONTRIBUTION_ACTIONS];

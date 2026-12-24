@@ -120,7 +120,7 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
   };
 
   const upload = () => run(async () => {
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 1 });
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.8 });
     if (picked.canceled) return;
     const asset = picked.assets[0];
     if (!asset?.uri || !PROOF_TYPES.includes(asset.mimeType ?? '')) { setNotice('shop.proofType'); return; }

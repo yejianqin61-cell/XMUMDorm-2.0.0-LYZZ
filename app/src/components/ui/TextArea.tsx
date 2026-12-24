@@ -15,6 +15,7 @@ import * as React from 'react';
 import { TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
 
+import { FONT_FAMILY } from '@/design-system/typography';
 import { useTheme } from '@/design-system/theme';
 import { Icon } from './Icon';
 import { inputAccessibilityLabel } from './Input';
@@ -87,10 +88,10 @@ export function TextArea({
       </Text>
       <View
         style={{
-          backgroundColor: theme.color['bg-sunken'].value,
+          backgroundColor: theme.color['bg-input'].value,
           borderRadius: theme.radius('radius_medium'),
           borderWidth: theme.borderWidth('border_width_hairline'),
-          borderColor: theme.color[hasError ? 'state-danger' : 'border-subtle'].value,
+          borderColor: theme.color[hasError ? 'state-danger' : 'border-input'].value,
           paddingHorizontal: theme.space('space_3'),
           paddingVertical: theme.space('space_2'),
         }}
@@ -109,7 +110,7 @@ export function TextArea({
           allowFontScaling
           accessibilityLabel={counter ? `${a11yLabel}，${counterLabel(value.length, maxLength)}` : a11yLabel}
           accessibilityState={{ disabled }}
-          style={{ color: theme.color['text-primary'].value, minHeight: theme.space('space_12') }}
+          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12') }}
         />
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

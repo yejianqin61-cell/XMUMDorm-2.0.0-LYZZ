@@ -17,7 +17,7 @@ export function PublishMedia({value,onChange,disabled,max,allowGif}: {value:unkn
    disabled={disabled} allowGif={allowGif} maxBytes={8*1024*1024} pickLabel={t('publish.bing.images')} removeLabel={t('publish.media.remove')} replaceLabel={t('publish.media.replace')}
    tooLargeLabel={t('publish.media.tooLarge')} gifNotAllowedLabel={t('publish.media.gifDenied')} failureLabel={t('publish.media.failed')}
    onPick={async()=>{
-    const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:false,quality:1});
+    const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:false,quality:0.8});
     if(picked.canceled)return {ok:false,reason:'cancelled'};
     const asset=picked.assets[0];
     if(!asset?.uri||!asset.mimeType||!['image/jpeg','image/png','image/webp','image/gif'].includes(asset.mimeType)||!asset.fileSize)return {ok:false,reason:'failed'};

@@ -197,6 +197,7 @@
   --color-bg-surface:     #1b1e26;   /* [usage=surface] 卡片 / 列表基底 */
   --color-bg-raised:      #242833;   /* [usage=surface] 浮起表面（弹层、下拉、Sheet）*/
   --color-bg-sunken:      #0d0f13;   /* [usage=surface] 内嵌区域（输入框底）*/
+  --color-bg-input:       #242834;   /* [usage=surface] 输入框底（所有者 2026-12-24：加深） */
   --color-bg-brand-soft:  #1a2740;   /* [usage=surface] 品牌浅底【提案】同色相暗化 */
   --color-bg-accent-soft: #2e2510;   /* [usage=surface] 美团黄浅底【提案】同色相暗化 */
   --color-bg-success-soft:#12291f;   /* [usage=surface] 成功浅底【提案】*/
@@ -272,6 +273,7 @@
   --color-border-subtle:  #21252f;   /* [usage=border] 分隔线 */
   --color-border-default: #2c3140;   /* [usage=border] 常规描边 */
   --color-border-strong:  #343a4b;   /* [usage=border] 强描边（Neo-Brutalism 2px）*/
+  --color-border-input:   #4a5268;   /* [usage=border] 输入框描边（要看得清） */
   --color-border-focus:   #5e90ea;   /* [usage=border] 焦点环（brand-400，on 暗 canvas 5.83:1）*/
   --color-border-brand:   #7fa9f3;   /* [usage=border] 品牌色描边（brand-300）。**不可**用 brand-600：见「已知冲突 C8」*/
 }
@@ -296,6 +298,7 @@
   --color-bg-surface:     #ffffff;   /* [usage=surface] 卡片 / 列表基底 */
   --color-bg-raised:      #ffffff;   /* [usage=surface] 浮层靠描边＋高度区分，不叠阴影（宪法 2.4.3）*/
   --color-bg-sunken:      #f4f5f8;   /* [usage=surface] 内嵌区域（输入框底）*/
+  --color-bg-input:       #eceef4;   /* [usage=surface] 输入框底（所有者 2026-12-24：加深） */
   --color-bg-brand-soft:  #e9f1fd;   /* [usage=surface] = brand-50 */
   --color-bg-accent-soft: #fdefd0;   /* [usage=surface] = accent-100 */
   --color-bg-success-soft:#eff8f4;   /* [usage=surface]【提案】近白微染：见「已知冲突 C2」*/
@@ -370,6 +373,7 @@
   --color-border-subtle:  #eceef4;   /* [usage=border] */
   --color-border-default: #e4e7ef;   /* [usage=border] */
   --color-border-strong:  #b9bfd0;   /* [usage=border] */
+  --color-border-input:   #b9bfd0;   /* [usage=border] 输入框描边（要看得清） */
   --color-border-focus:   #3d6dc3;   /* [usage=border] 焦点环（brand-500：on 白 5.03:1）*/
   --color-border-brand:   #2452a6;   /* [usage=border] 品牌色描边 */
 }

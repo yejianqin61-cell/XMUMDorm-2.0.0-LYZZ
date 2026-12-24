@@ -79,6 +79,7 @@ function GuestMeScreen(): React.ReactElement {
           </View>
         </Card>
         <View>
+          <ListItem testID="me-guest-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
           <ListItem testID="me-guest-settings" title={t('me.entry.settings')} variant="nav" onPress={() => router.push('/me/settings')} />
           <ListItem testID="me-guest-about" title={t('me.entry.about')} variant="nav" onPress={() => router.push('/me/legal')} />
         </View>
@@ -173,6 +174,9 @@ function MemberMeScreen(): React.ReactElement {
             ) : null}
           </Card>
         </View>
+
+        <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} />
+        <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
 
         {/* ── 「更多」= 四个内容 Tab（C-05 拍板；集合在 secondaryTabs.ts） ── */}
         {tabs.length > 0 ? (

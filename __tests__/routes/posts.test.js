@@ -384,8 +384,8 @@ describe('Posts Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.list).toHaveLength(1);
       expect(res.body.data.list[0].images).toEqual([
-        { url: 'https://cdn.test/posts/post_200_1.jpg', sort_order: 0 },
-        { url: 'https://cdn.test/posts/post_200_2.jpg', sort_order: 1 },
+        { url: 'https://cdn.test/posts/post_200_1.jpg', thumb_url: 'https://cdn.test/posts/thumbs/post_200_1.webp', sort_order: 0 },
+        { url: 'https://cdn.test/posts/post_200_2.jpg', thumb_url: 'https://cdn.test/posts/thumbs/post_200_2.webp', sort_order: 1 },
       ]);
     });
   });

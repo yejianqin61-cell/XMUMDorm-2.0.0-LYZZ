@@ -151,6 +151,35 @@ async function setClassCoverage(userId, installationId, coveredUntil) {
   return {};
 }
 
+/* ---------- 按类别静音（#227） ---------- */
+
+/** 推送类型 → 用户可关的类别 */
+const MUTE_CATEGORY = {
+  marketplace_chat: 'chat',
+  errand_taken: 'errand',
+  activity_deadline_reminder: 'activity',
+  class_reminder: 'class',
+};
+const CATEGORIES = Object.values(MUTE_CATEGORY);
+
+async function listMuted(userId) {
+  try {
+    const rows = await query('SELECT category FROM push_mutes WHERE user_id = ?', [userId]);
+    return (rows || []).map((row) => row.category).filter((c) => CATEGORIES.includes(c));
+  } catch (error) {
+    // 迁移 092 之前没有这张表：谁都没静音
+    if (error.code === 'ER_NO_SUCH_TABLE') return [];
+    throw error;
+  }
+}
+
+async function setMuted(userId, category, muted) {
+  if (!CATEGORIES.includes(category) || typeof muted !== 'boolean') return INVALID;
+  if (muted) await query('INSERT IGNORE INTO push_mutes (user_id, category) VALUES (?, ?)', [userId, category]);
+  else await query('DELETE FROM push_mutes WHERE user_id = ? AND category = ?', [userId, category]);
+  return {};
+}
+
 /* ---------- 载荷 ---------- */
 
 /** §4.3 的逻辑载荷 → FCM HTTP v1 消息。data 全是字符串。 */
@@ -276,6 +305,7 @@ async function sendToUser(userId, event, only = {}) {
   const account = serviceAccount();
   if (!account) return { sent: 0, skipped: 'unconfigured' };
   try {
+    if ((await listMuted(userId)).includes(MUTE_CATEGORY[event.type])) return { sent: 0, skipped: 'muted' };
     const rows = await query(
       `SELECT installation_id FROM push_devices
         WHERE user_id = ? AND platform = 'android' AND revoked_at IS NULL AND expires_at > NOW()`,
@@ -293,4 +323,4 @@ async function sendToUser(userId, event, only = {}) {
   }
 }
 
-module.exports = { registerDevice, revokeDevice, setClassCoverage, sendToUser, buildFcmMessage, encryptToken, decryptToken };
+module.exports = { listMuted, setMuted, registerDevice, revokeDevice, setClassCoverage, sendToUser, buildFcmMessage, encryptToken, decryptToken };

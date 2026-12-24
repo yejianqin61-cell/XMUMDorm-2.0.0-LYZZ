@@ -106,6 +106,9 @@ router.post('/', authenticateToken, async (req, res) => {
 async function findReportedUser(targetType, targetId) {
   let sql;
   switch (targetType) {
+    case 'user':
+      sql = 'SELECT id AS user_id FROM users WHERE id = ?';
+      break;
     case 'post':
     case 'campus_post':
       sql = 'SELECT user_id FROM posts WHERE id = ?';

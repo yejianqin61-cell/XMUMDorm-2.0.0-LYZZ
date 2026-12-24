@@ -16,7 +16,34 @@
       "expo-secure-store",
       "expo-localization",
       "expo-notifications",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Figtree",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/Figtree-Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/Figtree-Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "./assets/fonts/Figtree-Regular.ttf",
+              "./assets/fonts/Figtree-Bold.ttf"
+            ]
+          }
+        }
+      ],
       "expo-image",
       "expo-asset",
       [

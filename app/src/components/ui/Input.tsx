@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import X from 'lucide-react-native/icons/x';
 
+import { FONT_FAMILY } from '@/design-system/typography';
 import { useTheme } from '@/design-system/theme';
 import type { BorderWidthKey } from '@/design-system/px';
 import { Icon } from './Icon';
@@ -124,7 +125,7 @@ export function Input({
     ? 'state-danger'
     : labelPlacement === 'inline'
     ? 'border-strong'
-    : 'border-subtle';
+    : 'border-input';
 
   const fieldLabel = (
     <Text
@@ -150,7 +151,7 @@ export function Input({
           },
           appearance === 'boxed'
             ? {
-                backgroundColor: theme.color['bg-sunken'].value,
+                backgroundColor: theme.color['bg-input'].value,
                 borderRadius: theme.radius('radius_medium'),
                 borderWidth: theme.borderWidth(borderWidthKey),
                 borderColor: theme.color[borderColorToken].value,
@@ -184,6 +185,7 @@ export function Input({
           })}
           accessibilityState={{ disabled }}
           style={{
+            fontFamily: FONT_FAMILY,
             flex: 1,
             // Web 的 input 默认最小宽度不能反过来挤断同行标签；原生也允许值区收缩。
             ...(labelPlacement === 'inline' ? { minWidth: 0 } : null),

@@ -22,12 +22,17 @@ import { useMailboxBadge } from '@/features/mailbox/useUnread';
 import { timetableIdentity } from './cacheIdentity';
 import { meetingsOf, formatClockTime } from '@/features/me/dashboard';
 import { useTodayTodos } from '@/features/todos/useTodayTodos';
+import { useCalendarDeadlines } from './calendarData';
+import { localYmd } from '../../../../shared/utils/studyCalendar';
 import { toggleTodo } from '@/features/todos/todoApi';
 import { notifyTodosChanged } from '@/features/todos/todos';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import type { AppError } from '@/i18n/errors';
 import { SCHOOL_SYSTEMS } from './schoolSystems';
+import * as WebBrowser from 'expo-web-browser';
+
+const ASKA_URL = 'https://app.xmu.edu.my/Maintenance';
 import { requestWeek, todayWeekday, useTimetableWeek, type TimetableMeeting } from './timetable';
 import { clockMinutes } from './timetableView';
 import { toToolsError } from './requestError';
@@ -67,6 +72,10 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
     && currentContext.startDate === previousContext.startDate;
   const previousTimetable = useTimetableWeek(sameSemester ? clampWeek(previousContext.week ?? week) : week, loadWeek);
   const todos = useTodayTodos(handleError, day);
+  // 「今天还有 N 项」= 未完成待办 + 今天截止的 Moodle（所有者 2026-12-24：不算课）
+  const moodle = useCalendarDeadlines(now.getTime());
+  const todayKey = localYmd(now) as string;
+  const dueToday = moodle.deadlines.filter((item) => item.ymd === todayKey).length;
   const minutes = schoolClockMinutes(now);
   const todayCourses = remainingTodayCourses(meetingsOf(timetable.week, timetable.week?.currentWeek == null ? null : todayWeekday(now)), minutes);
   const previousCourses = sameSemester ? meetingsOf(previousTimetable.week, todayWeekday(yesterday)) : [];
@@ -110,7 +119,11 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
   if (holidaysOpen) return <HolidaysContent now={now} onBack={closeHolidays} />;
   return <View testID="tools-dashboard-content" style={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
     <View style={{ gap: theme.space('space_2') }}>
+      <ListItem testID="tools-calendar" variant="nav" title={t('calendar.left', { n: (todos.data?.active ?? 0) + dueToday })} meta={t('calendar.title')}
+        onPress={() => router.push('/tools/calendar' as never)} />
       <QuickActionGrid testID="tools-school-actions" actions={SCHOOL_SYSTEMS.map((system) => ({ key: system.id, label: t(system.titleKey), icon: SYSTEM_ICONS[system.id], onPress: () => router.push({ pathname: '/system/[id]', params: { id: system.id } }) }))} />
+      {/* 学校的报修平台：用应用内浏览器打开，账号密码只在学校页面里输入 */}
+      <ListItem testID="tools-aska" title={t('tools.aska')} variant="nav" onPress={() => void WebBrowser.openBrowserAsync(ASKA_URL)} />
       <ListItem testID="tools-school-sessions" title={t('tools.systems.title')} onPress={() => router.push('/tools/school-systems')} />
       <ListItem testID="tools-schedule-import" title={t('import.title')} onPress={() => router.push('/tools/schedule-import')} />
     </View>

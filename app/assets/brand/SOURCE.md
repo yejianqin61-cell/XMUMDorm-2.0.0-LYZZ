@@ -89,7 +89,7 @@
 
 ### 登录插画清晰度修正（2026-10-21）
 
-- 当前使用 `login-hero-sharp.png`；旧 `login-hero.png` 保留作原稿对照，不再被页面引用。
+- 当前使用 `login-hero-sharp.webp`；旧 `login-hero.png` 保留作原稿对照，不再被页面引用。
 - 内置 imagegen 编辑原图，输出 `exec-e7922e97-7a75-4ce7-a5eb-67d527e45c73.png`。
 - 实际输出仍为 1254×1254，未虚构升分辨率；主要改进是清晰线条、减少泛光和细碎纹理。
 - 保留人物、姿势、配色和卡片接触线。原生图片使用硬件缩放；原生显示仍待设备验证。
@@ -115,10 +115,10 @@ No text, icons, inputs, buttons, phone frame or watermark. Output a square high 
 
 ## 8. 独立深色登录素材（2026-10-21）
 
-- 文件：`login-hero-dark.png`，1254×1254 PNG，2,160,331 字节，随 App 本地打包。
+- 文件：`login-hero-dark.webp`，1254×1254 WebP（质量 90，由原 PNG 转出），随 App 本地打包。
 - 来源：内置 imagegen 编辑用户确认构图的精修图，保留人物、姿势与低拱接触线。
 - 生成标识：`exec-1207244f-30b7-48c8-b529-db5fca27511c.png`。
 - 设计：夜蓝花园、月光照明、烟灰蓝玻璃与细冷反光；不使用浅色乳白卡片再叠黑底。
 - 正文区无文字或控件；中央最终由真实原生组件的不透明主题底色承载。
 - 完整提示词与输出尺寸见 docs/archive/app/task/login-dark-glass/04-夜间素材提示词.md。
-- 当前用户明确要求深色模式独立重做；浅色继续使用 `login-hero-sharp.png`。
+- 当前用户明确要求深色模式独立重做；浅色继续使用 `login-hero-sharp.webp`。

@@ -82,9 +82,9 @@ export function OtpInput({
                 borderRadius: theme.radius('radius_medium'),
                 borderWidth: theme.borderWidth('border_width_hairline'),
                 borderColor: theme.color[
-                  hasError ? 'state-danger' : digit === '' ? 'border-subtle' : 'border-strong'
+                  hasError ? 'state-danger' : digit === '' ? 'border-input' : 'border-strong'
                 ].value,
-                backgroundColor: theme.color['bg-sunken'].value,
+                backgroundColor: theme.color['bg-input'].value,
               }}
             >
               <Text role="title" colorToken="text-primary">

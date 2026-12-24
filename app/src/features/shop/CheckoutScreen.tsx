@@ -22,7 +22,7 @@ import { useI18n, type MessageKey } from '@/i18n';
 import { createShopApi } from '../../../../shared/api/shop';
 import { money } from '../../../../shared/utils/shop';
 import { pick } from './data';
-import { emptyAddress, readAddress, readCart, readCheckoutInfo, type Address, type Cart, type CheckoutInfo } from './orderData';
+import { emptyAddress, readAddress, readCart, readCheckoutInfo, readQuote, type Quote, type Address, type Cart, type CheckoutInfo } from './orderData';
 import { clearPending, newOrderKey, readPending, writePending, type PendingOrder } from './pendingOrder';
 import { SignInFirst } from './SignInFirst';
 
@@ -54,6 +54,13 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   const [pending, setPending] = React.useState<PendingOrder | null>(null);
   const [notice, setNotice] = React.useState<MessageKey | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [code, setCode] = React.useState('');
+  const [applied, setApplied] = React.useState<{ quote: Quote; signature: string } | null>(null);
+  const [quoting, setQuoting] = React.useState(false);
+  // 购物车、时段、付款方式或优惠码一变，旧试算作废
+  const coupon = code.trim().toUpperCase();
+  const signature = JSON.stringify([cart.data?.totalCents, cart.data?.lines.map((line) => [line.id, line.quantity]), slotId, methodId, coupon]);
+  const quote = applied?.signature === signature ? applied.quote : null;
   const busy = React.useRef(false);
 
   // 用 ref 拿路由：它的引用变化不该让下面的恢复流程重跑
@@ -89,7 +96,7 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
     setNotice(null);
     const order = pending ?? {
       key: newOrderKey(),
-      body: { address, slot_id: slotId, payment_method: methodId, expected_total_cents: cart.data?.totalCents },
+      body: { address, slot_id: slotId, payment_method: methodId, expected_total_cents: quote?.totalCents ?? cart.data?.totalCents, ...(quote ? { coupon_code: coupon } : {}) },
     };
     try {
       await writePending(slug, order);
@@ -114,6 +121,23 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
     }
   };
 
+  const apply = async (): Promise<void> => {
+    if (quoting || !coupon || slotId === null) return;
+    setQuoting(true);
+    setNotice(null);
+    try {
+      const next = readQuote(await api.quote({ coupon_code: coupon, slot_id: slotId, payment_method: methodId }));
+      if (!next) throw new Error('Invalid quote');
+      setApplied({ quote: next, signature });
+    } catch (error) {
+      const failure = error as { status?: number; body?: { code?: string } };
+      setApplied(null);
+      setNotice(failure.status === 429 ? 'shop.couponTooMany' : failure.body?.code === 'COUPONS_UNAVAILABLE' ? 'shop.couponOff' : 'shop.couponInvalid');
+    } finally {
+      setQuoting(false);
+    }
+  };
+
   if (!cart.data || !info.data) {
     const failed = cart.error ?? info.error;
     return failed ? <ErrorState testID="shop-checkout-error" error={failed} onAction={() => { cart.reload(); info.reload(); }} />
@@ -122,8 +146,9 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   if (cart.data.lines.length === 0 && !pending) {
     return <EmptyState testID="shop-checkout-empty" kind="noResult" title={t('shop.cartEmpty')} actionLabel={t('shop.browse')} onAction={() => router.replace(`/shop/${slug}` as never)} />;
   }
-  const { slots, methods, open } = info.data;
-  const ready = slots.some((slot) => slot.id === slotId) && methods.some((method) => method.id === methodId)
+  const { slots, methods, open, coupons } = info.data;
+  // 填了优惠码但没试算：先试算，免得下单金额和看到的不一致
+  const ready = (!coupon || quote !== null) && slots.some((slot) => slot.id === slotId) && methods.some((method) => method.id === methodId)
     && FIELDS.every((field) => address[field.key].trim());
 
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
@@ -139,7 +164,12 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
       options={methods.map((method) => ({ value: method.id, label: pick(locale, method.nameZh, method.nameEn), state: method.id === methodId ? 'checked' : 'unchecked' }))}
       onToggleOption={setMethodId} /> : <InlineNotice testID="shop-no-method" tone="warning" message={t('shop.noMethod')} />}
     <View style={{ gap: theme.space('space_2') }}>
-      <Text role="headline" emphasis="strong">{t('shop.total', { amount: money(cart.data.totalCents) })}</Text>
+      {coupons ? <>
+        <Input testID="shop-coupon" label={t('shop.coupon')} value={code} maxLength={24} editable={!pending && !submitting} onChangeText={setCode} />
+        <Button testID="shop-coupon-apply" variant="secondary" loading={quoting} disabled={!coupon || slotId === null || Boolean(pending)} label={t('shop.couponApply')} onPress={() => void apply()} />
+      </> : null}
+      {quote ? <Text testID="shop-discount" role="label" colorToken="text-secondary">{t('shop.discount', { subtotal: money(quote.subtotalCents), discount: money(quote.discountCents) })}</Text> : null}
+      <Text testID="shop-checkout-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(quote?.totalCents ?? cart.data.totalCents) })}</Text>
       <Button testID="shop-submit" fullWidth loading={submitting} disabled={!pending && !ready}
         label={t(pending ? 'action.retry' : 'shop.submit')} onPress={() => void submit()} />
     </View>

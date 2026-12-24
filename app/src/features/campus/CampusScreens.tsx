@@ -577,6 +577,7 @@ export function CampusDetailScreen({
             {deleting ? <LoadingState testID="wall-delete-pending" variant="spinner" /> : null}
             {deleteNotice}
             <TreeholePostDetail
+              onAuthor={authorId ? () => router.push(`/users/${authorId}` as never) : undefined}
               imageSave={imageSave}
               post={vm}
               timeLabel={timeLabel}
