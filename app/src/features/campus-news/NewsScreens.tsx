@@ -10,6 +10,7 @@ import { useRouter } from 'expo-router';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { MarkdownReader } from '@/components/ui/MarkdownReader';
+import { Surface } from '@/components/ui/Surface';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
@@ -146,17 +147,19 @@ export function NewsDetailScreen({ newsId }: { newsId: string }): React.ReactEle
         : !news ? <LoadingState testID="news-detail-loading" />
           : (
             <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
-                <Tag category={news.category} />
-                <Text role="caption" colorToken="text-muted">{whenOf(news, locale)}</Text>
-              </View>
-              <Text role="headline" emphasis="strong">{news.title}</Text>
-              {(news.images ?? []).map(image => (
-                <Image key={image.id} source={{ uri: getUploadUrl(image.url) }} contentFit="contain" accessibilityLabel={news.title}
-                  style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius('radius_large') }} />
-              ))}
-              <MarkdownReader testID="news-body" content={newsMarkdown(news.content)}
-                onLinkPress={(url: string) => { void WebBrowser.openBrowserAsync(url); return false; }} />
+              <Surface testID="news-paper" rounded="radius_large" padding="space_4" style={{ gap: theme.space('space_3') }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
+                  <Tag category={news.category} />
+                  <Text role="caption" colorToken="text-muted">{whenOf(news, locale)}</Text>
+                </View>
+                <Text role="headline" emphasis="strong">{news.title}</Text>
+                {(news.images ?? []).map(image => (
+                  <Image key={image.id} source={{ uri: getUploadUrl(image.url) }} contentFit="contain" accessibilityLabel={news.title}
+                    style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius('radius_large') }} />
+                ))}
+                <MarkdownReader testID="news-body" content={newsMarkdown(news.content)}
+                  onLinkPress={(url: string) => { void WebBrowser.openBrowserAsync(url); return false; }} />
+              </Surface>
             </ScrollView>
           )}
     </FeatureScreen>

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { useRouter } from 'expo-router';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { Card } from '@/components/ui/Card';
+import { Surface } from '@/components/ui/Surface';
 import { formatWhen } from '@/shared/time';
 import { SearchField } from '@/components/ui/SearchField';
 import { TopTabStrip } from '@/components/ui/TopTabStrip';
@@ -204,7 +205,7 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
   author={article?.authorInfo ? { kind: 'named', name: article.authorInfo.nickname || article.authorInfo.username || t('square.guides.author') } : { kind: 'anonymous' }}
   interactions={actions.interactions} footer={article ? actions.footer : undefined} onToggleLike={actions.onToggleLike} comments={article ? actions.comments : undefined} onBack={back} onRetry={() => error?.kind === 'unknown' || error?.kind === 'content' ? back() : void load()} error={error}
   state={loading ? 'loading' : error ? 'error' : article ? 'content' : 'empty'}
-  body={<View style={{ gap: theme.space('space_3') }}>
+  body={<Surface testID="guide-paper" rounded="radius_large" padding="space_4" style={{ gap: theme.space('space_3') }}>
    {article ? <Text role="caption" colorToken="text-muted">{[formatWhen(article.published_at, locale), typeof article.stats?.views === 'number' ? t('square.guides.views', { n: article.stats.views }) : ''].filter(Boolean).join(' · ')}</Text> : null}
    {article?.cover ? <Image testID="guide-detail-cover" source={{ uri: article.cover }} contentFit="cover" accessibilityLabel={article.title}
     style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: theme.radius('radius_large') }} /> : null}
@@ -217,7 +218,7 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
     <MarkdownReader testID="guide-markdown" content={article.content ?? ''} toc={tocOpen ? toc : undefined} onLinkPress={onLinkPress} />
    </> : <Button testID="guide-original" label={t('square.guides.original')} onPress={() => void openExternal(article?.externalUrl ?? '')} />}
    {article ? actions.body : null}
-  </View>}
+  </Surface>}
   labels={{ back: t('action.back'), like: t('square.guides.like'), favorite: t('action.save'), comment: t('square.guides.comments'), report: t('square.guides.more'), countPlaceholder: '—', anonymous: t('square.guides.author'),
    comments: { anonymous: t('square.guides.author'), deleteLabel: t('square.guides.delete'), replyLabel: t('square.guides.reply'), likeLabel: t('square.guides.like'), moreReplies: n => String(n), collapse: t('square.guides.collapse') }, commentsEnd: t('square.guides.end'), commentsRetry: t('action.retry') }} />;
 }
