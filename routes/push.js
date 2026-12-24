@@ -99,6 +99,25 @@ const answerDeviceError = (res, e) => {
   return res.status(500).json({ status: -1, message: '服务器错误' });
 };
 
+// 按类别静音：只影响推送，站内通知照常
+router.get('/preferences', authenticateToken, async (req, res) => {
+  try {
+    res.json({ status: 0, data: { muted: await nativePush.listMuted(req.user.id) } });
+  } catch (e) {
+    answerDeviceError(res, e);
+  }
+});
+
+router.put('/preferences', authenticateToken, async (req, res) => {
+  try {
+    const result = await nativePush.setMuted(req.user.id, req.body?.category, req.body?.muted);
+    if (result.error) return res.status(400).json({ status: -1, message: '参数错误' });
+    res.json({ status: 0, data: { muted: await nativePush.listMuted(req.user.id) } });
+  } catch (e) {
+    answerDeviceError(res, e);
+  }
+});
+
 router.put('/devices/:installationId', authenticateToken, async (req, res) => {
   try {
     const result = await nativePush.registerDevice(req.user.id, req.params.installationId, req.body || {});

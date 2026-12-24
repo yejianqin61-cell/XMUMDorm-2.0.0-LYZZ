@@ -27,6 +27,15 @@ export function reportClassCoverage(installationId, coveredUntil) {
   return put(`/api/push/devices/${encodeURIComponent(installationId)}/class-coverage`, { covered_until: coveredUntil });
 }
 
+/** 按类别静音（#227）：`{ muted: ['chat','errand','activity','class'] 的子集 }` */
+export function getPushPreferences() {
+  return get('/api/push/preferences');
+}
+
+export function setPushMuted(category, muted) {
+  return put('/api/push/preferences', { category, muted });
+}
+
 export function unregisterPushDevice(installationId, revision) {
   return del(`/api/push/devices/${encodeURIComponent(installationId)}?revision=${encodeURIComponent(revision)}`);
 }

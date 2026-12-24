@@ -20,6 +20,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useTheme } from '@/design-system/theme';
 import { useI18n, type Locale } from '@/i18n';
 import { PushSettingRow } from '@/features/push/PushSetting';
+import { PushMuteRows } from '@/features/push/PushMuteRows';
 import { NotificationSettingsSection } from '@/features/notifications/NotificationSettingsSection';
 import { useSession } from '@/features/auth/session';
 import { ME_ENTRIES, visibleEntries } from './profile';
@@ -53,6 +54,7 @@ export function SettingsScreen(): React.ReactElement {
 
         <NotificationSettingsSection />
         <PushSettingRow />
+        <PushMuteRows />
 
         {session.isSignedIn ? <>
         <SectionHeader title={t('me.settings.account')} />
