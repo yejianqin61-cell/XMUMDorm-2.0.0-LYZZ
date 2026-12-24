@@ -189,7 +189,7 @@ export function GuideDetailScreen({ articleId }: { articleId: string }): React.R
   author={article?.authorInfo ? { kind: 'named', name: article.authorInfo.nickname || article.authorInfo.username || t('square.guides.author') } : { kind: 'anonymous' }}
   interactions={actions.interactions} footer={article ? actions.footer : undefined} onToggleLike={actions.onToggleLike} comments={article ? actions.comments : undefined} onBack={back} onRetry={() => error?.kind === 'unknown' || error?.kind === 'content' ? back() : void load()} error={error}
   state={loading ? 'loading' : error ? 'error' : article ? 'content' : 'empty'}
-  body={<View>
+  body={<View style={{ gap: theme.space('space_3') }}>
    {article?.cover ? <Image testID="guide-detail-cover" source={{ uri: article.cover }} contentFit="cover" accessibilityLabel={article.title}
     style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: theme.radius('radius_large') }} /> : null}
    {linkIssue ? <View>
