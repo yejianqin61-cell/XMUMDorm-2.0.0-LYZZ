@@ -1,14 +1,14 @@
 /**
  * 阶段4-03 · 广场收起与吸顶（外壳行为）
  *
- * 依据：A2-02b（上部随滚动整体收起、五 Tab 吸附在顶部安全区下）、
- *       A2-02c（只有回到顶部继续下拉才展开；中途反向轻滚不展开；各 Tab 位置保留）。
+ * 依据：A2-02b（上部收起、五 Tab 吸附在顶部安全区下）；
+ *       展开规则按所有者 2026-12-24 裁决改为两态吸附：向下滚即收起，回到顶端即展开。
  *
  * 驱动方式：内容域不真滚，而是用 `SquarePaneScroll` 的句柄直接上报数字
  * （这正是阶段4-02 定的接缝）——所以这里断言的是"上报 → 收起"的因果，而不是手势。
  */
 import * as React from 'react';
-import { StyleSheet } from 'react-native';
+import { Animated } from 'react-native';
 import { fireEvent, within, type RenderResult } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
@@ -85,92 +85,59 @@ jest.mock('@/features/campus/CampusScreens', () => {
 });
 
 const HEADER_HEIGHT = 200;
-const layout = (testID: string, height: number) =>
-  ({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height } } });
+const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height } } });
 
-function upperStyle(view: RenderResult): {
-  height?: number;
-  overflow?: string;
-} {
-  return StyleSheet.flatten(view.getByTestId('square-upper').props.style) ?? {};
-}
+/** 收起与否看动画目标值：动画本身由原生驱动，不在用例里等 */
+let targets: number[] = [];
+beforeEach(() => {
+  targets = [];
+  jest.spyOn(Animated, 'timing').mockImplementation((_value, config) => {
+    targets.push(config.toValue as number);
+    return { start: jest.fn(), stop: jest.fn(), reset: jest.fn() } as unknown as Animated.CompositeAnimation;
+  });
+});
+afterEach(() => jest.restoreAllMocks());
+const shift = () => targets[targets.length - 1];
 
-function innerStyle(view: RenderResult): {
-  height?: number;
-  transform?: { translateY: number }[];
-} {
-  return StyleSheet.flatten(view.getByTestId('square-upper-content').props.style) ?? {};
-}
-
-/** 渲染后先量出上部高度，再切到"跑腿"（唯一自动上报的 pane） */
-async function renderMeasured(): Promise<any> {
+async function renderMeasured(): Promise<RenderResult> {
   const view = await renderApp(<SquareHome tabBarHeight={60} />);
-  await fireEvent(view.getByTestId('square-upper-content'), 'layout', layout('upper', HEADER_HEIGHT));
+  await fireEvent(view.getByTestId('snap-header'), 'layout', layout(HEADER_HEIGHT));
   await fireEvent.press(view.getByTestId('top-tab-errand'));
   return view;
 }
+const scrollTo = async (view: RenderResult, y: number) => {
+  mockScroll = { y };
+  await fireEvent.press(view.getByTestId('offset-errand'));
+};
 
 describe('广场上部收起与 Tab 吸顶', () => {
-  it('慢滚：上部按滚动位置线性收起，品牌头先离开', async () => {
+  it('向下滚一点就整个收起，没有停在一半的值', async () => {
     const view = await renderMeasured();
-    mockScroll = { y: 100 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    expect(upperStyle(view).height).toBe(HEADER_HEIGHT / 2);
-    expect(innerStyle(view).transform?.[0]?.translateY).toBe(-HEADER_HEIGHT / 2);
+    await scrollTo(view, 40);
+    expect(shift()).toBe(-HEADER_HEIGHT);
+    expect(targets.every(value => value === 0 || value === -HEADER_HEIGHT)).toBe(true);
   });
 
-  it('甩动到底：完整收起，Tab 条仍在', async () => {
+  it('中途反向滚保持收起，回到顶端即展开', async () => {
     const view = await renderMeasured();
-    mockScroll = { y: 900 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    expect(upperStyle(view).height).toBe(0);
-    expect(view.getByTestId('square-module-tabs')).toBeTruthy();
+    await scrollTo(view, 900);
+    await scrollTo(view, 400);
+    expect(shift()).toBe(-HEADER_HEIGHT);
+    await scrollTo(view, 0);
+    expect(shift()).toBe(0);
   });
 
-  it('中途反向轻滚不展开（冻结在上一次进度）', async () => {
+  it('切到还在顶部的 Tab 时展开，免得收起后没东西可滚', async () => {
     const view = await renderMeasured();
-    mockScroll = { y: 900 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    mockScroll = { y: 40 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    expect(upperStyle(view).height).toBe(0);
-  });
-
-  it('回到顶部继续下拉才展开', async () => {
-    const view = await renderMeasured();
-    mockScroll = { y: 900 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    // 先滚回顶部：只回到顶部不展开（A2-02c）
-    mockScroll = { y: 0 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    expect(upperStyle(view).height).toBe(0);
-    // 在顶部继续下拉（整段手势没离开顶部）→ 展开
-    await fireEvent.press(view.getByTestId('pull-errand'));
-    expect(upperStyle(view).height).toBe(HEADER_HEIGHT);
-  });
-
-  it('未接上报的 Tab（今日）保持上部常驻', async () => {
-    const view = await renderApp(<SquareHome tabBarHeight={60} />);
-    await fireEvent(view.getByTestId('square-upper-content'), 'layout', layout('upper', HEADER_HEIGHT));
-    expect(upperStyle(view).height).toBe(HEADER_HEIGHT);
-    expect(view.getByTestId('pane-today')).toBeTruthy();
-  });
-
-  it('各 Tab 用自己的滚动位置：切回原 Tab 仍是收起态', async () => {
-    const view = await renderMeasured();
-    mockScroll = { y: 900 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    expect(upperStyle(view).height).toBe(0);
+    await scrollTo(view, 900);
     await fireEvent.press(view.getByTestId('top-tab-today'));
-    expect(upperStyle(view).height).toBe(HEADER_HEIGHT);
-    await fireEvent.press(view.getByTestId('top-tab-errand'));
-    expect(upperStyle(view).height).toBe(0);
+    expect(shift()).toBe(0);
   });
 
-  it('只有一个 Tab 条，且吸顶在 Screen header 里（不越过顶部安全区）', async () => {
+  it('只有一个 Tab 条，品牌头与它同在吸附列里', async () => {
     const view = await renderMeasured();
     expect(view.getAllByTestId('square-module-tabs')).toHaveLength(1);
-    expect(within(view.getByTestId('screen-header')).getByTestId('square-module-tabs')).toBeTruthy();
+    expect(within(view.getByTestId('square-snap')).getByTestId('square-module-tabs')).toBeTruthy();
     for (const key of ['today', 'confession', 'wall', 'canteen', 'errand']) {
       expect(view.getByTestId(`top-tab-${key}`)).toBeTruthy();
     }

@@ -10,10 +10,11 @@
  * 依据：`docs/archive/app/task/phase3-yps/y7/01-Me模块四Tab提升计划.md`（R-M3）。
  */
 import * as React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
 import { zh } from '@/i18n';
+import { emitPostRemoved } from '@/features/campus/postRemoved';
 import { MeContentPane } from '@/features/me/ContentPanes';
 import { secondaryTabStore } from '@/features/navigation/secondaryTabs';
 
@@ -70,17 +71,13 @@ beforeEach(() => {
 
 describe('P2C-07 「我的」四个内容分页', () => {
   describe('TC-P2C-07-1A · 树洞分页：取数与删帖', () => {
-    it('取数后渲染行；删帖确认后该行**立刻**消失', async () => {
+    it('行上没有删除按钮；整卡进详情；详情删掉后该行**立刻**消失', async () => {
       const view = await renderApp(<MeContentPane kind="posts" active />);
       await waitFor(() => expect(view.getByTestId('me-post-31')).toBeTruthy());
+      expect(view.queryByTestId('me-post-delete-31')).toBeNull();
 
-      fireEvent.press(view.getByTestId('me-post-delete-31'));
-      await waitFor(() => expect(view.getByText(zh['me.posts.delete.confirm'])).toBeTruthy());
-      fireEvent.press(view.getByText(zh['me.posts.delete.confirm']));
-
-      await waitFor(() => expect(api.posts.deletePost).toHaveBeenCalledWith(31));
-      // 本地先移除：⛔ 不等服务端那 10s 缓存
-      await waitFor(() => expect(view.queryByTestId('me-post-31')).toBeNull());
+      await act(async () => emitPostRemoved(31));
+      expect(view.queryByTestId('me-post-31')).toBeNull();
     });
 
     it('两步取数：先拿自己的 id，⛔ 不猜 id', async () => {

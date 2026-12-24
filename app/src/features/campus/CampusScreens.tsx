@@ -34,7 +34,8 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import type { AppError } from '@/i18n/errors';
-import { toggleLike, getPostDetail } from '../../../../shared/api/posts';
+import { emitPostRemoved } from './postRemoved';
+import { toggleLike, getPostDetail, deletePost } from '../../../../shared/api/posts';
 import { toggleConfessionFavorite, toggleConfessionLike, deleteConfession, getConfession } from '../../../../shared/api/confessions';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
@@ -361,6 +362,23 @@ export function CampusDetailScreen({
     else if (router.canGoBack()) router.back();
     else router.replace((kind === 'wall' ? '/?tab=wall' : '/') as never);
   }, [kind, published, router]);
+
+  // 树洞自己的帖子：删除入口在详情页菜单里
+  const ownTreehole = kind !== 'wall' && Boolean(authorId && viewerId && authorId === viewerId);
+  const removeTreeholePost = React.useCallback(async (): Promise<void> => {
+    if (deleteLocked.current || !ownTreehole) return;
+    deleteLocked.current = true;
+    setDeleteOpen(false);
+    try {
+      await deletePost(Number(postId));
+      emitPostRemoved(Number(postId));
+      backToFeed();
+    } catch {
+      toast.show({ message: t('me.posts.delete.failed'), tone: 'danger' });
+    } finally {
+      deleteLocked.current = false;
+    }
+  }, [ownTreehole, postId, backToFeed, toast, t]);
 
   const block = useBlockUser(authorId, post?.author?.nickname || post?.author?.username || '', backToFeed);
 
@@ -777,7 +795,9 @@ export function CampusDetailScreen({
                   : undefined
               }
               deleteAction={
-                kind === 'wall' && isSignedIn && postIdentity === identity && post?.is_mine
+                ownTreehole
+                  ? { label: t('screen.campus.read.delete'), onPress: () => { setMenuOpen(false); setDeleteOpen(true); } }
+                  : kind === 'wall' && isSignedIn && postIdentity === identity && post?.is_mine
                   ? {
                       label: t('screen.campus.read.delete'),
                       disabled: deleteOperation !== null || deleteError === 'login' || deleteError === 'denied',
@@ -835,7 +855,7 @@ export function CampusDetailScreen({
               confirmLabel={t('screen.campus.read.delete')}
               cancelLabel={t('action.cancel')}
               onCancel={() => setDeleteOpen(false)}
-              onConfirm={() => { void removeWallPost(); }}
+              onConfirm={() => { void (ownTreehole ? removeTreeholePost() : removeWallPost()); }}
             />
             <ReportSheet
               visible={actions.comments.report.targetId !== null}

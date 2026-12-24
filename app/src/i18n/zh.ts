@@ -741,6 +741,7 @@ export const zh = {
   'me.posts.delete': '删除',
   'me.posts.delete.title': '删除这条帖子',
   'me.posts.delete.body': '删除后无法恢复',
+  'me.posts.delete.failed': '没能删除，稍后再试',
   'me.posts.delete.confirm': '删除',
   'me.posts.empty.title': '还没有帖子',
   'me.posts.empty.description': '发布后就会出现在这里',

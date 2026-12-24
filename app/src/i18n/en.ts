@@ -733,6 +733,7 @@ export const en: Record<MessageKey, string> = {
   'me.posts.delete': 'Delete',
   'me.posts.delete.title': 'Delete this post',
   'me.posts.delete.body': 'This cannot be undone',
+  'me.posts.delete.failed': 'Could not delete. Try again',
   'me.posts.delete.confirm': 'Delete',
   'me.posts.empty.title': 'No posts yet',
   'me.posts.empty.description': 'Your posts will show up here',

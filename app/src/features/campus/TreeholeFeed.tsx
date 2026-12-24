@@ -11,6 +11,7 @@
  * 滚动位置/筛选仍写 `SecondaryTabStore`（切模块回来位置还在）。
  */
 
+import { onPostRemoved } from './postRemoved';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -266,6 +267,11 @@ function TreeholeFeedData({
     () => client.getQueryData<Snapshot>(key)?.scrollOffset ?? 0
   );
   const [scrollToTopSignal, setScrollToTopSignal] = React.useState(0);
+  React.useEffect(() => onPostRemoved(id => {
+    snapshot.current = { ...snapshot.current, rows: snapshot.current.rows.filter(row => Number(row.id) !== id) };
+    client.setQueryData(key, snapshot.current);
+    setRows(snapshot.current.rows);
+  }), [client, key]);
   const {
     pagination,
     dispatch,
