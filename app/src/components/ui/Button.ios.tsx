@@ -35,9 +35,10 @@ export function Button({
   const spec = VARIANT[variant];
   const spacing = SIZE[size];
   const box = {
-    flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     minHeight: theme.touchTarget, gap: theme.space('space_2'), borderRadius: theme.radius('radius_full'),
-    paddingHorizontal: theme.space(spacing.paddingH), paddingVertical: theme.space(spacing.paddingV),
+    // 无底按钮没有胶囊边，左右少留一点，好与旁边内容对齐
+    paddingHorizontal: theme.space(spec.glass ? spacing.paddingH : 'space_3'), paddingVertical: theme.space(spacing.paddingV),
   } as const;
   const content = (
     <>
@@ -61,7 +62,7 @@ export function Button({
       style={[fullWidth ? { alignSelf: 'stretch' } : null, spec.glass ? null : box, style]}
     >
       {spec.glass
-        ? <Glass tint={spec.tint} fallback={spec.fallback} flat={disabled} interactive={!disabled && !loading} style={box}>{content}</Glass>
+        ? <Glass tint={spec.tint} fallback={spec.fallback} flat={disabled} interactive={!disabled && !loading} style={[box, { flexGrow: 1 }]}>{content}</Glass>
         : content}
     </Pressable>
   );

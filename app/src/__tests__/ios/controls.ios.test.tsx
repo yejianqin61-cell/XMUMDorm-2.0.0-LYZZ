@@ -2,7 +2,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as React from 'react';
-import { ActionSheetIOS, Alert } from 'react-native';
+import { ActionSheetIOS, Alert, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ActionSheet } from '@/components/ui/ActionSheet';
@@ -44,6 +44,12 @@ describe('按钮', () => {
     await view.rerender(themed(<Button label="保存" />));
     expect(screen.queryByTestId('glass')).toBeNull();
     expect(screen.getByText('保存')).toBeTruthy();
+  });
+
+  it('无底的文字按钮不会被撑宽', async () => {
+    await render(themed(<Button testID="b" variant="link" label="跳过" />));
+    expect(screen.queryByTestId('glass')).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId('b').props.style).flexGrow).toBeUndefined();
   });
 
   it('分段控件只有选中项是玻璃，点另一项会切换', async () => {

@@ -89,21 +89,8 @@ jobs:
       - name: 模拟器截图
         if: matrix.target == 'simulator'
         working-directory: app
-        run: |
-          curl -fsSL https://get.maestro.mobile.dev | bash
-          export PATH="$HOME/.maestro/bin:$PATH"
-          DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl boot "$DEVICE" && xcrun simctl bootstatus "$DEVICE" -b
-          xcrun simctl install "$DEVICE" ios/build/Build/Products/Release-iphonesimulator/*.app
-          mkdir -p shots
-          for LOOK in light dark; do
-            xcrun simctl ui "$DEVICE" appearance $LOOK
-            maestro --device "$DEVICE" test -e LOOK=$LOOK tools/ios/screenshots.yaml || true
-            mkdir -p shots-$LOOK && mv shots/* shots-$LOOK/ 2>/dev/null || true
-            xcrun simctl io "$DEVICE" screenshot shots-$LOOK/last.png
-            xcrun simctl uninstall "$DEVICE" com.xmumdorm.app
-            xcrun simctl install "$DEVICE" ios/build/Build/Products/Release-iphonesimulator/*.app
-          done
+        timeout-minutes: 40
+        run: bash tools/ios/screenshots.sh ios/build/Build/Products/Release-iphonesimulator/*.app
       - uses: actions/upload-artifact@v4
         if: matrix.target == 'simulator' && !cancelled()
         with:
