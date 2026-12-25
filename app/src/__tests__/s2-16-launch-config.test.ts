@@ -73,4 +73,12 @@ describe('启动画面配置与令牌一致', () => {
       monochromeImage: './assets/android-icon-monochrome.png',
     });
   });
+
+  it('通知有单色小图标和彩色大图标，图都在', () => {
+    const entry = (appJson.expo.plugins ?? []).find((item) => Array.isArray(item) && item[0] === 'expo-notifications');
+    const options = (Array.isArray(entry) ? entry[1] : {}) as { icon?: string; largeIcon?: string };
+    for (const icon of [options.icon, options.largeIcon]) {
+      expect(fs.existsSync(path.resolve(__dirname, '../..', String(icon)))).toBe(true);
+    }
+  });
 });
