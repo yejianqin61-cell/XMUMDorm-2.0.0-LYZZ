@@ -293,12 +293,12 @@ export const zh = {
   'tools.moodle.value.grading.notGraded': '未评分',
   'tools.moodle.value.grading.unknown': '未知',
   'tools.reminders.class.title': '上课提醒',
-  'tools.reminders.class.body': '课程即将开始',
+  'tools.reminders.class.body': '30 分钟后上课',
   'tools.reminders.class.explanation': '开启通知后，在课程开始前 30 分钟提醒你。',
   'tools.reminders.class.ask': '上课前 30 分钟提醒你？',
   'tools.reminders.todo.body': '还有 30 分钟',
   'tools.reminders.moodle.title': 'Moodle 截止提醒',
-  'tools.reminders.moodle.body': 'Moodle 有任务即将截止',
+  'tools.reminders.moodle.body': 'Moodle · 30 分钟后截止',
   // 提醒点击时目标已不可用（阶段3-04）：一句话说明，不复述技术原因
   'tools.reminders.notice.unavailable': '提醒已失效',
   // 校方系统会话三态（`D27 SchoolSystemCard`；状态**必须可播报且不只靠色块**）──

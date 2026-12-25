@@ -23,7 +23,7 @@ describe('æé†’è½½è· â†’ è·¯ç”±ï¼ˆé˜¶æ®µC-0
     });
     expect(resolveReminderTarget({}, 'owner')).toEqual({
       kind: 'route',
-      href: '/tools/timetable?week=5&course=CS%20101',
+      href: '/tools/timetable?week=5&course=CS%20101&at=2-08:00',
     });
   });
 

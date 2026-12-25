@@ -126,17 +126,19 @@ export function isTargetOpenable(target: NotificationTarget): boolean {
 export function resolveReminderTarget(data: unknown, currentOwner: string | null): ActionResolution {
   if (!currentOwner) return { kind: 'ignore' };
   const payload = data as { dormReminder?: unknown; domain?: unknown; owner?: unknown } | null;
-  if (payload?.dormReminder === 'phase3-v1' && payload.domain === 'todo') {
-    return payload.owner === currentOwner ? { kind: 'route', href: '/tools/todos' as StringHref } : { kind: 'ignore' };
+  if (payload?.dormReminder === 'phase3-v1' && (payload.domain === 'todo' || payload.domain === 'moodle')) {
+    return payload.owner === currentOwner
+      ? { kind: 'route', href: (payload.domain === 'todo' ? '/tools/todos' : '/system/moodle') as StringHref } : { kind: 'ignore' };
   }
   const context = resolveSemesterContext();
   const semester = (context.semester ?? null) as ReminderSemester | null;
   const resolution = resolveClassReminderTarget(data, currentOwner, semester);
   if (resolution.status === 'ignored') return { kind: 'ignore' };
   if (resolution.status === 'unavailable') return { kind: 'unavailable', reason: 'gone' };
-  const { week, courseCode } = (resolution as { status: 'ready'; target: { week: number; courseCode: string } }).target;
+  const { week, courseCode, dayOfWeek, startTime } = (resolution as { status: 'ready';
+    target: { week: number; courseCode: string; dayOfWeek: number; startTime: string } }).target;
   return {
     kind: 'route',
-    href: `/tools/timetable?week=${week}&course=${encodeURIComponent(courseCode)}` as StringHref,
+    href: `/tools/timetable?week=${week}&course=${encodeURIComponent(courseCode)}&at=${dayOfWeek}-${startTime.slice(0, 5)}` as StringHref,
   };
 }

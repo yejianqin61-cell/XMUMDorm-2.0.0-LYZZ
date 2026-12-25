@@ -3,7 +3,9 @@ import type { TimetableWeek } from '../timetable';
 
 export type ClassReminderTarget = { semesterId: string; courseCode: string; date: string; startTime: string };
 export type ClassReminder = { id: string; startsAt: string; fireAt: number; week: number; dayOfWeek: number;
-  target: ClassReminderTarget };
+  target: ClassReminderTarget;
+  /** 通知里要写明是哪节课（所有者 2026-12-25：不能只说「课程即将开始」） */
+  course: { name: string; start: string; end: string | null; venue: string | null } };
 export type ReminderSemester = { id: string; startDate: string; weeks: number };
 const SCHOOL_OFFSET_MS = 8 * 60 * 60 * 1000; // Asia/Kuala_Lumpur, no daylight-saving transition.
 const LEAD_MS = 30 * 60 * 1000;
@@ -36,9 +38,14 @@ export function buildClassReminderPlan(input: { semester: ReminderSemester;
         if (fireAt <= now.getTime()) continue;
         const clock = `${time[1]}:${time[2]}:${time[3] ?? '00'}`;
         const id = ['class', semester.id.trim(), meeting.courseCode.trim(), date, clock].map(encodeURIComponent).join(':');
+        const name = meeting.courseName?.trim() || meeting.courseCode.trim();
+        // 同一节重复出现时取固定的一条，结果不随接口返回顺序变
+        if ((plan.get(id)?.course.name ?? name) < name) continue;
         plan.set(id, { id, startsAt: new Date(startsAt).toISOString(), fireAt: fireAt,
           week: week.week, dayOfWeek: day,
-          target: { semesterId: semester.id.trim(), courseCode: meeting.courseCode.trim(), date, startTime: clock } });
+          target: { semesterId: semester.id.trim(), courseCode: meeting.courseCode.trim(), date, startTime: clock },
+          course: { name, start: `${time[1]}:${time[2]}`,
+            end: /^\d{2}:\d{2}/.exec(meeting.endTime ?? '')?.[0] ?? null, venue: meeting.venue?.trim() || null } });
       }
     }
   }

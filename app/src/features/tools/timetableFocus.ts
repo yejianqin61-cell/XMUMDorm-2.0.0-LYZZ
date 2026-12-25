@@ -35,3 +35,16 @@ export function parseFocusCourse(value: unknown): string | null {
   const code = text.trim();
   return code === '' ? null : code;
 }
+
+/** 从上课提醒点进来：`5-15:00` = 周五 15:00 那节，用来直接打开那节课。 */
+export function parseFocusAt(value: unknown): string | null {
+  const text = Array.isArray(value) ? value[0] : value;
+  return typeof text === 'string' && /^[1-7]-([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : null;
+}
+
+/** 找出提醒指的那一节；课表改过、找不到就返回 null（只停在那一周，⛔ 不开错课）。 */
+export function focusMeeting(week: TimetableWeek | null, courseCode: string | null, at: string | null): TimetableMeeting | null {
+  if (!week || !courseCode || !at) return null;
+  const day = Number(at.slice(0, 1)), start = at.slice(2);
+  return (week.days[day] ?? []).find((meeting) => meeting.courseCode.trim() === courseCode && (meeting.startTime ?? '').slice(0, 5) === start) ?? null;
+}

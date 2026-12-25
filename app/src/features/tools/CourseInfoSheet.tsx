@@ -85,7 +85,9 @@ export function CourseInfoSheet({
     ? t(`weekday.${meeting.dayOfWeek}` as MessageKey)
     : '';
   /** 本周其他时段（⛔ 不把正在看的这节再列一遍） */
-  const others = occurrences.filter((item) => item !== meeting);
+  // 按内容比：后台刷新后是新对象，按引用比会把当前这节又列一遍
+  const others = occurrences.filter((item) => item.dayOfWeek !== meeting.dayOfWeek
+    || item.startTime !== meeting.startTime || item.venue !== meeting.venue);
 
   return (
     <BottomSheet

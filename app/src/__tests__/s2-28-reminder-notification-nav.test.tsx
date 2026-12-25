@@ -9,8 +9,9 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/features/auth/session', () => ({
-  useSession: () => ({ identifier: mockOwner }),
+  useSession: () => ({ status: mockStatus, identifier: 'someone@example.com' }),
 }));
+jest.mock('@/features/tools/cacheIdentity', () => ({ timetableIdentity: () => ({ scope: mockScope, epoch: 1 }) }));
 
 jest.mock('expo-notifications', () => ({
   getLastNotificationResponseAsync: jest.fn(),
@@ -21,6 +22,7 @@ jest.mock('@/features/mailbox/targets', () => ({
   resolveReminderTarget: jest.fn(),
 }));
 
+import * as React from 'react';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { act, waitFor } from '@testing-library/react-native';
@@ -31,7 +33,8 @@ import { ReminderNotificationHost } from '@/features/notifications/ReminderNotif
 import { resolveReminderTarget } from '@/features/mailbox/targets';
 
 const mockPush = jest.fn();
-let mockOwner: string | null = 'owner-1';
+let mockStatus = 'signedIn';
+let mockScope = 'user:7:semester:2026-09';
 let listener: ((response: unknown) => void) | null = null;
 const remove = jest.fn();
 
@@ -42,7 +45,8 @@ const mockedResolve = resolveReminderTarget as jest.MockedFunction<typeof resolv
 
 beforeEach(() => {
   mockPush.mockClear();
-  mockOwner = 'owner-1';
+  mockStatus = 'signedIn';
+  mockScope = 'user:7:semester:2026-09';
   listener = null;
   remove.mockClear();
   mockedLast.mockReset().mockResolvedValue(null);
@@ -58,13 +62,25 @@ describe('提醒通知导航宿主（阶段C-02）', () => {
     await renderApp(<ReminderNotificationHost />);
     await waitFor(() => expect(listener).not.toBeNull());
     await act(async () => listener?.(responseFor({ domain: 'class' })));
-    expect(mockedResolve).toHaveBeenCalledWith({ domain: 'class' }, 'owner-1');
+    expect(mockedResolve).toHaveBeenCalledWith({ domain: 'class' }, 'user:7');
     expect(mockPush).toHaveBeenCalledWith('/tools/timetable?week=5&course=CS101');
   });
 
   it('冷启动取到上次响应：同样跳转一次', async () => {
     mockedLast.mockResolvedValue(responseFor({ domain: 'class' }));
     await renderApp(<ReminderNotificationHost />);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+  });
+
+  it('登录态恢复之前的冷启动点击不丢：恢复后照样跳转', async () => {
+    mockStatus = 'restoring';
+    mockedLast.mockResolvedValue(responseFor({ domain: 'class' }));
+    let refresh!: () => void;
+    const Harness = () => { const [, tick] = React.useState(0); refresh = () => tick((n) => n + 1); return <ReminderNotificationHost key="host" />; };
+    await renderApp(<Harness />);
+    expect(mockedResolve).not.toHaveBeenCalled();
+    mockStatus = 'signedIn';
+    await act(async () => refresh());
     await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
   });
 

@@ -29,7 +29,7 @@ import { refreshClassReminders } from './reminders/native';
 import { CourseInfoSheet } from './CourseInfoSheet';
 import { timetableIdentity } from './cacheIdentity';
 import { shouldHighlightToday, todayWeekday, useTimetableWeek, type TimetableMeeting, type TimetableWeek } from './timetable'
-import { focusCourseWeekday } from './timetableFocus';;
+import { focusCourseWeekday, focusMeeting } from './timetableFocus';
 import { toToolsError } from './requestError';
 import {
   FALLBACK_COURSE_ACCENT,
@@ -91,21 +91,24 @@ function WeekSwitcher({ value, totalWeeks, current, range, onChange }: {
 }
 
 /** The navigation/UI owner supplies the existing P11 renderer with its extended inputs. */
-export function TimetableScreen({ renderGrid, initialWeek = null, focusCourseCode = null }: {
+export function TimetableScreen({ renderGrid, initialWeek = null, focusCourseCode = null, focusAt = null }: {
   renderGrid: (props: TimetableRenderProps) => React.ReactNode;
   /** 阶段C-03：通知/深链带进来的周次（非法由路由层过滤） */
   initialWeek?: number | null;
   /** 阶段C-03：要标出的课程码（只用于高亮那天，不选课、不弹详情） */
   focusCourseCode?: string | null;
+  /** 从上课提醒点进来的那一节（`5-15:00`）：载入后直接打开它的弹窗 */
+  focusAt?: string | null;
 }): React.ReactElement {
   useSession();
-  return <OwnedTimetableScreen key={timetableIdentity().epoch} renderGrid={renderGrid} initialWeek={initialWeek} focusCourseCode={focusCourseCode} />;
+  return <OwnedTimetableScreen key={timetableIdentity().epoch} renderGrid={renderGrid} initialWeek={initialWeek} focusCourseCode={focusCourseCode} focusAt={focusAt} />;
 }
 
-function OwnedTimetableScreen({ renderGrid, initialWeek, focusCourseCode }: {
+function OwnedTimetableScreen({ renderGrid, initialWeek, focusCourseCode, focusAt }: {
   renderGrid: (props: TimetableRenderProps) => React.ReactNode;
   initialWeek: number | null;
   focusCourseCode: string | null;
+  focusAt: string | null;
 }): React.ReactElement {
   const theme = useTheme();
   const { t, locale } = useI18n();
@@ -200,7 +203,8 @@ function OwnedTimetableScreen({ renderGrid, initialWeek, focusCourseCode }: {
   const highlight = shouldHighlightToday(week, shown?.currentWeek ?? null) ? todayWeekday() : null;
   // 阶段C-03：有定位课程时优先标出它所在的那天（仅当正在显示它所在的那一周）
   const focusWeekday = shown === null ? null : focusCourseWeekday(shown, focusCourseCode);
-  const resolvedHighlight = focusWeekday ?? highlight;
+  // 圆点表示「今天」：本周永远标今天，只有看别的周时才用它指出那节课在哪天
+  const resolvedHighlight = highlight ?? focusWeekday;
   // 当前时间线每分钟走一次
   const [, setTick] = React.useState(0);
   React.useEffect(() => {
@@ -231,6 +235,15 @@ function OwnedTimetableScreen({ renderGrid, initialWeek, focusCourseCode }: {
     if (shown.previousSunday?.includes(selected)) list.push(selected);
     return list;
   }, [selected, shown]);
+  // 每次点提醒只自动打开一次；用户关掉之后不再弹
+  const openedFocus = React.useRef<string | null>(null);
+  const focused = week === initialWeek ? focusMeeting(shown, focusCourseCode, focusAt) : null;
+  React.useEffect(() => {
+    const key = `${initialWeek}:${focusCourseCode}:${focusAt}`;
+    if (focused === null || openedFocus.current === key) return;
+    openedFocus.current = key;
+    setSelected(focused);
+  }, [focused, initialWeek, focusCourseCode, focusAt]);
   const closeSheet = React.useCallback(() => setSelected(null), []);
   return <Screen titleKey="tools.timetable" bottomMode="own" testID="screen-phase3-timetable" {...badge}
     topBarActions={<IconButton testID="timetable-refresh" Icon={RefreshCw} accessibilityLabel={t('action.refresh')} onPress={timetable.reload} />}>

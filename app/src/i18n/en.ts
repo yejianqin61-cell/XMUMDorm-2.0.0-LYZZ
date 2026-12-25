@@ -289,12 +289,12 @@ export const en: Record<MessageKey, string> = {
   'tools.moodle.value.grading.notGraded': 'Not graded',
   'tools.moodle.value.grading.unknown': 'Unknown',
   'tools.reminders.class.title': 'Class reminder',
-  'tools.reminders.class.body': 'Your class starts soon',
+  'tools.reminders.class.body': 'starts in 30 min',
   'tools.reminders.class.explanation': 'Enable notifications to get a reminder 30 minutes before each class.',
   'tools.reminders.class.ask': 'Remind you 30 minutes before class?',
   'tools.reminders.todo.body': 'Due in 30 minutes',
   'tools.reminders.moodle.title': 'Moodle deadline',
-  'tools.reminders.moodle.body': 'A Moodle deadline is coming up',
+  'tools.reminders.moodle.body': 'Moodle · due in 30 min',
   // Reminder tapped but its target is gone (phase 3-04)
   'tools.reminders.notice.unavailable': 'This reminder is no longer available',
   // School-system session states (D27; states must be announced, not colour-only)

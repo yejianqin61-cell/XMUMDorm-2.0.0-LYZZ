@@ -33,7 +33,7 @@ describe('提醒载荷 → 统一结论（阶段3）', () => {
     resolver.mockReturnValue(ready);
     expect(resolveReminderTarget({}, 'owner')).toEqual({
       kind: 'route',
-      href: '/tools/timetable?week=5&course=CS%20101',
+      href: '/tools/timetable?week=5&course=CS%20101&at=2-08:00',
     });
   });
 

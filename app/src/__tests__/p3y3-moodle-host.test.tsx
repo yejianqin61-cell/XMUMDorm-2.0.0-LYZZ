@@ -78,7 +78,7 @@ it('p3y3 workspace closes login sync details original and reminder callbacks', a
   await core('events', { events: [], firstId: null, lastId: null });
   // 空尾页只是分页结束，已读到的截止还在这一段里
   expect(view.getByText('Deadline')).toBeTruthy();
-  expect(onPlan).toHaveBeenLastCalledWith([{ id: 'moodle:1:5', fireAt: now + 86400000 - 1800000 }]);
+  expect(onPlan).toHaveBeenLastCalledWith([{ id: 'moodle:1:5', fireAt: now + 86400000 - 1800000, title: 'Announcements' }]);
   await fireEvent.press(view.getByTestId('moodle-module-101'));
   const id = requestId('detail');
   const detail = { kind: 'forum', courseId: 1, moduleId: 101, url: moduleUrl, description: '',
