@@ -30,7 +30,7 @@ export const WALL_TEXT_BOX: Record<WallTemplateId, { x: number; top: number; bot
   grid: { x: 0.09, top: 0.1, bottom: 0.1 },
   mark: { x: 0.08, top: 0.1, bottom: 0.1 },
   memo: { x: 0.09, top: 0.18, bottom: 0.08 },
-  quote: { x: 0.12, top: 0.32, bottom: 0.1 },
+  quote: { x: 0.12, top: 0.3, bottom: 0.1 },
   chat: { x: 0.16, top: 0.17, bottom: 0.17 },
   ticket: { x: 0.17, top: 0.2, bottom: 0.2 },
 };

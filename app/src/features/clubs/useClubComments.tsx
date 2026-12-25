@@ -18,8 +18,10 @@ import {
   getClubActivityComments,
   getClubPostComments,
 } from '../../../../shared/api/clubs';
+import { getTrendingPostComments, postTrendingPostComment } from '../../../../shared/api/square';
 
-type ClubCommentTarget = 'activity' | 'post';
+/** `topic` = 热搜讨论：评论的数据形状和社团一样，界面共用 */
+type ClubCommentTarget = 'activity' | 'post' | 'topic';
 type RawComment = {
   id?: unknown;
   content?: unknown;
@@ -108,7 +110,7 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
     try {
       const value = await (target === 'activity'
         ? getClubActivityComments(targetId)
-        : getClubPostComments(targetId));
+        : target === 'topic' ? getTrendingPostComments(targetId) : getClubPostComments(targetId));
       if (request !== epoch.current) return;
       setNodes(readNodes(value, locale));
       dispatch({ type: 'append:success', hasMore: false });
@@ -152,10 +154,18 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
       const payload = parent ? { content, parent_id: Number(parent.id) } : { content };
       const value = await (target === 'activity'
         ? createClubActivityComment(targetId, payload)
-        : createClubPostComment(targetId, payload));
+        : target === 'topic' ? postTrendingPostComment(targetId, payload) : createClubPostComment(targetId, payload));
       if (request !== epoch.current) return;
-      const node = readNode(value, parent ? Number(parent.id) : null, locale);
-      setNodes((current) => current.some((item) => item.id === node.id) ? current : [...current, node]);
+      if (target === 'topic') {
+        // 热搜接口只回 id，作者和时间要重读；重读失败也算发出去了，⛔ 不提示重发
+        const fresh = await getTrendingPostComments(targetId).then((rows: unknown) => readNodes(rows, locale)).catch(() => null);
+        if (request !== epoch.current) return;
+        if (fresh) setNodes(fresh);
+        else dispatch({ type: 'append:failure', error: { kind: 'unknown' } });
+      } else {
+        const node = readNode(value, parent ? Number(parent.id) : null, locale);
+        setNodes((current) => current.some((item) => item.id === node.id) ? current : [...current, node]);
+      }
       if (draftRef.current === originalDraft && replyRef.current?.id === parent?.id) {
         setDraft('');
         setReply(null);
@@ -173,7 +183,7 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
         setSending(false);
       }
     }
-  }, [session, target, targetId, login.ask]);
+  }, [session, target, targetId, login.ask, dispatch, locale]);
 
   const body = (
     <>

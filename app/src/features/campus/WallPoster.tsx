@@ -70,9 +70,6 @@ export function WallPoster({ content, posterStyle, width, page = 0, testID, ref 
         <View style={{ position: 'absolute', top: 0, start: 0, end: 0, height: at(0.13), backgroundColor: theme.color[posterToken(colorId, 'accent')].value }} />
         <Lines width={width} height={height} color={color('line')} d={rulePath(width, height, at(box.top), lineHeight, at(box.x))} />
       </> : null}
-      {layoutId === 'quote' ? (
-        <Text allowFontScaling={false} style={{ position: 'absolute', start: at(box.x - 0.02), top: at(0.12), color: color('accent'), fontFamily: SERIF, fontSize: at(0.36), lineHeight: at(0.4), includeFontPadding: false }}>“</Text>
-      ) : null}
       {onPaper ? (
         <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: at(0.08) }}>
           <View style={{
@@ -87,9 +84,17 @@ export function WallPoster({ content, posterStyle, width, page = 0, testID, ref 
         </View>
       ) : (
         <View style={{
-          flex: 1, justifyContent: layoutId === 'memo' || layoutId === 'quote' ? 'flex-start' : 'center',
-          paddingHorizontal: at(box.x), paddingTop: at(box.top), paddingBottom: at(box.bottom),
-        }}>{text}</View>
+          flex: 1, justifyContent: layoutId === 'memo' ? 'flex-start' : 'center',
+          paddingHorizontal: at(box.x), paddingTop: at(layoutId === 'memo' ? box.top : box.bottom), paddingBottom: at(box.bottom),
+        }}>
+          {layoutId === 'quote' ? (
+            // 字形上半截是引号、下半截是空的，只留上半截的高度
+            <View style={{ height: at(box.top - box.bottom), overflow: 'hidden' }}>
+              <Text allowFontScaling={false} style={{ color: color('accent'), fontFamily: SERIF, fontSize: at(0.36), lineHeight: at(0.42), includeFontPadding: false }}>“</Text>
+            </View>
+          ) : null}
+          {text}
+        </View>
       )}
     </View>
   );

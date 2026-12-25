@@ -40,7 +40,7 @@ describe('逐类型落点', () => {
     expect(resolveTarget(target(type))).toEqual({ kind: 'route', href });
   });
 
-  it.each(['campus_post', 'trending_post', 'announcement', 'campus_news'])(
+  it.each(['campus_post', 'announcement', 'campus_news'])(
     '%s 还没有 App 页面：只说明，不猜路径', (type) => {
       expect(resolveTarget(target(type)).kind).toBe('pending');
     });
