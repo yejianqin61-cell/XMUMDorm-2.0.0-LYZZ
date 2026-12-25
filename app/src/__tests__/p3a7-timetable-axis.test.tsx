@@ -9,6 +9,7 @@ import * as React from 'react';
 
 import { renderApp } from './helpers/renderApp';
 import { TimetableGrid } from '@/proto/P11';
+import { dayAgenda } from '@/features/tools/DayAgenda';
 import { normalizeTimetableWeek } from '@/features/tools/timetable';
 import {
   TIMETABLE_AXIS_HOURS,
@@ -142,11 +143,11 @@ describe('P3A7 时间轴渲染', () => {
     expect(view.getByTestId('grid-card-SUN-continuation')).toBeTruthy();
     expect(view.getByTestId('grid-hour-0')).toBeTruthy();
   });
-  it('没课的周也画完整 08:00–21:00 刻度', async () => {
+  it('没课的周也画出 09:00–17:00 的空网格', async () => {
     const view = await renderApp(<TimetableGrid testID="grid" week={week({})} />);
-    expect(view.getAllByTestId(/^grid-hour-/)).toHaveLength(14); // 08…21 共 14 个整点刻度
-    expect(view.getByTestId('grid-hour-8')).toBeTruthy();
-    expect(view.getByTestId('grid-hour-21')).toBeTruthy();
+    expect(view.getAllByTestId(/^grid-hour-/)).toHaveLength(9); // 09…17
+    expect(view.queryByTestId('grid-hour-8')).toBeNull();
+    expect(view.getByTestId('grid-hour-17')).toBeTruthy();
     expect(view.queryByTestId('grid-card-G0173')).toBeNull();
   });
 
@@ -157,11 +158,18 @@ describe('P3A7 时间轴渲染', () => {
         week={week({ 1: [meeting(), meeting({ course_code: 'BSC130', start_time: '10:00', end_time: '12:00' })] })}
       />
     );
-    // 渲染端一小时格高 = 40dp（令牌相加），卡片上下各留 2dp
+    // 渲染端一小时格高 = 56dp（令牌相加），卡片上下各留 2dp
     const first = flattenStyle(view.getByTestId('grid-card-G0173').props.style);
     const second = flattenStyle(view.getByTestId('grid-card-BSC130').props.style);
     expect(first.top).toBe(2);
-    expect(second.top).toBe(82);
-    expect(first.height).toBe(76);
+    expect(second.top).toBe(114);
+    expect(first.height).toBe(108);
+  });
+});
+
+describe('日视图', () => {
+  it('按时间排好，并算出课与课之间的空档', () => {
+    const rows = dayAgenda([parsedMeeting({ startTime: '15:00', endTime: '17:00' }), parsedMeeting({ startTime: '11:00', endTime: '12:00' })]);
+    expect(rows.map((row) => [row.meeting.startTime, row.gapBefore])).toEqual([['11:00', 0], ['15:00', 180]]);
   });
 });

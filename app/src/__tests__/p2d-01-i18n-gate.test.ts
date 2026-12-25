@@ -33,6 +33,9 @@ const REGISTERED_CAST_FILES: readonly string[] = [
   path.join('app', 'tools', 'schedule-import.tsx'),
   path.join('features', 'mailbox', 'MailboxScreen.tsx'),
   path.join('features', 'guides', 'GuidesScreens.tsx'),
+  // 星期 1..7（TC-P2D-01-2A 已逐个核对）
+  path.join('features', 'tools', 'DayAgenda.tsx'),
+  path.join('features', 'tools', 'ToolsDashboard.tsx'),
 ];
 
 const walk = (dir: string, out: string[] = []): string[] => {

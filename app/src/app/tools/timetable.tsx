@@ -26,6 +26,8 @@ export default function TimetableRoute(): React.ReactElement {
         highlightWeekday={props.highlightWeekday}
         onPressMeeting={props.onPressMeeting}
         nowMinutes={props.nowMinutes}
+        nowWeekday={props.nowWeekday}
+        dayNumbers={props.dayNumbers}
       />
     )}
   />;

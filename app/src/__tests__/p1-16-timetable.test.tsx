@@ -310,19 +310,19 @@ describe('TC-P1-16-7A · T-02 页面', () => {
     api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...WEEK_PAYLOAD, week }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
-    expect(view.getByTestId('timetable-week-numbers')).toBeTruthy();
-    // issue 181：横滑周次条取代左右箭头
-    expect(view.queryByTestId('timetable-prev')).toBeNull();
-    expect(view.queryByTestId('timetable-next')).toBeNull();
+    // 所有者 2026-12-25：左右箭头 + 「第几周」取代一排周次数字
+    expect(view.getByTestId('timetable-prev')).toBeTruthy();
+    expect(view.getByTestId('timetable-next')).toBeTruthy();
+    expect(view.getByTestId('timetable-mode')).toBeTruthy();
   });
 
-  it('空周 → **仍画 08:00–21:00 时间轴**，并给"去导入"（⛔ 不留死屏、不拿空态替换网格）', async () => {
+  it('空周 → **仍画空时间轴**，并给"去导入"（⛔ 不留死屏、不拿空态替换网格）', async () => {
     api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...WEEK_PAYLOAD, week, days: {} }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
     // 没有课也要有空时间轴
-    expect(view.getByTestId('timetable-grid-hour-8')).toBeTruthy();
-    expect(view.getByTestId('timetable-grid-hour-21')).toBeTruthy();
+    expect(view.getByTestId('timetable-grid-hour-9')).toBeTruthy();
+    expect(view.getByTestId('timetable-grid-hour-17')).toBeTruthy();
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('timetable-import'));
     expect(routerState.pushed).toContainEqual({ pathname: '/system/[id]', params: { id: 'ac' } });

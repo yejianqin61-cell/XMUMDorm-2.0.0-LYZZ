@@ -1,10 +1,14 @@
 import * as React from 'react';
-import { AppState, ScrollView, View } from 'react-native';
+import { AppState, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
-import { clampWeek, currentTeachingWeek, FALLBACK_TOTAL_WEEKS } from '../../../../shared/config/semesters';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
+import { formatWhen } from '@/shared/time';
+import { DayAgenda } from './DayAgenda';
+import { addDaysYmd, clampWeek, currentTeachingWeek, FALLBACK_TOTAL_WEEKS, resolveSemesterContext, weekDateRange } from '../../../../shared/config/semesters';
 import { getScheduleWeek } from '../../../../shared/api/schedule';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -45,6 +49,10 @@ export type TimetableRenderProps = {
   testID: string;
   /** 当前时间（学校时区的分钟数）；翻到别的周时为 `null` */
   nowMinutes: number | null;
+  /** 今天是周几；翻到别的周时为 `null` */
+  nowWeekday: number | null;
+  /** 每列的日期；假期等查不到学期时为空 */
+  dayNumbers: Readonly<Record<number, number>>;
 };
 
 let firstPermissionRequest: Promise<NotificationPermission> | null = null;
@@ -62,81 +70,45 @@ function requestFirstTimetablePermission(): Promise<NotificationPermission> {
   return firstPermissionRequest;
 }
 
-/** 让某一周居中需要滚到哪（纯函数）；量不到视口或内容宽时退回该项左缘。 */
-export function weekScrollOffset(item: { x: number; width: number }, viewport: number, content: number): number {
-  if (viewport <= 0 || content <= 0) return item.x;
-  return Math.max(0, Math.min(item.x + item.width / 2 - viewport / 2, content - viewport));
-}
-
-function WeekNumbers({ value, totalWeeks, onChange, legacyControls }: { value: number; totalWeeks: number; onChange: (value: number) => void; legacyControls: boolean }) {
+/** 翻周：第几周 + 日期范围；不在本周时给一个「回到本周」 */
+function WeekSwitcher({ value, totalWeeks, current, range, onChange }: {
+  value: number; totalWeeks: number; current: number | null; range: string; onChange: (value: number) => void;
+}) {
   const theme = useTheme();
   const { t } = useI18n();
-  const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const items = React.useRef<Record<number, { x: number; width: number }>>({});
-  const viewport = React.useRef(0);
-  const content = React.useRef(0);
-  // 选中周居中，两端不越界（issue 181：原先顶到最左，末几周只剩两个数字和一片空白）
-  const reveal = React.useCallback((week: number) => {
-    const item = items.current[week];
-    if (!item) return;
-    scroll.current?.scrollTo({ x: weekScrollOffset(item, viewport.current, content.current), animated: !theme.reduceMotion });
-  }, [theme.reduceMotion]);
-  React.useEffect(() => { reveal(value); }, [value, reveal]);
-  return <View testID={legacyControls ? 'timetable-weeks' : undefined}><ScrollView testID="timetable-week-numbers" ref={scroll} horizontal showsHorizontalScrollIndicator={false}
-    onLayout={(event) => { viewport.current = event.nativeEvent.layout.width; reveal(value); }}
-    onContentSizeChange={(width) => { content.current = width; reveal(value); }}
-    contentContainerStyle={{ gap: theme.space('space_2'), paddingVertical: theme.space('space_1') }}>
-      {Array.from({ length: totalWeeks }, (_, index) => index + 1).map((week) => {
-        const selected = week === value;
-        return <View key={week}
-          onLayout={(event) => {
-            const { x, width } = event.nativeEvent.layout;
-            items.current[week] = { x, width };
-            if (selected) reveal(week);
-          }}>
-          <Pressable testID={`week-number-${week}`} accessibilityLabel={t('timetable.weekLabel', { n: week })}
-            selected={selected} onPress={() => onChange(week)}>
-            {/* 周次胶囊：选中 = 品牌填充 + 反白字，未选中 = 下沉底 + 次要字（两对都过对比度门） */}
-            <View style={{
-              minWidth: theme.space('space_8'),
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingVertical: theme.space('space_1'),
-              paddingHorizontal: theme.space('space_2'),
-              borderRadius: theme.radius('radius_full'),
-              backgroundColor: theme.color[selected ? 'action-primary' : 'bg-sunken'].value,
-            }}>
-              <Text role="label" emphasis={selected ? 'strong' : 'regular'}
-                colorToken={selected ? 'text-on-fill' : 'text-secondary'}>{String(week)}</Text>
-            </View>
-          </Pressable>
-        </View>;
-      })}
-    </ScrollView></View>;
+  return <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+    <IconButton testID="timetable-prev" Icon={ChevronLeft} accessibilityLabel={t('timetable.prevWeek')} disabled={value <= 1}
+      onPress={() => onChange(clampWeek(value - 1, totalWeeks))} />
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <Text testID="timetable-week-title" role="body" emphasis="strong" colorToken="text-primary" numberOfLines={1}>{t('timetable.weekLabel', { n: value })}</Text>
+      {current !== null && current !== value
+        ? <Button testID="timetable-back-current" label={t('timetable.backToCurrent')} variant="link" size="small" onPress={() => onChange(current)} />
+        : range ? <Text role="caption" colorToken="text-secondary" numberOfLines={1}>{range}</Text> : null}
+    </View>
+    <IconButton testID="timetable-next" Icon={ChevronRight} accessibilityLabel={t('timetable.nextWeek')} disabled={value >= totalWeeks}
+      onPress={() => onChange(clampWeek(value + 1, totalWeeks))} />
+  </View>;
 }
 
 /** The navigation/UI owner supplies the existing P11 renderer with its extended inputs. */
-export function TimetableScreen({ renderGrid, legacyControls = false, initialWeek = null, focusCourseCode = null }: {
+export function TimetableScreen({ renderGrid, initialWeek = null, focusCourseCode = null }: {
   renderGrid: (props: TimetableRenderProps) => React.ReactNode;
-  legacyControls?: boolean;
   /** 阶段C-03：通知/深链带进来的周次（非法由路由层过滤） */
   initialWeek?: number | null;
   /** 阶段C-03：要标出的课程码（只用于高亮那天，不选课、不弹详情） */
   focusCourseCode?: string | null;
 }): React.ReactElement {
   useSession();
-  return <OwnedTimetableScreen key={timetableIdentity().epoch} renderGrid={renderGrid} legacyControls={legacyControls}
-    initialWeek={initialWeek} focusCourseCode={focusCourseCode} />;
+  return <OwnedTimetableScreen key={timetableIdentity().epoch} renderGrid={renderGrid} initialWeek={initialWeek} focusCourseCode={focusCourseCode} />;
 }
 
-function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCourseCode }: {
+function OwnedTimetableScreen({ renderGrid, initialWeek, focusCourseCode }: {
   renderGrid: (props: TimetableRenderProps) => React.ReactNode;
-  legacyControls: boolean;
   initialWeek: number | null;
   focusCourseCode: string | null;
 }): React.ReactElement {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const badge = useMailboxBadge();
   const session = useSession();
@@ -236,6 +208,16 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
     return () => clearInterval(timer);
   }, []);
   const nowMinutes = highlight === null ? null : schoolClockMinutes(new Date());
+  const [mode, setMode] = React.useState<'week' | 'day'>('week');
+  const [day, setDay] = React.useState(() => todayWeekday() ?? 1);
+  const currentWeek = shown?.currentWeek ?? currentTeachingWeek() ?? null;
+  const range = weekDateRange(resolveSemesterContext().semester, week) as { start: string; end: string } | null;
+  const dayNumbers = React.useMemo(() => {
+    const map: Record<number, number> = {};
+    for (let item = 1; range && item <= 7; item += 1) map[item] = Number(String(addDaysYmd(range.start, item - 1)).slice(8));
+    return map;
+  }, [range?.start]);
+  const isEmpty = shown !== null && Object.values(shown.days).every((meetings) => (meetings ?? []).length === 0);
   // 选中课程在本周的全部时段（同一 courseCode，跨天/跨时段）
   const occurrences = React.useMemo(() => {
     if (selected === null || shown === null) return [];
@@ -250,7 +232,8 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
     return list;
   }, [selected, shown]);
   const closeSheet = React.useCallback(() => setSelected(null), []);
-  return <Screen titleKey="tools.timetable" bottomMode="own" testID="screen-phase3-timetable" {...badge}>
+  return <Screen titleKey="tools.timetable" bottomMode="own" testID="screen-phase3-timetable" {...badge}
+    topBarActions={<IconButton testID="timetable-refresh" Icon={RefreshCw} accessibilityLabel={t('action.refresh')} onPress={timetable.reload} />}>
     <View style={{ flex: 1, padding: theme.space('space_4'), gap: theme.space('space_3') }}>
       {permission === 'granted' && reminderStatus ? <View style={{ gap: theme.space('space_1') }}>
         <Text role="body">{t(reminderStatus === 'failed' ? 'tools.moodle.reminders.failed'
@@ -259,20 +242,22 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
           onPress={() => { void refreshReminders(); }} />
       </View> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
-        {legacyControls ? <IconButton testID="timetable-prev" Icon={ChevronLeft} accessibilityLabel={t('timetable.prevWeek')}
-          onPress={() => selectWeek(clampWeek(week - 1, totalWeeks))} /> : null}
-        <View style={{ flex: 1 }}><WeekNumbers value={week} totalWeeks={totalWeeks} onChange={selectWeek} legacyControls={legacyControls} /></View>
-        {legacyControls ? <IconButton testID="timetable-next" Icon={ChevronRight} accessibilityLabel={t('timetable.nextWeek')}
-          onPress={() => selectWeek(clampWeek(week + 1, totalWeeks))} /> : null}
+        <WeekSwitcher value={week} totalWeeks={totalWeeks} current={currentWeek} onChange={selectWeek}
+          range={range ? `${formatWhen(range.start, locale, { dateOnly: true })} – ${formatWhen(range.end, locale, { dateOnly: true })}` : ''} />
+        <SegmentedControl testID="timetable-mode" value={mode} onChange={(next) => setMode(next === 'day' ? 'day' : 'week')}
+          style={{ width: theme.space('space_12') * 2 + theme.space('space_6') }}
+          options={[{ value: 'week', label: t('timetable.mode.week') }, { value: 'day', label: t('timetable.mode.day') }]} />
       </View>
       {timetable.source === 'cache' ? <OfflineBanner testID="timetable-stale" variant="stale" message={t('timetable.stale')} actionLabel={t('action.refresh')} onAction={timetable.reload} /> : null}
       {timetable.loading && !shown ? <LoadingState testID="timetable-loading" /> : timetable.error && !shown ?
         <ErrorState testID="timetable-error" error={timetable.error} onAction={timetable.reload} /> : shown === null ? null :
-        // 2026-10-18：即使这周没课也**画完整时间轴**（08:00–21:00 空着），不再用空态替换网格
-          <View style={{ flex: 1 }}>{renderGrid({ week: shown, visibleWeekdays: visibleTimetableWeekdays(shown),
-            getCourseAccent: resolveAccent, highlightWeekday: resolvedHighlight, testID: 'timetable-grid',
-            onPressMeeting: setSelected, nowMinutes,
-          })}</View>}
+        mode === 'day'
+          ? <DayAgenda week={shown} day={day} dayNumbers={dayNumbers} today={highlight} nowMinutes={nowMinutes}
+              getCourseAccent={resolveAccent} onSelectDay={setDay} onPressMeeting={setSelected} />
+          : <View style={{ flex: 1 }}>{renderGrid({ week: shown, visibleWeekdays: visibleTimetableWeekdays(shown),
+              getCourseAccent: resolveAccent, highlightWeekday: resolvedHighlight, testID: 'timetable-grid',
+              onPressMeeting: setSelected, nowMinutes, nowWeekday: highlight, dayNumbers,
+            })}</View>}
       {/* 提醒卡放在网格下面（原型 Timetable）；游客看到「去登录」时不画 */}
       {permission !== null && permission !== 'granted' && !(timetable.error?.kind === 'signin' && !shown) ?
         <Surface rounded="radius_large" padding="space_3" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: theme.space('space_2') }}>
@@ -287,19 +272,9 @@ function OwnedTimetableScreen({ renderGrid, legacyControls, initialWeek, focusCo
             label={t('me.settings.notifications.openSettings')}
             onPress={() => { void notificationPermission.openSettings(); }} /> : null}
         </Surface> : null}
-      {/* 底部：本周没课时引导去教务 AC（导入的唯一入口）；刷新常驻 */}
-      <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
-        {shown !== null && Object.values(shown.days).every((meetings) => (meetings ?? []).length === 0) ? (
-          <View style={{ flex: 1 }}>
-            <Button testID="timetable-import" label={t('timetable.importFromAc')} variant="primary"
-              onPress={() => router.push({ pathname: '/system/[id]', params: { id: 'ac' } })} />
-          </View>
-        ) : null}
-        <View style={{ flex: 1 }}>
-          <Button testID="timetable-refresh" label={t('action.refresh')} variant="ghost"
-            onPress={timetable.reload} />
-        </View>
-      </View>
+      {/* 本周没课时引导去教务 AC（导入的唯一入口） */}
+      {isEmpty ? <Button testID="timetable-import" label={t('timetable.importFromAc')} variant="primary"
+        onPress={() => router.push({ pathname: '/system/[id]', params: { id: 'ac' } })} /> : null}
     </View>
     {selected !== null ? (
       <TimetableSheetHost

@@ -48,6 +48,8 @@ export type TextProps = {
    * （容器高度固定），其余角色**不设上限**（长文应当能无限放大）。
    */
   maxFontSizeMultiplier?: number;
+  /** 窄列里的长英文单词断开时带连字符（课表格子） */
+  hyphenate?: boolean;
   children?: React.ReactNode;
   style?: StyleProp<TextStyle>;
   testID?: string;
@@ -72,6 +74,7 @@ export function Text({
   align,
   numberOfLines,
   maxFontSizeMultiplier,
+  hyphenate = false,
   children,
   style,
   testID,
@@ -102,6 +105,7 @@ export function Text({
       allowFontScaling
       maxFontSizeMultiplier={scaleCap}
       onTextLayout={onTextLayout}
+      {...(hyphenate ? { android_hyphenationFrequency: 'full' as const } : null)}
       style={[
         {
           color: token?.value,

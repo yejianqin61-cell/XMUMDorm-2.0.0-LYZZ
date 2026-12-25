@@ -8,14 +8,18 @@
  *   - 本文件只负责**课程字段怎么排**；数据全部来自已加载的本周课表，⛔ 不新增取数。
  *
  * 字段口径（`TimetableMeeting` 能给的就这些，⛔ 不编造没有的字段）：
- *   课程名称 · 课程码 · 上课地点 · 上课时间 · 星期 · 授课教师 · 学分 · 本周安排（该课本周所有时段）。
- * 缺字段显示"未标注 / 地点待定"，⛔ 不让 `null` 漏到界面上。
+ *   时间 → 地点 → 教师 → 本周其他时段；缺的字段不占行，⛔ 不让 `null` 漏到界面上。
  */
 
 import * as React from 'react';
 import { View } from 'react-native';
 
+import Clock from 'lucide-react-native/icons/clock';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import UserRound from 'lucide-react-native/icons/user-round';
+
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { Icon, type IconComponent } from '@/components/ui/Icon';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n, type MessageKey } from '@/i18n';
@@ -36,19 +40,17 @@ export type CourseInfoSheetProps = {
   testID?: string;
 };
 
-function InfoRow({ label, value, testID }: { label: string; value: string; testID: string }): React.ReactElement {
+function InfoRow({ icon, value, note, testID }: { icon: IconComponent; value: string; note: string; testID: string }): React.ReactElement {
   const theme = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: theme.space('space_3') }}>
-      <View style={{ width: theme.space('space_12') + theme.space('space_3') }}>
-        <Text role="caption" colorToken="text-muted" numberOfLines={1}>
-          {label}
-        </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+      <View style={{ width: theme.space('space_8') + theme.space('space_1'), height: theme.space('space_8') + theme.space('space_1'),
+        borderRadius: theme.radius('radius_medium'), backgroundColor: theme.color['bg-brand-soft'].value, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon source={icon} size="body" tint="brand" />
       </View>
       <View style={{ flex: 1 }}>
-        <Text role="body" colorToken="text-primary" testID={testID}>
-          {value}
-        </Text>
+        <Text role="body" emphasis="strong" colorToken="text-primary" testID={testID}>{value}</Text>
+        <Text role="caption" colorToken="text-secondary">{note}</Text>
       </View>
     </View>
   );
@@ -81,9 +83,9 @@ export function CourseInfoSheet({
   const time = [start, end].filter(Boolean).join('–');
   const weekday = meeting.dayOfWeek >= 1 && meeting.dayOfWeek <= 7
     ? t(`weekday.${meeting.dayOfWeek}` as MessageKey)
-    : t('timetable.sheet.unknown');
-  const lecturer = meeting.lecturer ?? t('timetable.sheet.unknown');
-  const credit = meeting.credit === null ? t('timetable.sheet.unknown') : String(meeting.credit);
+    : '';
+  /** 本周其他时段（⛔ 不把正在看的这节再列一遍） */
+  const others = occurrences.filter((item) => item !== meeting);
 
   return (
     <BottomSheet
@@ -94,74 +96,35 @@ export function CourseInfoSheet({
       title={name}
       testID={testID}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: theme.space('space_2'),
-        }}
-      >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
         {/* 课程身份色：与卡片同色，让人一眼认出"点的是哪门课" */}
-        <View
-          style={{
-            width: theme.space('space_8'),
-            height: theme.space('space_1'),
-            borderRadius: theme.radius('radius_full'),
-            backgroundColor: theme.color[accent.fill].value,
-          }}
-        />
-        <Text role="body" colorToken="text-brand" testID={`${testID}-code`}>
-          {code}
+        <View style={{ width: theme.space('space_8'), height: theme.space('space_1'), borderRadius: theme.radius('radius_full'), backgroundColor: theme.color[accent.fill].value }} />
+        <Text role="label" colorToken="text-secondary" testID={`${testID}-code`}>
+          {[code, meeting.credit === null ? '' : t('timetable.sheet.credits', { n: meeting.credit })].filter(Boolean).join(' · ')}
         </Text>
       </View>
 
-      <View style={{ gap: theme.space('space_3') }}>
-        <InfoRow label={t('timetable.sheet.venue')} value={venue} testID={`${testID}-venue`} />
-        <InfoRow label={t('timetable.sheet.time')} value={time} testID={`${testID}-time`} />
-        <InfoRow label={t('timetable.sheet.weekday')} value={weekday} testID={`${testID}-weekday`} />
-        <InfoRow label={t('timetable.sheet.lecturer')} value={lecturer} testID={`${testID}-lecturer`} />
-        <InfoRow label={t('timetable.sheet.credit')} value={credit} testID={`${testID}-credit`} />
+      {/* 没有的信息不占一行「未标注」 */}
+      <View style={{ gap: theme.space('space_4') }}>
+        <InfoRow icon={Clock} value={[weekday, time].filter(Boolean).join(' ')} note={t('timetable.sheet.time')} testID={`${testID}-time`} />
+        <InfoRow icon={MapPin} value={venue} note={t('timetable.sheet.venue')} testID={`${testID}-venue`} />
+        {meeting.lecturer ? <InfoRow icon={UserRound} value={meeting.lecturer} note={t('timetable.sheet.lecturer')} testID={`${testID}-lecturer`} /> : null}
       </View>
 
-      <View style={{ gap: theme.space('space_2') }}>
-        <Text role="label" emphasis="strong" colorToken="text-primary">
-          {t('timetable.sheet.occurrences')}
-        </Text>
-        {occurrences.map((item, index) => {
-          const itemStart = formatClockTime(item.startTime);
-          const itemEnd = formatClockTime(item.endTime);
-          const when = [itemStart, itemEnd].filter(Boolean).join('–');
-          const day = item.dayOfWeek >= 1 && item.dayOfWeek <= 7
-            ? t(`weekday.${item.dayOfWeek}` as MessageKey)
-            : t('timetable.sheet.unknown');
-          return (
-            <View
-              key={`${item.dayOfWeek}-${item.startTime ?? ''}-${item.venue ?? ''}-${index}`}
-              testID={`${testID}-occurrence-${index}`}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: theme.space('space_2'),
-                paddingVertical: theme.space('space_2'),
-                paddingHorizontal: theme.space('space_3'),
-                borderRadius: theme.radius('radius_medium'),
-                backgroundColor: theme.color['bg-sunken'].value,
-              }}
-            >
-              <Text role="body" colorToken="text-primary" numberOfLines={1} style={{ flexShrink: 0 }}>
-                {day}
-              </Text>
-              <Text role="body" colorToken="text-secondary" numberOfLines={1} style={{ flex: 1 }}>
-                {when}
-              </Text>
-              <Text role="caption" colorToken="text-secondary" numberOfLines={1} style={{ maxWidth: '38%' }}>
-                {item.venue ?? t('timetable.noVenue')}
+      {others.length ? <View style={{ gap: theme.space('space_2') }}>
+        <Text role="label" emphasis="strong" colorToken="text-primary">{t('timetable.sheet.occurrences')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space('space_2') }}>
+          {others.map((item, index) => (
+            <View key={`${item.dayOfWeek}-${item.startTime ?? ''}-${index}`} testID={`${testID}-occurrence-${index}`}
+              style={{ paddingVertical: theme.space('space_1'), paddingHorizontal: theme.space('space_3'), borderRadius: theme.radius('radius_full'), backgroundColor: theme.color['bg-sunken'].value }}>
+              <Text role="caption" colorToken="text-primary">
+                {[item.dayOfWeek >= 1 && item.dayOfWeek <= 7 ? t(`weekday.${item.dayOfWeek}` as MessageKey) : '', formatClockTime(item.startTime)].filter(Boolean).join(' ')
+                  + (item.venue ? ` · ${item.venue}` : '')}
               </Text>
             </View>
-          );
-        })}
-      </View>
+          ))}
+        </View>
+      </View> : null}
     </BottomSheet>
   );
 }
