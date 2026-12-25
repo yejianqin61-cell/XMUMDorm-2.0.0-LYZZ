@@ -9,7 +9,7 @@ const labels: MoodleWorkspaceLabels = { firstLogin: 'First login', restoredNativ
   chooseCourses: 'Choose courses', courses: 'Courses', switchCourse: 'Switch course', allTypes: 'All types', empty: 'Empty',
   original: 'Original', details: 'Details', unknownSection: 'Other section', maintenance: 'Moodle maintenance',
   offline: 'Offline',
-  phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
+  connection: (value) => `connection ${value}`, phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
 const courses = [1, 2].map((id) => ({ id, name: `Course ${id}`, shortName: null,
   url: null, startDate: null, endDate: null, visible: true, favourite: false, progress: null }));
 const state: MoodleSyncSnapshot = { phase: 'ready', failure: null, candidates: courses, selectedIds: [1, 2],

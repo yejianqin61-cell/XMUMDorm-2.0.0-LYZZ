@@ -1,11 +1,11 @@
 import * as mockReact from 'react';
 import { View as MockView } from 'react-native';
-import { act, fireEvent, within } from '@testing-library/react-native';
+import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 import type { WebViewProps, WebViewMessageEvent, WebViewNavigation } from 'react-native-webview';
 import { renderApp } from './helpers/renderApp';
 import { MoodleWorkspaceHost, type MoodleWorkspaceHostLabels } from '@/features/tools/moodle/WorkspaceHost';
 import { clearMoodleCache, settleMoodleStorage, confirmMoodleSchoolIdentity, selectMoodleCourses,
-  writeMoodleCache, moodleCacheGeneration, persistMoodleSnapshot, closeMoodleCache, readMoodleCache,
+  writeMoodleCache, moodleCacheGeneration, persistMoodleSnapshot, closeMoodleCache, readMoodleCache, peekMoodleSnapshot,
   subscribeMoodleInvalidation } from '@/features/tools/moodle/cache';
 import { readTokenSync, saveToken, clearToken } from '@/features/auth/tokenStore';
 
@@ -26,7 +26,7 @@ const labels: MoodleWorkspaceHostLabels = { firstLogin: 'First login', restoredN
   confirmSelection: 'Choose', chooseCourses: 'Choose courses', courses: 'Courses', switchCourse: 'Switch course', allTypes: 'All types',
   empty: 'Empty', original: 'Original', details: 'Details', unknownSection: 'Other section',
   maintenance: 'Moodle maintenance', offline: 'Offline',
-  phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}`,
+  connection: (value) => `connection ${value}`, phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}`,
   back: 'Back', clear: 'Clear Moodle', backToNative: 'Native', deadlines: 'Deadlines', noDeadlines: 'No deadlines', otherEvents: 'Other events',
   eventType: (value) => 'event type ' + String(value), actionableStatus: (value) => 'actionable ' + String(value),
   deadlineBucket: (value) => `bucket ${value}`, formatTime: (value) => new Date(value).toISOString(),
@@ -104,14 +104,17 @@ it('p3y3 workspace closes login sync details original and reminder callbacks', a
   await view.unmount(); await settleMoodleStorage();
 });
 
-it('p3y3 requires a fresh proof before showing stored native courses', async () => {
+it('shows the last synced courses at once and upgrades them after a fresh proof', async () => {
   confirmMoodleSchoolIdentity(123); selectMoodleCourses([1]);
   writeMoodleCache('courses', { courses: [course], nextOffset: 0 }, moodleCacheGeneration());
   writeMoodleCache('state', state, moodleCacheGeneration());
   await persistMoodleSnapshot(); closeMoodleCache(true); await settleMoodleStorage();
   const view = await renderApp(<MoodleWorkspaceHost labels={labels} onOpenOriginal={jest.fn()}
     now={() => now} />, { inScreen: true });
-  expect(view.queryByText('Course one')).toBeNull();
+  // 登录页还没确认账号：先看上次的内容，但它不进内存、也不能拿来请求
+  await waitFor(() => expect(view.getByText('Course one')).toBeTruthy());
+  expect(view.getByText('connection connecting')).toBeTruthy();
+  expect(readMoodleCache().courses).toEqual([]);
   await confirm();
   expect(view.getByText('Restored native')).toBeTruthy();
   expect(view.getByText('Course one')).toBeTruthy();
@@ -281,4 +284,32 @@ it('explains session expiry and hides private content until a new identity is co
   expect(view.getByTestId('moodle-workspace')).toBeTruthy();
   expect(view.queryByText('Course one')).toBeNull();
   await view.unmount(); await settleMoodleStorage();
+});
+
+it('keeps the stored courses on disk when the school session has expired', async () => {
+  confirmMoodleSchoolIdentity(123); selectMoodleCourses([1]);
+  writeMoodleCache('courses', { courses: [course], nextOffset: 0 }, moodleCacheGeneration());
+  writeMoodleCache('state', state, moodleCacheGeneration());
+  await persistMoodleSnapshot(); closeMoodleCache(true); await settleMoodleStorage();
+  const onClear = jest.fn();
+  const view = await renderApp(<MoodleWorkspaceHost labels={labels} onOpenOriginal={jest.fn()}
+    onClearReminders={onClear} now={() => now} />, { inScreen: true });
+  await waitFor(() => expect(view.getByText('Course one')).toBeTruthy());
+  await act(() => mockProps.onNavigationStateChange?.({ url: 'https://l.xmu.edu.my/login/index.php', loading: false } as WebViewNavigation));
+  await message({ kind: 'dorm:session', hasPasswordField: true });
+  expect(view.getByText('Course one')).toBeTruthy();
+  expect(onClear).not.toHaveBeenCalled();
+  await view.unmount(); await settleMoodleStorage();
+  expect(await peekMoodleSnapshot()).toMatchObject({ userId: 123, courses: [{ id: 1 }] });
+});
+
+it('never shows another app account the stored courses', async () => {
+  const previous = readTokenSync();
+  confirmMoodleSchoolIdentity(123); selectMoodleCourses([1]);
+  writeMoodleCache('courses', { courses: [course], nextOffset: 0 }, moodleCacheGeneration());
+  await persistMoodleSnapshot();
+  try {
+    await saveToken('header.' + btoa(JSON.stringify({ id: 9 })) + '.sig');
+    expect(await peekMoodleSnapshot()).toBeNull();
+  } finally { if (previous === null) await clearToken(); else await saveToken(previous); moodleCacheGeneration(); }
 });

@@ -36,6 +36,7 @@ const labels: MoodleWorkspaceLabels = {
   phase: (value) => ({ idle: 'Idle', 'loading-courses': 'Loading courses', choosing: 'Choosing courses',
     'loading-objects': 'Syncing course content', ready: 'Synced', error: 'Sync failed' }[value] ?? value),
   failure: (value) => value,
+  connection: (value) => value,
   moduleType: (value) => ({ assign: 'Assignment', forum: 'Announcement', resource: 'Resource',
     folder: 'Folder', quiz: 'Quiz' }[value] ?? value),
 };

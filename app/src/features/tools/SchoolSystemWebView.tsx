@@ -37,7 +37,7 @@ import { buildMoodleReadScript, isMoodleOrigin, parseMoodleBridgeMessage,
 import type { MoodleStateResponse } from './moodle/contract';
 import { beginMoodleCourseSync, clearMoodleCache, moodleCacheGeneration, writeMoodleCache,
   confirmMoodleSchoolIdentity, confirmedMoodleSchoolIdentity, prepareMoodlePage,
-  closeMoodleCache, subscribeMoodleInvalidation } from './moodle/cache';
+  closeMoodleCache, subscribeMoodleInvalidation, suspendMoodleCache } from './moodle/cache';
 import { buildMoodleIdentityProbeScript, parseMoodleIdentityMessage, type MoodleIdentityResult } from './moodle/identity';
 import { authorizeMoodleDetail, buildMoodleDetailReadScript, parseMoodleDetailMessage,
   type MoodleDetailRequest, type MoodleDetailResult } from './moodle/detail';
@@ -106,8 +106,8 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
     }, []);
     const invalidateMoodleData = React.useCallback(() => {
       cancelMoodleReads(); identity.current = null; discovered.current.clear(); initialPage.current = false;
-      if (system.id === 'moodle') clearMoodleCache();
-    }, [cancelMoodleReads, system.id]);
+      if (system.id === 'moodle') { if (preserveSnapshotOnClose) suspendMoodleCache(); else clearMoodleCache(); }
+    }, [cancelMoodleReads, system.id, preserveSnapshotOnClose]);
     React.useEffect(() => {
       currentUrl.current = null; initialPage.current = true;
       if (system.id === 'moodle') {
@@ -118,8 +118,11 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
       });
       return () => {
         unsubscribe(); cancelMoodleReads();
-        if (system.id === 'moodle') closeMoodleCache(preserveSnapshotOnClose
-          && identity.current?.userId === confirmedMoodleSchoolIdentity());
+        // 没连上学校就关掉：磁盘里上次的内容照样留着
+        if (system.id === 'moodle') {
+          const confirmed = identity.current !== null && identity.current.userId === confirmedMoodleSchoolIdentity();
+          if (preserveSnapshotOnClose && !confirmed) prepareMoodlePage(); else closeMoodleCache(preserveSnapshotOnClose);
+        }
         identity.current = null;
       };
     }, [system.id, preserveSnapshotOnClose, cancelMoodleReads]);

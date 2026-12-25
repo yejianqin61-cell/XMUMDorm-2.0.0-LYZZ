@@ -28,7 +28,7 @@ it('p3g3 still finds chapter names and the unknown section on screen', async () 
     confirmSelection: 'Confirm', chooseCourses: 'Choose courses', courses: 'Courses', switchCourse: 'Switch course', allTypes: 'All types',
     empty: 'Empty', original: 'Original', details: 'Details', unknownSection: 'Other section',
     maintenance: 'Maintenance', offline: 'Offline',
-    phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
+    connection: (value) => `connection ${value}`, phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
   const course = { id: 1, name: 'Course 1', shortName: null, url: null, startDate: null, endDate: null,
     visible: true, favourite: false, progress: null };
   const snapshot: MoodleSyncSnapshot = { phase: 'ready', failure: null, candidates: [course], selectedIds: [1],

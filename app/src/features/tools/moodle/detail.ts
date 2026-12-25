@@ -86,6 +86,46 @@ export function extractMoodleDetail(request: MoodleDetailRequest, root: ParentNo
     copy.querySelectorAll('script,style,form,input,textarea,select,iframe,object,embed').forEach((child) => child.remove());
     return (copy.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 12000);
   }
+  /** 多段正文：段落空一行，列表带圆点，`<br>` 换行，站外链接把地址写出来（⛔ 不能压成一整段） */
+  function richText(root: Element | null): string {
+    if (!root) return '';
+    const skip = /^(script|style|form|input|textarea|select|iframe|object|embed|button)$/;
+    const paragraph = /^(p|h1|h2|h3|h4|h5|h6|ul|ol|table|blockquote|pre|hr)$/;
+    const line = /^(div|li|tr|section|article|dt|dd)$/;
+    let out = '';
+    /** 保证后面至少空 n 个换行，已有的不重复加 */
+    function lines(n: number): void {
+      out = out.replace(/[ \t\u00a0]+$/, '');
+      const had = /\n*$/.exec(out)![0].length;
+      out += '\n'.repeat(Math.max(0, n - had));
+    }
+    function walk(node: Node): void {
+      if (node.nodeType === 3) { out += (node.nodeValue ?? '').replace(/\s+/g, ' '); return; }
+      if (node.nodeType !== 1) return;
+      const element = node as Element, tag = element.tagName.toLowerCase();
+      if (skip.test(tag)) return;
+      if (tag === 'br') { out += '\n'; return; }
+      const breaks = paragraph.test(tag) ? 2 : line.test(tag) ? 1 : 0;
+      if (breaks) lines(breaks);
+      if (tag === 'li') {
+        const parent = element.parentElement;
+        const items = parent ? Array.from(parent.children).filter((child) => child.tagName.toLowerCase() === 'li') : [];
+        out += parent && parent.tagName.toLowerCase() === 'ol' ? `${items.indexOf(element) + 1}. ` : '• ';
+      }
+      const start = out.length;
+      for (const child of Array.from(element.childNodes)) walk(child);
+      if (tag === 'td' || tag === 'th') out += '  ';
+      if (tag === 'a') {
+        const href = element.getAttribute('href') ?? '';
+        if (/^https:\/\//.test(href) && !/^https:\/\/l\.xmu\.edu\.my(\/|$)/.test(href)
+          && href.length <= 500 && out.slice(start).trim() !== href) out += ` ${href} `;
+      }
+      if (breaks) lines(breaks);
+    }
+    walk(root);
+    return out.replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/(^|\n)(•|\d+\.) ?\n+/g, '$1$2 ')
+      .replace(/\n{3,}/g, '\n\n').trim().slice(0, 12000);
+  }
   function link(node: Element | null, file = false) {
     return safeMoodleReadUrl(node?.getAttribute('href'), file);
   }
@@ -96,7 +136,7 @@ export function extractMoodleDetail(request: MoodleDetailRequest, root: ParentNo
     return { name: name.slice(0, 256), url, mimeType: null, size: null, modifiedAt: null };
   }
   const common = { courseId: request.courseId, moduleId: request.moduleId, url: request.url,
-    description: text(root.querySelector('#intro.activity-description')) };
+    description: richText(root.querySelector('#intro.activity-description')) };
   if (request.kind === 'forum') {
     const announcements: MoodleAnnouncement[] = [];
     for (const row of Array.from(root.querySelectorAll('[data-region="discussion-list-item"][data-discussionid]')).slice(0, 200)) {
@@ -136,7 +176,7 @@ export function extractMoodleDetail(request: MoodleDetailRequest, root: ParentNo
       const url = new URL(request.url); url.hash = `p${id}`;
       posts.push({ id, title: text(own('[data-region-content="forum-post-core-subject"]')),
         author: text(authorLink) || null, createdAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null,
-        body: text(own(`#post-content-${id}`)), url: url.href, attachments });
+        body: richText(own(`#post-content-${id}`)), url: url.href, attachments });
     }
     return posts.length ? { ...common, kind: 'discussion', posts } : null;
   }

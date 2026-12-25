@@ -54,6 +54,15 @@ describe('p3y3 official-derived synthetic detail DOM and generated page command'
       { id: 82, title: 'Reply', author: 'Student Two', body: 'Reply body.' },
     ] } });
   });
+  it('keeps paragraphs, line breaks, lists and external links in announcement bodies', async () => {
+    const { result, raw } = await run('discussion', { fixtureName: 'discussion-rich' });
+    expect(result).toMatchObject({ status: 'success', data: { posts: [{ body: [
+      'Dear all,', '', 'The quiz is on Friday.', 'Bring your student card.', '',
+      '• Venue: A3 #301', '', '• Time: 9 am', '',
+      '1. Read chapter 1', '2. Join the briefing https://zoom.example/j/1', '',
+      'See the quiz page.'].join('\n') }] } });
+    expect(raw).not.toContain('privateValue');
+  });
   it('reads machine assignment status without guessing localized dates', async () => {
     const { result } = await run('assign');
     expect(result).toMatchObject({ status: 'success', data: { description: 'Submit a written report.',

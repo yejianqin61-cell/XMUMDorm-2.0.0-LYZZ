@@ -16,7 +16,7 @@ const labels: MoodleWorkspaceLabels = { firstLogin: 'First login', restoredNativ
   switchCourse: 'Switch course', allTypes: 'All types',
   empty: 'Empty', original: 'Original', details: 'Details', unknownSection: 'Other section',
   maintenance: 'Maintenance', offline: 'Offline',
-  phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
+  connection: (value) => `connection ${value}`, phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
 const names = ['BSC125 Probability and Statistics A (Group 2)', 'SWE203 Human-Computer Interaction (SWE/CS)',
   'SWE306 Software Engineering Project', 'MAT201 Discrete Mathematics', 'ENG101 Academic English'];
 const courses = names.map((name, index) => ({ id: index + 1, name, shortName: null, url: null,

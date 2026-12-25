@@ -82,6 +82,11 @@ export default function SchoolSystemScreen(): React.ReactElement {
       maintenance: t('tools.moodle.maintenance'),
       offline: t('tools.moodle.offline'),
       phase: status.phase,
+      connection: (value, savedAt) => [
+        t(value === 'updating' ? 'tools.moodle.connection.updating' : value === 'connecting'
+          ? 'tools.moodle.connection.connecting' : 'tools.moodle.connection.signedOut'),
+        savedAt === null ? '' : t('tools.moodle.connection.savedAt', { time: formatWhen(savedAt, locale) }),
+      ].filter(Boolean).join(' · '),
       failure: status.failure,
       moduleType: status.moduleType, back: t('action.back'),
       clear: t('tools.moodle.clear'), backToNative: t('tools.moodle.backToNative'),
@@ -104,7 +109,7 @@ export default function SchoolSystemScreen(): React.ReactElement {
       submissionStatus: status.submissionStatus, gradingStatus: status.gradingStatus,
       formatTime: (value) => formatWhen(value, locale, { clock: true }),
     };
-  }, [t]);
+  }, [t, locale]);
 
   const openMoodleOriginal = React.useCallback((url: string) => {
     const safe = safeMoodleReadUrl(url) ?? safeMoodleReadUrl(url, true);

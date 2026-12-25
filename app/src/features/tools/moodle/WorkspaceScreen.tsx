@@ -24,6 +24,7 @@ export type MoodleWorkspaceLabels = {
   confirmSelection: string; chooseCourses: string; courses: string; allTypes: string; switchCourse: string;
   empty: string; original: string; details: string; unknownSection: string; maintenance: string; offline: string;
   phase: (value: MoodleSyncPhase) => string;
+  connection: (value: 'updating' | 'connecting' | 'signed-out', savedAt: number | null) => string;
   failure: (value: MoodleFailure) => string;
   moduleType: (value: string) => string;
 };
@@ -53,6 +54,10 @@ export type MoodleWorkspaceScreenProps = {  labels: MoodleWorkspaceLabels;
   onModule: (courseId: number, module: MoodleModule) => void;
   onOriginal: (url: string) => void;
   maintenance?: boolean;
+  /** 和学校页面的连接：没连上时显示的是上次的内容 */
+  connection?: 'online' | 'updating' | 'connecting' | 'signed-out';
+  /** 上次同步的时间（毫秒） */
+  savedAt?: number | null;
   /** Host-owned actions that belong in the same tool row (clear cached data). */
   headerActions?: React.ReactNode;
   /** Deadline section, rendered as the fourth section after the content section. */
@@ -69,7 +74,7 @@ export type MoodleWorkspaceScreenProps = {  labels: MoodleWorkspaceLabels;
  * the deadline section behind `footer`.
  */
 export function MoodleWorkspaceScreen({ labels, snapshot, entry, onLogin, onSync, onCancel,
-  onChoose, onModule, onOriginal, maintenance, headerActions, deadlines, footer }: MoodleWorkspaceScreenProps): React.ReactElement {
+  onChoose, onModule, onOriginal, maintenance, connection = 'online', savedAt = null, headerActions, deadlines, footer }: MoodleWorkspaceScreenProps): React.ReactElement {
   const theme = useTheme();
   const [choice, setChoice] = React.useState({ generation: snapshot.data.generation, ids: snapshot.selectedIds });
   const draft = choice.generation === snapshot.data.generation ? choice.ids : snapshot.selectedIds;
@@ -116,7 +121,8 @@ export function MoodleWorkspaceScreen({ labels, snapshot, entry, onLogin, onSync
       </View>
       <Text testID="moodle-entry" role="caption" colorToken="text-secondary">{entry === 'first-login' ? labels.firstLogin
         : entry === 'restored-native' ? labels.restoredNative : labels.nativeWorkspace}</Text>
-      <Text testID="moodle-phase" role="caption" colorToken="text-secondary">{labels.phase(snapshot.phase)}</Text>
+      <Text testID="moodle-phase" role="caption" colorToken="text-secondary">
+        {connection === 'online' ? labels.phase(snapshot.phase) : labels.connection(connection, savedAt)}</Text>
       {!online ? <InlineNotice testID="moodle-offline" tone="warning" message={labels.offline} /> : null}
       {snapshot.failure ? <InlineNotice testID="moodle-failure" tone="danger"
         message={maintenance && snapshot.failure !== 'expired' && snapshot.failure !== 'wrong-origin'

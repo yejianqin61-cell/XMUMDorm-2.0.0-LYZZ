@@ -16,7 +16,7 @@ const labels: MoodleWorkspaceLabels = { firstLogin: 'First login', restoredNativ
   switchCourse: 'Switch course', allTypes: 'All types',
   empty: 'Empty', original: 'Open original', details: 'Details', unknownSection: 'Other section',
   maintenance: 'Maintenance', offline: 'Offline',
-  phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
+  connection: (value) => `connection ${value}`, phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}` };
 const course = { id: 1, name: 'Course one', shortName: null, url: null, startDate: null, endDate: null,
   visible: true, favourite: false, progress: null };
 const snapshot: MoodleSyncSnapshot = { phase: 'ready', failure: null, candidates: [course], selectedIds: [1],

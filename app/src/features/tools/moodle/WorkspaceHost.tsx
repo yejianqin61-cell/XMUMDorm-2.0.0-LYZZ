@@ -9,9 +9,11 @@ import { SCHOOL_SYSTEMS } from '../schoolSystems';
 import { MoodleWorkspaceScreen, type MoodleDeadlineView,
   type MoodleWorkspaceLabels } from './WorkspaceScreen';
 import { MoodleDetailScreen, type MoodleDetailLabels } from './DetailScreen';
-import { createMoodleSync } from './sync';
+import { createMoodleSync, type MoodleSyncSnapshot } from './sync';
 import { clearMoodleCache, confirmedMoodleSchoolIdentity, persistMoodleSnapshot,
-  restoreMoodleSnapshot, subscribeMoodleInvalidation, moodleCacheGeneration } from './cache';
+  restoreMoodleSnapshot, subscribeMoodleInvalidation, moodleCacheGeneration, peekMoodleSnapshot,
+  type MoodleStoredSnapshot } from './cache';
+import { cachedMoodleDetail, loadMoodleDetails, rememberMoodleDetail } from './detailCache';
 import type { MoodleIdentityResult } from './identity';
 import type { MoodleBridgeResult, MoodleReadRequest } from './bridge';
 import type { MoodleModule } from './contract';
@@ -42,6 +44,9 @@ export type MoodleWorkspaceHostProps = {
   deadlinePolicy?: MoodleDeadlinePolicy;
   now?: () => number;
 };
+/** 上次同步超过这么久，连上学校后自动更新一次 */
+const AUTO_REFRESH_AFTER = 30 * 60_000;
+type DetailTarget = { courseId: number; module: MoodleModule; discussionUrl?: string };
 type DetailView = { module: MoodleModule; courseId: number; request: MoodleDetailRequest | null;
   status: 'loading' | 'success' | MoodleDetailFailure; data: MoodleDetail | null };
 
@@ -63,7 +68,14 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
   const [sessionFailure, setSessionFailure] = React.useState<'expired' | 'wrong-origin' | null>(null);
   const [detail, setDetail] = React.useState<DetailView | null>(null);
   const [reminderStatus, setReminderStatus] = React.useState<MoodleReminderStatus>('unavailable');
-  const pendingDetail = React.useRef<{ id: string; generation: number; view: DetailView } | null>(null);
+  const pendingDetail = React.useRef<{ id: string; generation: number; view: DetailView; next?: DetailTarget } | null>(null);
+  /** 还没连上学校时点开的内容：连上后补读 */
+  const queuedDetail = React.useRef<DetailTarget | null>(null);
+  /** 磁盘里上次的内容；连上学校之前先显示它 */
+  const [stored, setStored] = React.useState<MoodleStoredSnapshot | null>(null);
+  const storedRef = React.useRef(stored); storedRef.current = stored;
+  /** 后台更新：沿用原来选的课，期间继续显示旧内容 */
+  const [updating, setUpdating] = React.useState<number[] | null>(null);
   const schoolUser = React.useRef<number | null>(null);
   const proofSequence = React.useRef(0);
   const mounted = React.useRef(false);
@@ -93,9 +105,22 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
   React.useEffect(() => {
     mounted.current = true; controller.connectRead(read);
     const unsubscribeSync = controller.subscribe(() => setSnapshot(controller.snapshot()));
-    const unsubscribeCache = subscribeMoodleInvalidation(() => {
+    const showStored = () => {
+      void peekMoodleSnapshot().then(async (value) => {
+        if (!mounted.current || value === null) return;
+        await loadMoodleDetails(value.userId);
+        if (!mounted.current) return;
+        setStored(value);
+        // 第一次拿到旧内容就直接进工作台；用户自己去了登录页时不拉回来
+        if (storedRef.current === null) setMode('native');
+      });
+    };
+    showStored();
+    const unsubscribeCache = subscribeMoodleInvalidation((kind) => {
       schoolUser.current = null; proofSequence.current += 1; pendingDetail.current = null;
-      controller.cancel(false); setTrusted(false); setDetail(null); setEntry('first-login'); setMode('web');
+      controller.cancel(false); setTrusted(false); setUpdating(null);
+      if (kind === 'suspended') { if (storedRef.current === null) setMode('web'); return; }
+      queuedDetail.current = null; setStored(null); setDetail(null); setEntry('first-login'); setMode('web');
       setSessionFailure(null);
       deliverReminders(null);
     });
@@ -112,7 +137,14 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
     const sequence = ++proofSequence.current;
     const restored = await restoreMoodleSnapshot();
     if (!mounted.current || sequence !== proofSequence.current || confirmedMoodleSchoolIdentity() !== result.userId) return;
+    await loadMoodleDetails(result.userId);
+    if (!mounted.current || sequence !== proofSequence.current) return;
     if (restored) controller.adoptCache(); else controller.cancel(false);
+    const previous = storedRef.current;
+    if (restored && previous?.userId === result.userId && previous.selectedIds.length > 0
+      && (latest.current.now ?? Date.now)() - previous.savedAt > AUTO_REFRESH_AFTER) {
+      setUpdating(previous.selectedIds); controller.start();
+    }
     setSessionFailure(null); setLoadFailed(false);
     setTrusted(true); setEntry(restored ? 'restored-native' : 'current-native'); setMode('native');
   }, [controller]);
@@ -125,6 +157,10 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
     const item = pendingDetail.current;
     if (!item || item.id !== result.requestId || item.generation !== generation || generation !== moodleCacheGeneration()) return;
     pendingDetail.current = null;
+    if (result.status === 'success' && schoolUser.current !== null) rememberMoodleDetail(schoolUser.current, result.data);
+    if (item.next && result.status === 'success') { readRef.current(item.next); return; }
+    // 更新失败就继续显示上次的内容
+    if (result.status !== 'success' && item.view.data) return;
     setDetail({ ...item.view, status: result.status, data: result.status === 'success' ? result.data : null });
   }, []);
   const openOriginal = React.useCallback((url: string) => {
@@ -132,33 +168,67 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
     const safe = safeMoodleReadUrl(url) ?? safeMoodleReadUrl(url, true);
     if (safe) latest.current.onOpenOriginal(safe);
   }, []);
+  const readRef = React.useRef<(target: DetailTarget) => void>(() => undefined);
   const readDetail = React.useCallback((courseId: number, module: MoodleModule, discussionUrl?: string) => {
+    const target: DetailTarget = { courseId, module, ...(discussionUrl ? { discussionUrl } : null) };
     const kind = discussionUrl ? 'discussion' : module.type;
     const url = discussionUrl ?? module.url;
     const request: MoodleDetailRequest | null = url && ['forum', 'discussion', 'assign', 'folder', 'resource'].includes(kind)
       ? { courseId, moduleId: module.id, kind: kind as MoodleDetailRequest['kind'], url } : null;
-    const view: DetailView = { courseId, module, request, status: 'unavailable', data: null };
-    if (!request) { pendingDetail.current = null; setDetail(view); return; }
-    const id = bridge.current?.readMoodleDetail?.(request);
-    if (!id) { pendingDetail.current = null; setDetail(view); return; }
-    view.status = 'loading';
-    pendingDetail.current = { id, generation: moodleCacheGeneration(), view };
+    const cached = url ? cachedMoodleDetail(url) : null;
+    const view: DetailView = { courseId, module, request, status: cached ? 'success' : 'unavailable', data: cached };
+    queuedDetail.current = null; pendingDetail.current = null;
+    if (!request) { setDetail(view); return; }
+    const send = (item: MoodleDetailRequest, next?: DetailTarget): boolean => {
+      const id = bridge.current?.readMoodleDetail?.(item);
+      if (!id) return false;
+      pendingDetail.current = { id, generation: moodleCacheGeneration(), view, ...(next ? { next } : null) };
+      return true;
+    };
+    // 帖子地址要先在本次会话的公告列表里见过才能读：没见过就先读一遍列表
+    const sent = send(request) || (kind === 'discussion' && !!module.url
+      && send({ courseId, moduleId: module.id, kind: 'forum', url: module.url }, target));
+    if (!sent && !readyRef.current) queuedDetail.current = target;
+    if (!cached && (sent || queuedDetail.current)) view.status = 'loading';
     setDetail(view);
   }, []);
+  React.useLayoutEffect(() => { readRef.current = (target) => readDetail(target.courseId, target.module, target.discussionUrl); });
+  const ready = trusted && snapshot.phase === 'ready';
+  const readyRef = React.useRef(ready); readyRef.current = ready;
+  React.useEffect(() => {
+    const target = queuedDetail.current;
+    if (ready && target) readRef.current(target);
+  }, [ready]);
+  React.useEffect(() => {
+    if (!sessionFailure || !queuedDetail.current) return;
+    queuedDetail.current = null;
+    setDetail((current) => (current?.status === 'loading' ? { ...current, status: sessionFailure } : current));
+  }, [sessionFailure]);
+  React.useEffect(() => {
+    if (updating === null) return;
+    if (snapshot.phase === 'choosing') controller.choose(updating);
+    else if (snapshot.phase === 'ready' && snapshot.data.states.length > 0) setUpdating(null);
+    else if (snapshot.phase === 'error') setUpdating(null);
+  }, [updating, snapshot, controller]);
 
   const now = (props.now ?? Date.now)();
   const maintenance = isMoodleMaintenanceWindow(now);
-  const buckets = partitionMoodleDeadlines(snapshot.data.states, snapshot.data.events, now, deadlinePolicy);
+  /** 用户看到的那份：连上并同步好 → 最新；否则有旧的就先显示旧的 */
+  const shown: MoodleSyncSnapshot = stored && (!trusted || updating !== null || (snapshot.phase === 'error' && snapshot.data.courses.length === 0))
+    ? { phase: 'ready', failure: trusted ? snapshot.failure : null, candidates: [], selectedIds: stored.selectedIds,
+      data: { generation: -1, courses: stored.courses, states: stored.states, events: stored.events } }
+    : snapshot;
+  const buckets = partitionMoodleDeadlines(shown.data.states, shown.data.events, now, deadlinePolicy);
   const plan = planMoodleDeadlineReminders(buckets, now, deadlinePolicy);
   const planSignature = JSON.stringify(plan);
   React.useEffect(() => {
     if (!trusted || snapshot.phase !== 'ready') return;
-    void persistMoodleSnapshot();
+    void persistMoodleSnapshot().then(() => peekMoodleSnapshot()).then((value) => { if (mounted.current && value) setStored(value); });
     deliverReminders(JSON.parse(planSignature) as MoodleReminderPlan);
   }, [trusted, snapshot.phase, snapshot.data.generation, planSignature, deliverReminders]);
 
   const deadlineIds = new Set([...buckets.valid, ...buckets.past, ...buckets.futureAnomalies].map((row) => row.event.id));
-  const otherEvents = snapshot.data.events.filter((event) => !deadlineIds.has(event.id));
+  const otherEvents = shown.data.events.filter((event) => !deadlineIds.has(event.id));
   const deadlineRows = [
     { key: 'valid' as const, rows: buckets.valid }, { key: 'past' as const, rows: buckets.past },
     { key: 'future-anomaly' as const, rows: buckets.futureAnomalies },
@@ -193,8 +263,8 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
       {sessionFailure ? <Text testID="moodle-session-failure" colorToken="text-danger">{labels.failure(sessionFailure)}</Text> : null}
       {loadFailed ? <><Text colorToken="text-danger">{labels.failure('unavailable')}</Text>
         <Button testID="moodle-login-retry" label={t('action.retry')} onPress={() => bridge.current?.reload?.()} /></> : null}
-      <Button testID="moodle-native" label={labels.backToNative} disabled={!trusted} variant="secondary"
-        onPress={() => { controller.adoptCache(); setMode('native'); }} />
+      <Button testID="moodle-native" label={labels.backToNative} disabled={!trusted && !stored} variant="secondary"
+        onPress={() => { if (trusted) controller.adoptCache(); setMode('native'); }} />
       {clearButton}
     </View> : null}
     <View testID="moodle-webview-area" style={mode === 'web' ? { flex: 1 } : { height: 0, overflow: 'hidden' }}
@@ -207,9 +277,9 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
     {mode === 'native' ? <View style={{ flex: 1 }}>
       {detail ? detail.status === 'success' && detail.data ? <MoodleDetailScreen detail={detail.data} labels={labels}
         title={detail.module.name}
-        onBack={() => { pendingDetail.current = null; setDetail(null); }} onOriginal={openOriginal}
+        onBack={() => { pendingDetail.current = null; queuedDetail.current = null; setDetail(null); }} onOriginal={openOriginal}
         onDiscussion={(url) => readDetail(detail.courseId, detail.module, url)} /> : <ScrollView>
-          <Button label={labels.back} variant="ghost" onPress={() => { pendingDetail.current = null; setDetail(null); }} />
+          <Button label={labels.back} variant="ghost" onPress={() => { pendingDetail.current = null; queuedDetail.current = null; setDetail(null); }} />
           <Text colorToken={detail.status === 'loading' ? 'text-secondary' : 'text-danger'}>
             {labels.detailStatus(detail.status === 'success' ? 'invalid-data' : detail.status)}</Text>
           {detail.request && detail.status !== 'loading' ? <Button testID="moodle-detail-retry"
@@ -217,10 +287,15 @@ export function MoodleWorkspaceHost(props: MoodleWorkspaceHostProps): React.Reac
               detail.request?.kind === 'discussion' ? detail.request.url : undefined)} /> : null}
           {detailOriginalUrl ? <Button label={labels.original} variant="link" onPress={() => openOriginal(detailOriginalUrl)} /> : null}
         </ScrollView> : <>
-        <MoodleWorkspaceScreen labels={labels} snapshot={snapshot} entry={entry} maintenance={maintenance}
+        <MoodleWorkspaceScreen labels={labels} snapshot={shown} entry={stored && !trusted ? 'restored-native' : entry}
+          connection={trusted ? (updating ? 'updating' : 'online') : sessionFailure || loadFailed ? 'signed-out' : 'connecting'}
+          savedAt={stored?.savedAt ?? null} maintenance={maintenance}
           headerActions={clearButton}
           onLogin={() => { bridge.current?.cancelMoodleReads?.(); controller.cancel(false); setMode('web'); }}
-          onSync={() => { pendingDetail.current = null; setDetail(null); controller.start(); }}
+          onSync={() => {
+            if (!trusted) { setMode('web'); return; }
+            pendingDetail.current = null; setDetail(null); setUpdating(null); controller.start();
+          }}
           onCancel={() => { bridge.current?.cancelMoodleReads?.(); controller.cancel(); }}
           onChoose={(ids) => controller.choose(ids)} onModule={readDetail} onOriginal={openOriginal}
           deadlines={deadlineView} />

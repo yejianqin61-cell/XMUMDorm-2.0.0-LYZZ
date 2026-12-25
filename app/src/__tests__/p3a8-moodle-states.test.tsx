@@ -19,7 +19,7 @@ const labels: MoodleWorkspaceLabels = {
   sync: 'Sync', cancel: 'Cancel', confirmSelection: 'Confirm', chooseCourses: 'Choose',
   courses: 'Courses', switchCourse: 'Switch course', allTypes: 'All types', empty: 'Empty', original: 'Original', details: 'Details',
   unknownSection: 'Other', maintenance: 'Maintenance', offline: 'Offline',
-  phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}`,
+  connection: (value) => `connection ${value}`, phase: (value) => `phase ${value}`, failure: (value) => `failure ${value}`, moduleType: (value) => `type ${value}`,
 };
 const course = { id: 1, name: 'Course', shortName: null, url: null, startDate: null, endDate: null,
   visible: true, favourite: false, progress: null };
