@@ -292,6 +292,7 @@ export const en: Record<MessageKey, string> = {
   'tools.reminders.class.body': 'Your class starts soon',
   'tools.reminders.class.explanation': 'Enable notifications to get a reminder 30 minutes before each class.',
   'tools.reminders.class.ask': 'Remind you 30 minutes before class?',
+  'tools.reminders.todo.body': 'Due in 30 minutes',
   'tools.reminders.moodle.title': 'Moodle deadline',
   'tools.reminders.moodle.body': 'A Moodle deadline is coming up',
   // Reminder tapped but its target is gone (phase 3-04)
@@ -918,6 +919,8 @@ export const en: Record<MessageKey, string> = {
   'tools.todos.edit': 'Edit todo',
   'tools.todos.delete': 'Delete todo',
   'tools.todos.all': 'All',
+  'tools.todos.archive': 'Archive',
+  'tools.todos.archiveEmpty': 'Nothing completed yet',
   'tools.todos.priority.0': 'None',
   'tools.todos.priority.1': 'Low',
   'tools.todos.priority.2': 'Medium',

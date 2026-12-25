@@ -74,6 +74,7 @@ router.get('/', authenticateToken, async (req, res) => {
     const rows = await query(
       `SELECT ${TODO_SELECT_FIELDS} FROM todos ${where}
        ORDER BY
+         ${status === 'completed' ? 'completed_at DESC,' : ''}
          is_completed ASC,
          CASE WHEN due_date IS NULL THEN 1 ELSE 0 END ASC,
          due_date ASC,

@@ -296,6 +296,7 @@ export const zh = {
   'tools.reminders.class.body': '课程即将开始',
   'tools.reminders.class.explanation': '开启通知后，在课程开始前 30 分钟提醒你。',
   'tools.reminders.class.ask': '上课前 30 分钟提醒你？',
+  'tools.reminders.todo.body': '还有 30 分钟',
   'tools.reminders.moodle.title': 'Moodle 截止提醒',
   'tools.reminders.moodle.body': 'Moodle 有任务即将截止',
   // 提醒点击时目标已不可用（阶段3-04）：一句话说明，不复述技术原因
@@ -927,6 +928,8 @@ export const zh = {
   'tools.todos.edit': '编辑待办',
   'tools.todos.delete': '删除待办',
   'tools.todos.all': '全部',
+  'tools.todos.archive': '归档',
+  'tools.todos.archiveEmpty': '还没有完成的待办',
   'tools.todos.priority.0': '无',
   'tools.todos.priority.1': '低',
   'tools.todos.priority.2': '中',

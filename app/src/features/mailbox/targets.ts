@@ -125,6 +125,10 @@ export function isTargetOpenable(target: NotificationTarget): boolean {
  */
 export function resolveReminderTarget(data: unknown, currentOwner: string | null): ActionResolution {
   if (!currentOwner) return { kind: 'ignore' };
+  const payload = data as { dormReminder?: unknown; domain?: unknown; owner?: unknown } | null;
+  if (payload?.dormReminder === 'phase3-v1' && payload.domain === 'todo') {
+    return payload.owner === currentOwner ? { kind: 'route', href: '/tools/todos' as StringHref } : { kind: 'ignore' };
+  }
   const context = resolveSemesterContext();
   const semester = (context.semester ?? null) as ReminderSemester | null;
   const resolution = resolveClassReminderTarget(data, currentOwner, semester);
