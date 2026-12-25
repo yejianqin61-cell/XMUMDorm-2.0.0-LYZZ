@@ -18,6 +18,7 @@ return {
   address: () => request(`${base}/address`),
   requestOrder: key => request(`${base}/requests/${key}`),
   setQuantity: (id, quantity) => request(`${base}/cart/${id}`, { method: 'PUT', body: { quantity } }),
+  checkoutDays: (body, key) => request(`${base}/orders/days`, { method: 'POST', body, headers: { 'Idempotency-Key': key } }),
   checkout: (body, key) => request(`${base}/orders`, { method: 'POST', body, headers: { 'Idempotency-Key': key } }),
   orders: (page = 1) => request(`${base}/orders?page=${page}`),
   order: id => request(`${base}/orders/${id}`),
