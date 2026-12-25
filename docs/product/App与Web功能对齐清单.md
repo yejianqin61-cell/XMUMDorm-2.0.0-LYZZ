@@ -19,10 +19,10 @@
 | WP-03 | 交友（名片、互相打招呼、拉黑） | `about/date` | 2026-11-16 | `shared/api/date.js` 已有，App 未用 | `routes/date.js` | 待spec | 需求见 [requirements/交友](requirements/交友/交友模块需求.md) |
 | WP-04 | 贡献站（贡献榜、我的贡献） | `about/contribute` | 2026-11-16 | `shared/api/contribute.js` 已有，App 未用 | `routes/contribute.js` | 待spec | 需求见 [requirements/贡献站](requirements/贡献站/Dorm贡献站需求.md) |
 | WP-05 | 学习日历 +「今天还有 N 项」 | `myzone/calendar` | 2026-10-31 | `shared/utils/studyCalendar.js` 已有 | — | 待spec | 可并入工具 Tab |
-| WP-06 | 马来语学习 + md-pay 权益 | `malay` | 2026-11-12 / 11-30 | **无**，需先从 `frontend/` 抽到 shared | `routes/mdPay.js` | 待裁决 | 是否进 App 需所有者定（含支付） |
+| WP-06 | 马来语学习 + md-pay 权益 | `malay` | 2026-11-12 / 11-30 | **无**，需先从 `frontend/` 抽到 shared | `routes/mdPay.js` | 要做，等线框确认 | 是否进 App 需所有者定（含支付） |
 | WP-07 | 校园新闻 | `about/campus` 系 | — | **无**，需先抽 | `routes/campusNews.js` | 待spec | |
-| WP-08 | 热搜 / 校园此刻 | `about/trending`、`about/campus` | 旧功能 | `shared/api/square.js` 已有，App 未用 | `routes/square.js` | 待裁决 | C-03 裁决本轮不进广场二级 Tab；要做须另开裁决 |
-| WP-09 | 日记 | `myzone/diary` | 旧功能 | `shared/api/diary.js` 已有，App 未用 | `routes/diary.js` | 待裁决 | 是否算「笔记」：TO-CONFIRM C-06 |
+| WP-08 | 热搜 / 校园此刻 | `about/trending`、`about/campus` | 旧功能 | `shared/api/square.js` 已有，App 未用 | `routes/square.js` | 要做，等线框确认 | C-03 裁决本轮不进广场二级 Tab；要做须另开裁决 |
+| WP-09 | 日记 | `myzone/diary` | 旧功能 | `shared/api/diary.js` 已有，App 未用 | `routes/diary.js` | 要做，等线框确认 | 是否算「笔记」：TO-CONFIRM C-06 |
 | WP-10 | 友情链接 / eServices | `about/links` | 2026-11-02 | 无（纯前端配置） | — | 待spec | 可并入工具 Tab |
 | WP-11 | 广告落地页、等级与算法说明、免责声明、加入我们 | `advertisement/:id`、`about/*` | 旧功能 | `shared/api/advertisements.js` 已有 | — | 待spec | 多为 P16 静态页 |
 
