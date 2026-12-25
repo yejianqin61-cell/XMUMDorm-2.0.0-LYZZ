@@ -5,7 +5,7 @@
  *   2. 浏览器 speechSynthesis（优先 ms-* 语言、再按 name 含 malay/andika、再退到 id-*）
  *   3. 都没有 → 提示但不崩，绝不让学习流程中断
  */
-import { AUDIO_MAP } from './data/audioMap.js';
+import { AUDIO_MAP } from '@shared/malay/data/audioMap.js';
 
 const AUDIO_BASE = '/malay/audio/';
 

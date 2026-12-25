@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { UNITS } from '../data/course.js';
-import { uLabel, vTextOf } from '../engine/merge.js';
+import { UNITS } from '@shared/malay/data/course.js';
+import { uLabel, vTextOf } from '@shared/malay/engine/merge.js';
 import { PageHead, SpeakButton } from './parts.jsx';
 
 /**

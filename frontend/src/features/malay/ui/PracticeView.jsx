@@ -1,5 +1,5 @@
-import { unitOfMs } from '../engine/practice.js';
-import { vTextOf } from '../engine/merge.js';
+import { unitOfMs } from '@shared/malay/engine/practice.js';
+import { vTextOf } from '@shared/malay/engine/merge.js';
 import { PageHead, SectionTitle, SpeakButton } from './parts.jsx';
 
 /** 某个 ms 的释义（跨单元时按所属单元查表） */

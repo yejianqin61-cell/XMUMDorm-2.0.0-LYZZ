@@ -1,6 +1,6 @@
-import { UNITS } from '../data/course.js';
-import { uLabel } from '../engine/merge.js';
-import { allLessons, buildLessons } from '../engine/questions.js';
+import { UNITS } from '@shared/malay/data/course.js';
+import { uLabel } from '@shared/malay/engine/merge.js';
+import { allLessons, buildLessons } from '@shared/malay/engine/questions.js';
 import { PageHead, SectionTitle } from './parts.jsx';
 
 /** 学习统计：总览指标 + 各单元进度 */

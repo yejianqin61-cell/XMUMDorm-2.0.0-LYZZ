@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from '../../context/LanguageContextState.js';
 import { getMalayStrings, formatMalay } from '../../i18n/malayStrings.js';
-import { UNITS } from './data/course.js';
+import { UNITS } from '@shared/malay/data/course.js';
 import {
   cloneStats, defaultState, exportableState, loadProgress, migrate,
   recordAnswer, resetProgress, saveProgress, storageOK, today, yesterday,
-} from './engine/progress.js';
-import { lessonById, nextLessonAfter } from './engine/questions.js';
-import { buildLesson, summary } from './engine/practice.js';
-import { achievementDefs } from './engine/achievements.js';
-import { gqOf } from './engine/merge.js';
+} from '@shared/malay/engine/progress.js';
+import { lessonById, nextLessonAfter } from '@shared/malay/engine/questions.js';
+import { buildLesson, summary } from '@shared/malay/engine/practice.js';
+import { achievementDefs } from '@shared/malay/engine/achievements.js';
+import { gqOf } from '@shared/malay/engine/merge.js';
 import { speak, stopSpeaking, warmUpVoices } from './audio.js';
 import PathView from './ui/PathView.jsx';
 import VocabView from './ui/VocabView.jsx';

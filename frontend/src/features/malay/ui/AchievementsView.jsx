@@ -1,5 +1,5 @@
-import { achievementDefs } from '../engine/achievements.js';
-import { allLessons } from '../engine/questions.js';
+import { achievementDefs } from '@shared/malay/engine/achievements.js';
+import { allLessons } from '@shared/malay/engine/questions.js';
 import { PageHead } from './parts.jsx';
 
 export default function AchievementsView({ state, t }) {
