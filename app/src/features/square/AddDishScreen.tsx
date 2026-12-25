@@ -1,4 +1,5 @@
 import * as React from 'react';
+import Utensils from 'lucide-react-native/icons/utensils';
 import { Form, useForm } from '@/components/ui/Form';
 import type { FormFieldDescriptor } from '@/components/ui/FormField';
 import type { MessageKey } from '@/i18n';
@@ -77,9 +78,9 @@ export function AddDishScreen(props: AddDishProps): React.ReactElement {
   const router = useRouter();
   const valid = Number.isSafeInteger(props.shopId) && props.shopId > 0;
   const shop = useCanteenResource(() => valid ? getShop(props.shopId) : Promise.resolve(null), normalizeShopDetail, [props.shopId, valid]);
-  if (session.status !== 'signedIn') return <Screen titleKey={props.labels.titleKey} bottomMode="own" {...badge}><EmptyState kind="firstRun" title={t('auth.login')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} /></Screen>;
+  if (session.status !== 'signedIn') return <Screen titleKey={props.labels.titleKey} bottomMode="own" {...badge}><EmptyState kind="signin" title={t('auth.login')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} /></Screen>;
   if (shop.loading) return <Screen titleKey={props.labels.titleKey} bottomMode="own" {...badge}><LoadingState /></Screen>;
   if (shop.error) return <Screen titleKey={props.labels.titleKey} bottomMode="own" {...badge}><ErrorState error={shop.error} onAction={shop.reload} /></Screen>;
-  if (!shop.data?.categories.length) return <Screen titleKey={props.labels.titleKey} bottomMode="own" {...badge}><EmptyState kind="noResult" title={t('canteen.noDishes')} actionLabel={t('action.refresh')} onAction={shop.reload} /></Screen>;
+  if (!shop.data?.categories.length) return <Screen titleKey={props.labels.titleKey} bottomMode="own" {...badge}><EmptyState kind="firstRun" icon={Utensils} title={t('canteen.noDishes')} /></Screen>;
   return <AddDishForm key={`${props.shopId}:${timetableIdentity().epoch}`} {...props} categories={shop.data.categories} />;
 }

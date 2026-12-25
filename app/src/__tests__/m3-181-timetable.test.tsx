@@ -1,7 +1,6 @@
 import * as React from 'react';
 import { notificationPermission } from '@/features/notifications/permissions';
 import { TimetableGrid } from '@/proto/P11';
-import { weekScrollOffset } from '@/features/tools/TimetableScreen';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
 import { ToastProvider } from '@/components/ui/Toast';
@@ -49,10 +48,4 @@ it('当前周画时间线，翻到别的周不画', async () => {
   const view = await renderApp(<><TimetableGrid testID="now" week={week} nowMinutes={10 * 60} /><TimetableGrid testID="other" week={week} nowMinutes={null} /></>);
   expect(view.getByTestId('now-now')).toBeTruthy();
   expect(view.queryByTestId('other-now')).toBeNull();
-});
-
-it('选中周居中，首尾两端不越界', () => {
-  expect(weekScrollOffset({ x: 480, width: 40 }, 300, 560)).toBe(260);
-  expect(weekScrollOffset({ x: 0, width: 40 }, 300, 560)).toBe(0);
-  expect(weekScrollOffset({ x: 240, width: 40 }, 300, 560)).toBe(110);
 });

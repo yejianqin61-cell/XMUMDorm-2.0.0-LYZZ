@@ -17,7 +17,7 @@ it('p3y3 separates valid past unset and implausibly distant times', () => {
   expect(buckets.past.map((item) => item.event.id)).toEqual([2]);
   expect(buckets.unset.map((item) => item.module.id)).toEqual([103]);
   expect(buckets.futureAnomalies.map((item) => item.event.id)).toEqual([4]);
-  expect(planMoodleDeadlineReminders(buckets, now)).toEqual([{ id: 'moodle:1:1', fireAt: Date.parse('2026-10-12T00:30:00Z') }]);
+  expect(planMoodleDeadlineReminders(buckets, now)).toEqual([{ id: 'moodle:1:1', fireAt: Date.parse('2026-10-12T00:30:00Z'), title: 'Task 101' }]);
 });
 
 it('p3y3 makes protection values configurable and avoids past reminder triggers', () => {
@@ -26,7 +26,7 @@ it('p3y3 makes protection values configurable and avoids past reminder triggers'
   expect(buckets.futureAnomalies.map((item) => item.event.id)).toEqual([1]);
   expect(planMoodleDeadlineReminders(buckets, now)).toEqual([]);
   expect(planMoodleDeadlineReminders(buckets, now, { leadMinutes: 1 }))
-    .toEqual([{ id: 'moodle:1:2', fireAt: now + 4 * 60000 }]);
+    .toEqual([{ id: 'moodle:1:2', fireAt: now + 4 * 60000, title: 'Task 102' }]);
 });
 
 it('p3y3 keeps non-deadline modules out of the unset bucket', () => {

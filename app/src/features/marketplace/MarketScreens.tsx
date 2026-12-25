@@ -29,6 +29,7 @@ import {useTheme} from '@/design-system/theme';
 import type {AppError} from '@/i18n/errors';
 import {getQueryClient} from '@/shared/queryClient';
 import {useSession} from '@/features/auth/session';
+import {TranslateToggle} from '@/features/translate/TranslateToggle';
 import {classifyAuthFailure,isSessionInvalid} from '@/features/auth/authFailure';
 import {useReport,type ReportReason} from '@/features/reports/useReport';
 import {listMarketplaceItems,getMarketplaceItemDetail,toggleMarketplaceWant,updateMarketplaceItemStatus} from '../../../../shared/api/marketplace';
@@ -174,6 +175,7 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
      {[item.deliveryMethod==='pickup'?t('publish.bing.pickup'):item.deliveryMethod==='deliver'?t('publish.bing.deliver'):'',item.dormArea??'',...item.tags].filter(Boolean).map((chip,index)=><Badge key={`${chip}:${index}`} text={chip} tone="neutral"/>)}
     </View>
     <Text role="body">{item.description}</Text>
+    <TranslateToggle kind="market_item" id={item.id} text={item.description} isSignedIn={session.isSignedIn} testID="market-translate"/>
     {item.createdAt?<Text role="caption" colorToken="text-muted">{t('screen.market.postedAt',{time:formatWhen(item.createdAt,locale)})}</Text>:null}
    </View>
    <SellerCard name={item.sellerName??'—'} social={social} onPress={item.sellerId?()=>router.push(`/users/${item.sellerId}` as never):undefined}/>

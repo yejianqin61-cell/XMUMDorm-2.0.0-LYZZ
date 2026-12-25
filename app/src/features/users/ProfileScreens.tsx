@@ -3,6 +3,8 @@
  * 只列实名发布的帖子：点评和万能墙是匿名的，不出现在任何人的主页。
  */
 import { formatWhen } from '@/shared/time';
+import Users from 'lucide-react-native/icons/users';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -147,10 +149,10 @@ export function UserProfileScreen({ userId }: { userId: string }): React.ReactEl
       ? <ErrorState testID="profile-error" error={posts.pagination.error ?? { kind: 'unknown' }} onAction={posts.refresh} />
       : <LoadingState testID="profile-loading" />) :
       <ListScreen<ProfilePost> testID="profile-posts" data={profile.blocked ? [] : posts.items} keyExtractor={(post) => String(post.id)}
-        listHeader={header} scrollFallback pagination={posts.pagination}
+        listHeader={header} pagination={posts.pagination}
         onRefresh={posts.refresh} onEndReached={posts.append} onRetryAppend={posts.append}
         labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
-          empty: { kind: 'noResult', title: t(profile.blocked ? 'users.blocked' : 'users.noPosts'), actionLabel: t('action.refresh'), onAction: posts.refresh } }}
+          empty: { kind: 'firstRun', icon: MessageCircle, title: t(profile.blocked ? 'users.blocked' : 'users.noPosts') } }}
         renderItem={(post) => <ListItem testID={`profile-post-${post.id}`} variant="nav" title={post.content || t('users.imagePost')}
           subtitle={[post.createdAt ? formatWhen(post.createdAt, locale) : '', t('users.postMeta', { likes: post.likes, comments: post.comments })].filter(Boolean).join(' · ')}
           onPress={() => router.push(`/campus/${post.id}` as never)} />} />}
@@ -194,7 +196,7 @@ export function UserRelationsScreen({ userId, tab }: { userId: string; tab: stri
     <ListScreen<Person> testID="relations-list" data={list.items} keyExtractor={(person) => String(person.id)} pagination={list.pagination}
       onRefresh={list.refresh} onEndReached={list.append} onRetryAppend={list.append}
       labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
-        empty: { kind: 'noResult', title: t('users.nobody'), actionLabel: t('action.refresh'), onAction: list.refresh } }}
+        empty: { kind: 'firstRun', icon: Users, title: t('users.nobody') } }}
       renderItem={(person) => <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flex: 1 }}>
           <ListItem testID={`relation-${person.id}`} title={person.name} subtitle={`@${person.username}`}

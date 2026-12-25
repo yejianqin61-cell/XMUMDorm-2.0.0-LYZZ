@@ -10,7 +10,7 @@ jest.mock('@/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 jest.mock('@/features/tools/cacheIdentity', () => ({ timetableIdentity: () => ({ scope: mockCurrentScope }) }));
 jest.mock('@/features/tools/reminders/native', () => ({
   clearReminderOwner: jest.fn(async () => {}), invalidateReminderSession: jest.fn(),
-  refreshClassReminders: jest.fn(async () => null),
+  refreshClassReminders: jest.fn(async () => null), refreshTodoReminders: jest.fn(async () => null),
 }));
 
 it('invalidates and clears the previous account when switching directly to another account', async () => {
@@ -24,10 +24,11 @@ it('invalidates and clears the previous account when switching directly to anoth
 
 it('refreshes on startup, semester changes and foreground return, then removes its listener', async () => {
   const native = jest.requireMock('@/features/tools/reminders/native');
-  let changed!: (state: AppStateStatus) => void;
+  const listeners: ((state: AppStateStatus) => void)[] = [];
+  const changed = (state: AppStateStatus) => listeners.forEach((listener) => listener(state));
   const remove = jest.fn();
   const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
-    changed = listener; return { remove };
+    listeners.push(listener); return { remove: () => { remove(); listeners.splice(listeners.indexOf(listener), 1); } };
   });
   try {
     const view = await render(<ReminderRuntimeHost />);

@@ -14,6 +14,7 @@
  */
 
 import { ActionSheet } from '@/components/ui/ActionSheet';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
 import { ChatItemStrip } from './ChatItemStrip';
 import { showsTime } from './chatTime';
 import { formatWhen } from '@/shared/time';
@@ -248,11 +249,9 @@ export function ChatScreen(): React.ReactElement {
           onRetryRefresh={() => void pull('initial')}
           labels={{
             empty: {
-              kind: 'firstRun',
+              kind: 'firstRun', icon: MessageCircle,
               title: t('mailbox.conversations.noMessage'),
               description: t('mailbox.chat.empty.description'),
-              actionLabel: t('action.refresh'),
-              onAction: () => void pull('initial'),
             },
             errorActionLabel: t('action.retry'),
             retryLabel: t('action.retry'),

@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import {
+import { Sparkles,
   LayoutDashboard,
   Users,
   Flag,
@@ -17,6 +17,7 @@ const SECTIONS = [
   { key: 'shop', to: '/myzone/admin/shop', icon: ClipboardList, label: 'Shop', zh: '商城管理' },
   { key: 'dashboard', to: '/myzone/admin', icon: LayoutDashboard, label: 'Dashboard', zh: '数据面板', exact: true },
   { key: 'users', to: '/myzone/admin/users', icon: Users, label: 'Users', zh: '用户管理' },
+  { key: 'wishes', to: '/myzone/admin/wishes', icon: Sparkles, label: 'Wishing pool', zh: '许愿池' },
   { key: 'reports', to: '/myzone/admin/reports', icon: Flag, label: 'Reports', zh: '举报中心' },
   { key: 'contents', to: '/myzone/admin/contents/treehole', icon: Layers, label: 'Content', zh: '内容管理' },
   { key: 'announcements', to: '/myzone/admin/announcements', icon: Megaphone, label: 'Announcements', zh: '公告管理' },

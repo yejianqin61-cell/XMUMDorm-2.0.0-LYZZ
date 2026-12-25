@@ -35,10 +35,10 @@ function todayKey(now = new Date()): string {
   return kualaLumpurCalendarParts(now).ymd;
 }
 
-export async function localGetTodos(): Promise<{ list: Row[]; hasMore: boolean }> {
+export async function localGetTodos(status?: 'active' | 'completed'): Promise<{ list: Row[]; hasMore: boolean }> {
   const { rows } = await read();
   // 未完成在前，其次按优先级高→低，再按 id 新→旧
-  const sorted = [...rows].sort((a, b) => Number(a.is_completed) - Number(b.is_completed) || b.priority - a.priority || b.id - a.id);
+  const sorted = rows.filter((row) => !status || row.is_completed === (status === 'completed')).sort((a, b) => Number(a.is_completed) - Number(b.is_completed) || b.priority - a.priority || b.id - a.id);
   return { list: sorted, hasMore: false };
 }
 

@@ -17,6 +17,8 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/jest.lifecycle.setup.js'],
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx'],
+  // iOS 专用文件的用例走 jest.ios.config.js
+  testPathIgnorePatterns: ['/node_modules/', '\\.ios\\.test\\.tsx?$'],
   // ⚠️ P1-08：`@ronradtke/react-native-markdown-display` 的 `dist/` **带着未编译的 JSX**
   //    （Metro 会编，Jest 不会）→ 必须把它加进 preset 的**例外**名单，否则
   //    `SyntaxError: Unexpected token '<'`。⛔ 必须展开 preset 自己的正则，

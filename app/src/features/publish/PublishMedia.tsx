@@ -7,14 +7,14 @@ import {useI18n} from '@/i18n';
 import {useTheme} from '@/design-system/theme';
 import type {PublishImage} from './images';
 
-export function PublishMedia({value,onChange,disabled,max,allowGif}: {value:unknown;onChange:(next:unknown)=>void;disabled:boolean;max:number;allowGif:boolean}) {
+export function PublishMedia({value,onChange,disabled,max,allowGif,label,pickLabel}: {label?:string;pickLabel?:string;value:unknown;onChange:(next:unknown)=>void;disabled:boolean;max:number;allowGif:boolean}) {
  const {t}=useI18n();const theme=useTheme();
  const images:PublishImage[]=Array.isArray(value)?value:[];
  const slots=Math.min(images.length+1,max);
  return <View style={{gap:theme.space('space_3')}}>{Array.from({length:slots},(_,index)=>{
   const image=images[index];
   return <View key={image?.uri??'add'}><MediaPicker testID={`publish-image-${index}`} value={image?{uri:image.uri,mimeType:image.type,sizeBytes:image.size}:null}
-   disabled={disabled} allowGif={allowGif} maxBytes={8*1024*1024} pickLabel={t('publish.bing.images')} removeLabel={t('publish.media.remove')} replaceLabel={t('publish.media.replace')}
+   disabled={disabled} allowGif={allowGif} maxBytes={8*1024*1024} label={index===0?label:undefined} pickLabel={pickLabel??t('publish.bing.images')} removeLabel={t('publish.media.remove')} replaceLabel={t('publish.media.replace')}
    tooLargeLabel={t('publish.media.tooLarge')} gifNotAllowedLabel={t('publish.media.gifDenied')} failureLabel={t('publish.media.failed')}
    onPick={async()=>{
     const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],allowsEditing:false,quality:0.8});

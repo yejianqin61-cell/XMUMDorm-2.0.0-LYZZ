@@ -80,7 +80,8 @@ describe('P3A7 课程详情半屏弹窗', () => {
       await waitFor(() => expect(view.getByTestId('timetable-grid-card-SUN-continuation')).toBeTruthy());
       await fireEvent.press(view.getByTestId('timetable-grid-card-SUN-continuation'));
       expect(view.getByTestId('course-sheet-occurrence-0', { includeHiddenElements: true })).toBeTruthy();
-      expect(view.getByTestId('course-sheet-occurrence-1', { includeHiddenElements: true })).toBeTruthy();
+      // 正在看的这节不再列一遍，只列其余时段
+      expect(view.queryByTestId('course-sheet-occurrence-1', { includeHiddenElements: true })).toBeNull();
       expect(api.getScheduleWeek).toHaveBeenCalledWith(1);
       expect(api.getScheduleWeek).toHaveBeenCalledWith(2);
     } finally { jest.useRealTimers(); }
@@ -95,28 +96,26 @@ describe('P3A7 课程详情半屏弹窗', () => {
 
   it('弹窗字段完整：课程码 / 时间 / 星期 / 教师 / 学分', async () => {
     const view = await openSheet();
-    expect(view.getByTestId('course-sheet-code', hidden).props.children).toBe('G0173');
-    expect(view.getByTestId('course-sheet-time', hidden).props.children).toBe('08:00–10:00');
-    expect(view.getByTestId('course-sheet-weekday', hidden).props.children).toBe('周一');
+    expect(view.getByTestId('course-sheet-code', hidden).props.children).toBe('G0173 · 3 学分');
+    expect(view.getByTestId('course-sheet-time', hidden).props.children).toBe('周一 08:00–10:00');
     expect(view.getByTestId('course-sheet-lecturer', hidden).props.children).toBe('张三');
-    expect(view.getByTestId('course-sheet-credit', hidden).props.children).toBe('3');
   });
 
-  it('本周安排列出同一课程的两个时段', async () => {
+  it('本周还有：只列这门课的其他时段', async () => {
     const view = await openSheet({
       1: [ENGLISH],
       3: [{ ...ENGLISH, day_of_week: 3, start_time: '14:00', end_time: '16:00', venue: 'C2#105' }],
     });
     expect(view.getByTestId('course-sheet-occurrence-0', hidden)).toBeTruthy();
-    expect(view.getByTestId('course-sheet-occurrence-1', hidden)).toBeTruthy();
-    expect(view.queryByTestId('course-sheet-occurrence-2', hidden)).toBeNull();
+    expect(view.getByText('周三 14:00 · C2#105', hidden)).toBeTruthy();
+    expect(view.queryByTestId('course-sheet-occurrence-1', hidden)).toBeNull();
   });
 
-  it('缺教师/地点时显示"未标注 / 地点待定"，不出现 null', async () => {
+  it('没有教师就不占一行，没有地点写「地点待定」，不出现 null', async () => {
     const view = await openSheet({
       1: [{ ...ENGLISH, lecturer: null, venue: null }],
     });
-    expect(view.getByTestId('course-sheet-lecturer', hidden).props.children).toBe('未标注');
+    expect(view.queryByTestId('course-sheet-lecturer', hidden)).toBeNull();
     expect(view.getByTestId('course-sheet-venue', hidden).props.children).toBe('地点待定');
     expect(view.queryByText('null')).toBeNull();
   });

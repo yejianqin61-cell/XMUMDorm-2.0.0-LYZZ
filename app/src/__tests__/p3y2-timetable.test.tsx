@@ -34,16 +34,15 @@ it('retains weekday and weekend courses in grid input without mutating the cache
   expect(original.days[6]).toHaveLength(1);
 });
 
-it('selects a numeric week from the horizontal filter and passes the existing renderer its new inputs', async () => {
+it('steps to the next week and passes the existing renderer its new inputs', async () => {
   const view = await renderApp(<TimetableScreen renderGrid={grid} />);
   await waitFor(() => expect(view.getByTestId('grid-probe')).toBeTruthy());
-  await fireEvent.press(view.getByTestId('week-number-14'));
-  await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(14));
-  await waitFor(() => expect(gridProps?.week.week).toBe(14));
+  const target = gridProps!.week.week + 1;
+  await fireEvent.press(view.getByTestId('timetable-next'));
+  await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(target));
+  await waitFor(() => expect(gridProps?.week.week).toBe(target));
   expect(gridProps?.visibleWeekdays).toEqual([1, 2, 3, 4, 5, 6, 7]);
-  expect(view.getByTestId('week-number-14').props.accessibilityLabel).toBe('第 14 周');
-  expect(view.queryByTestId('timetable-prev')).toBeNull();
-  expect(view.queryByTestId('timetable-next')).toBeNull();
+  expect(view.getByText(`第 ${target} 周`)).toBeTruthy();
 });
 
 it('preserves a cached week when the network fails', async () => {
@@ -70,14 +69,11 @@ it.each([1e308, 1000000, NaN, Infinity, -1, 0, 1.5])('falls back to the configur
   expect(normalizeTimetableWeek({ week: 1, days: {}, totalWeeks: count })?.totalWeeks).toBe(20);
 });
 
-it('keeps every valid configured teaching week and recovers the filter after an extreme response', async () => {
+it('bounds the week count to the configured semester even after an extreme response', async () => {
   expect(safeTimetableWeekCount(14)).toBe(14);
   expect(safeTimetableWeekCount(20)).toBe(20);
   api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...payload(week), totalWeeks: 1e308 }));
-  const view = await renderApp(<TimetableScreen renderGrid={grid} />);
-  await waitFor(() => expect(view.getByTestId('grid-probe')).toBeTruthy());
-  expect(view.getByTestId('week-number-20')).toBeTruthy();
-  expect(view.queryByTestId('week-number-21')).toBeNull();
-  await fireEvent.press(view.getByTestId('week-number-20'));
+  const view = await renderApp(<TimetableScreen renderGrid={grid} initialWeek={20} />);
   await waitFor(() => expect(gridProps?.week.week).toBe(20));
+  expect(view.getByTestId('timetable-next').props.accessibilityState.disabled).toBe(true);
 });

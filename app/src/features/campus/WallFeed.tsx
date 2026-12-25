@@ -334,7 +334,6 @@ function WallFeedSession({
       onEndReached={append}
       onRetryRefresh={refresh}
       onRetryAppend={append}
-      scrollFallback
       listHeader={(
         <View>
           {pagination.errorScope === 'refresh' && rows.length > 0 ? (

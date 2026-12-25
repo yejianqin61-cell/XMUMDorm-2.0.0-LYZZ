@@ -17,10 +17,11 @@ import {
 type Loose = Record<string, unknown>;
 
 export function getTodos(options: Loose = {}): Promise<unknown> {
-  if (isGuestMode()) return localGetTodos();
+  const status = options.status === 'active' || options.status === 'completed' ? options.status : undefined;
+  if (isGuestMode()) return localGetTodos(status);
   // 只缓存第一页：断网时能看到最近的待办
   const page = Number(options.page ?? 1);
-  return page === 1 ? offlineRead('todos', () => remote.getTodos(options)) : remote.getTodos(options);
+  return page === 1 ? offlineRead(status ? `todos:${status}` : 'todos', () => remote.getTodos(options)) : remote.getTodos(options);
 }
 export function getTodayTodos(): Promise<unknown> {
   return isGuestMode() ? localGetTodayTodos() : remote.getTodayTodos();

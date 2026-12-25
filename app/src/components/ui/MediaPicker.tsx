@@ -48,6 +48,8 @@ export type MediaPickerProps = {
   allowGif?: boolean;
   /** 按钮文案（页面给词条） */
   pickLabel: string;
+  /** 标题；不给就和按钮同字 */
+  label?: string;
   failureLabel?: string;
   /** 替换文案（已有图时） */
   replaceLabel?: string;
@@ -98,6 +100,7 @@ export function MediaPicker({
   maxBytes = IMAGE_MAX_BYTES,
   allowGif = true,
   pickLabel,
+  label,
   failureLabel,
   replaceLabel,
   removeLabel,
@@ -156,7 +159,7 @@ export function MediaPicker({
     <View testID={testID} style={{ gap: theme.space('space_2') }}>
       {hasImage ? <Image source={{ uri: value.uri }} accessibilityLabel={replaceLabel ?? pickLabel} contentFit="contain" style={{ width: '100%', aspectRatio: 1 }} /> : null}
       <Text role="label" colorToken="text-secondary" testID={testID ? `${testID}-label` : undefined}>
-        {hasImage ? (replaceLabel ?? pickLabel) : (onPick ? pickLabel : (unavailableLabel ?? pickLabel))}
+        {label ?? (hasImage ? (replaceLabel ?? pickLabel) : (onPick ? pickLabel : (unavailableLabel ?? pickLabel)))}
       </Text>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>

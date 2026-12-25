@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "厦马小筑",
+    "name": "Dorm",
     "slug": "xmumdorm",
     "scheme": "xmumdorm",
     "version": "1.0.0",
@@ -15,7 +15,14 @@
       "expo-router",
       "expo-secure-store",
       "expo-localization",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "largeIcon": "./assets/notification-large-icon.png",
+          "color": "#173874"
+        }
+      ],
       [
         "expo-font",
         {
@@ -90,7 +97,7 @@
       ],
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FCFCF9",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

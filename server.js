@@ -192,6 +192,7 @@ app.use('/api/campus-news', campusNewsRoutes.publicRouter);
 app.use('/api/inbound/school-mail', require('./routes/schoolMail').createSchoolMailRouter({ news: campusNewsRoutes.service }));
 app.use('/api/admin', adminRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/wishes', require('./routes/wishes'));
 app.use('/api/advertisements', advertisementRoutes);
 app.use('/api/confessions', confessionRoutes);
 app.use('/api/agent', agentRoutes);

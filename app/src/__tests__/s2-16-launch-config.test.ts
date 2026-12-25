@@ -67,10 +67,18 @@ describe('启动画面配置与令牌一致', () => {
   it('启动配置没有改掉图标：icon 与自适应图标四项仍在', () => {
     expect(appJson.expo.icon).toBe('./assets/icon.png');
     expect(appJson.expo.android?.adaptiveIcon).toMatchObject({
-      backgroundColor: '#E6F4FE',
+      backgroundColor: '#FCFCF9',
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
     });
+  });
+
+  it('通知有单色小图标和彩色大图标，图都在', () => {
+    const entry = (appJson.expo.plugins ?? []).find((item) => Array.isArray(item) && item[0] === 'expo-notifications');
+    const options = (Array.isArray(entry) ? entry[1] : {}) as { icon?: string; largeIcon?: string };
+    for (const icon of [options.icon, options.largeIcon]) {
+      expect(fs.existsSync(path.resolve(__dirname, '../..', String(icon)))).toBe(true);
+    }
   });
 });

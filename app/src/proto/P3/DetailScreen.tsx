@@ -168,7 +168,7 @@ export type DetailScreenProps = {
   state?: DetailState;
   error?: AppError | null;
   onRetry?: () => void;
-  empty?: { kind: EmptyKind; title: string; description?: string; actionLabel: string; onAction: () => void };
+  empty?: { kind: EmptyKind; title: string; description?: string; actionLabel?: string; onAction?: () => void };
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };

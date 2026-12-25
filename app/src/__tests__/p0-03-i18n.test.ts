@@ -238,6 +238,7 @@ describe('P0-03 双语词条层与错误文案', () => {
       // key 命名空间必须收敛在已知前缀里，防止出现无归属的散 key
       const knownPrefixes = [
         'news.',
+        'wish.',
         'push.',
       'info.',
       'calendar.',

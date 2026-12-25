@@ -19,7 +19,7 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { MoodleDetailScreen, type MoodleDetailLabels } from '@/features/tools/moodle/DetailScreen';
-import { MoodleWorkspaceScreen, type MoodleDeadlineView,
+import { MoodleWorkspaceScreen, type MoodleDeadlineGroup, type MoodleDueItem,
   type MoodleWorkspaceLabels } from '@/features/tools/moodle/WorkspaceScreen';
 import type { MoodleDetail, MoodleFile } from '@/features/tools/moodle/detail';
 import type { MoodleSyncSnapshot } from '@/features/tools/moodle/sync';
@@ -27,27 +27,26 @@ import type { MoodleSyncSnapshot } from '@/features/tools/moodle/sync';
 type Scenario = 'ready' | 'choosing' | 'loading' | 'empty' | 'failed' | 'detail';
 
 const labels: MoodleWorkspaceLabels = {
-  firstLogin: 'Sign in to Moodle first', restoredNative: 'Restored native workspace',
-  nativeWorkspace: 'Native workspace', login: 'Back to sign-in', sync: 'Sync courses',
-  cancel: 'Cancel sync', confirmSelection: 'Confirm courses', chooseCourses: 'Choose courses',
-  courses: 'Courses', allTypes: 'All types', switchCourse: 'Switch course', empty: 'No content to show',
-  original: 'Open original', details: 'Details', unknownSection: 'Other section',
-  maintenance: 'Moodle under maintenance (03:00–04:30)', offline: 'You are offline',
+  login: 'Sign in to Moodle', sync: 'Sync courses', cancel: 'Cancel sync', clear: 'Clear Moodle data',
+  confirmSelection: 'Confirm courses', chooseCourses: 'Choose courses', empty: 'No content to show',
+  original: 'Open original', unknownSection: 'Other section', maintenance: 'Moodle under maintenance (03:00–04:30)', offline: 'You are offline',
   phase: (value) => ({ idle: 'Idle', 'loading-courses': 'Loading courses', choosing: 'Choosing courses',
     'loading-objects': 'Syncing course content', ready: 'Synced', error: 'Sync failed' }[value] ?? value),
   failure: (value) => value,
+  connection: () => 'Last synced 10 min ago',
   moduleType: (value) => ({ assign: 'Assignment', forum: 'Announcement', resource: 'Resource',
-    folder: 'Folder', quiz: 'Quiz' }[value] ?? value),
+    folder: 'Folder', quiz: 'Quiz', choice: 'Poll', page: 'Page' }[value] ?? value),
 };
 
 const detailLabels: MoodleDetailLabels = {
+  moduleType: labels.moduleType,
   back: 'Back', original: 'Open original', empty: 'No content to show', locked: 'Content is locked',
   fileUnknown: 'File details unavailable',
   submissionStatus: (value) => ({ submitted: 'Submitted', draft: 'Draft', reopened: 'Reopened',
     unknown: 'Unknown' }[value]),
   gradingStatus: (value) => ({ graded: 'Graded', 'not-graded': 'Not graded', unknown: 'Unknown' }[value]),
   formatTime: (value) => new Date(value).toLocaleString(),
-  fileMetadata: (file) => `${file.mimeType ?? '—'} · ${file.size === null ? '—' : `${Math.round(file.size / 1024)} KB`}`,
+  fileMetadata: (file) => `PDF · ${Math.round((file.size ?? 0) / 1024)} KB`,
 };
 
 const course = (id: number, name: string) => ({ id, name, shortName: null, url: null, startDate: null,
@@ -63,8 +62,8 @@ const snapshot = (phase: MoodleSyncSnapshot['phase']): MoodleSyncSnapshot => ({ 
     { courseId: 1, sections: [
       { id: 11, number: 1, title: 'Course Information and Announcements', moduleIds: [101], url: null,
         visible: true, current: false },
-      { id: 12, number: 2, title: 'Week 1 - Introduction', moduleIds: [201, 202, 203], url: null,
-        visible: true, current: false },
+      { id: 12, number: 2, title: 'Week 1 - Introduction', moduleIds: [201, 202, 203, 204], url: null,
+        visible: true, current: true },
       { id: 13, number: 3, title: 'Week 2 - Probability Basics', moduleIds: [301], url: null,
         visible: true, current: false }],
       modules: [
@@ -80,6 +79,9 @@ const snapshot = (phase: MoodleSyncSnapshot['phase']): MoodleSyncSnapshot => ({ 
         { id: 203, sectionId: 12, type: 'folder', name: 'Tutorial materials',
           url: 'https://l.xmu.edu.my/mod/folder/view.php?id=203', visible: true, userVisible: true,
           accessVisible: true, restrictions: false, completion: null },
+        { id: 204, sectionId: 12, type: 'choice', name: 'Pick a tutorial slot',
+          url: 'https://l.xmu.edu.my/mod/choice/view.php?id=204', visible: true, userVisible: true,
+          accessVisible: true, restrictions: false, completion: null },
         { id: 301, sectionId: 13, type: 'quiz', name: 'Quiz 1',
           url: 'https://l.xmu.edu.my/mod/quiz/view.php?id=301', visible: true, userVisible: true,
           accessVisible: true, restrictions: false, completion: null },
@@ -92,17 +94,16 @@ const snapshot = (phase: MoodleSyncSnapshot['phase']): MoodleSyncSnapshot => ({ 
     { courseId: 3, sections: [], modules: [] },
   ] } });
 
-const deadlines: MoodleDeadlineView = { title: 'Deadlines', empty: 'No deadlines yet',
-  groups: [
-    { key: 'valid', title: 'Due', items: [
-      { key: 'd1', title: 'Homework 1', meta: '2026-10-24 23:59' },
-      { key: 'd2', title: 'Quiz 1', meta: '2026-10-27 12:00' }] },
-    { key: 'past', title: 'Past', items: [{ key: 'd3', title: 'Lab report', meta: '2026-10-18 23:59' }] },
-    { key: 'unset', title: 'No deadline', items: [{ key: 'u1', title: 'Lecture slides', meta: null }] },
-  ],
-  otherTitle: 'Other events',
-  others: [{ key: 'e1', title: 'Exam window opens', meta: 'Open · actionable · 2026-11-02 09:00' }],
-  reminder: 'Reminders planned' };
+const NOW = Date.parse('2026-12-25T09:59:00Z');
+const moduleOf = (id: number) => snapshot('ready').data.states.flatMap((state) => state.modules).find((item) => item.id === id)!;
+const due: readonly MoodleDueItem[] = [
+  { key: 'd1', courseId: 1, module: moduleOf(201), dueAt: NOW + 6 * 3_600_000 },
+  { key: 'd2', courseId: 1, module: moduleOf(301), dueAt: NOW + 50 * 3_600_000 },
+];
+const groups: readonly MoodleDeadlineGroup[] = [
+  { key: 'past', title: 'Past', items: [{ key: 'd3', title: 'Lab report', meta: '18 Dec 23:59' }] },
+  { key: 'other', title: 'Other events', items: [{ key: 'e1', title: 'Exam window opens', meta: 'Open · 2 Jan 09:00' }] },
+];
 
 const details: Record<string, MoodleDetail> = {
   forum: { kind: 'forum', courseId: 1, moduleId: 101,
@@ -115,10 +116,10 @@ const details: Record<string, MoodleDetail> = {
   discussion: { kind: 'discussion', courseId: 1, moduleId: 101,
     url: 'https://l.xmu.edu.my/mod/forum/discuss.php?d=71', description: '', posts: [{ id: 81,
       title: 'Welcome to BSC125', author: 'Dr One', createdAt: '2026-10-01T08:00:00Z',
-      body: 'Please read Chapter 1 before the first tutorial.',
+      body: 'Dear all,\n\nThe quiz is on Friday.\nBring your student card.\n\n• Venue: A3 301\n• Time: 9 am\n\n1. Read chapter 1\n2. Join the briefing https://zoom.example/j/1',
       url: 'https://l.xmu.edu.my/mod/forum/discuss.php?d=71#p81', attachments: [file('chapter1.pdf')] }] },
   assign: { kind: 'assign', courseId: 1, moduleId: 201,
-    url: 'https://l.xmu.edu.my/mod/assign/view.php?id=201', description: '',
+    url: 'https://l.xmu.edu.my/mod/assign/view.php?id=201', description: 'Submit a written report.\n\n• At most 5 pages\n• PDF only',
     submission: 'submitted', grading: 'not-graded', locked: false,
     activityDates: 'Opened 12 October 2026, 09:00 · Due 24 October 2026, 23:59',
     rows: [{ label: 'Attempt', value: '1' }, { label: 'Time remaining', value: '3 days' }],
@@ -126,10 +127,13 @@ const details: Record<string, MoodleDetail> = {
   folder: { kind: 'folder', courseId: 1, moduleId: 203,
     url: 'https://l.xmu.edu.my/mod/folder/view.php?id=203', description: '',
     files: [file('tutorial1.pdf'), file('tutorial2.pdf'), file('solutions.pdf')] },
+  choice: { kind: 'choice', courseId: 1, moduleId: 204, url: 'https://l.xmu.edu.my/mod/choice/view.php?id=204', description: 'Pick one slot for the tutorial.',
+    multiple: false, answered: null, options: [{ text: 'Tuesday 14:00', selected: false, disabled: false },
+      { text: 'Wednesday 10:00', selected: true, disabled: false }, { text: 'Thursday 16:00 (Full)', selected: false, disabled: true }] },
   resource: { kind: 'resource', courseId: 1, moduleId: 202,
     url: 'https://l.xmu.edu.my/mod/resource/view.php?id=202', description: '', file: file('lecture1.pdf') },
 };
-const DETAIL_KINDS = ['forum', 'discussion', 'assign', 'folder', 'resource'] as const;
+const DETAIL_KINDS = ['forum', 'discussion', 'assign', 'folder', 'resource', 'choice'] as const;
 
 const SCENARIOS: readonly { key: Scenario; label: string }[] = [
   { key: 'ready', label: '就绪' }, { key: 'choosing', label: '选课中' },
@@ -142,6 +146,7 @@ export default function DevMoodlePreview(): React.ReactElement {
   const router = useRouter();
   const [scenario, setScenario] = React.useState<Scenario>('ready');
   const [kind, setKind] = React.useState<(typeof DETAIL_KINDS)[number]>('forum');
+  const [courseId, setCourseId] = React.useState<number | null>(null);
   const base = snapshot(scenario === 'loading' ? 'loading-objects' : scenario === 'choosing' ? 'choosing' : 'ready');
   const view: MoodleSyncSnapshot = scenario === 'empty'
     ? { ...base, selectedIds: [], data: { generation: 1, courses: [], states: [], events: [] } }
@@ -168,12 +173,12 @@ export default function DevMoodlePreview(): React.ReactElement {
     <View style={{ flex: 1 }}>
       {scenario === 'detail' ? <MoodleDetailScreen detail={details[kind]} labels={detailLabels}
         title={{ forum: 'Announcements', discussion: 'Welcome to BSC125', assign: 'Homework 1',
-          folder: 'Tutorial materials', resource: 'Lecture slides' }[kind]}
+          folder: 'Tutorial materials', resource: 'Lecture slides', choice: 'Pick a tutorial slot' }[kind]}
+        now={NOW} dueAt={kind === 'assign' ? due[0].dueAt : null} onLink={() => undefined}
         onBack={() => setScenario('ready')} onOriginal={() => undefined} onDiscussion={() => undefined} />
-        : <MoodleWorkspaceScreen labels={labels} snapshot={view} entry="restored-native" deadlines={deadlines}
-          maintenance={false} onLogin={() => router.back()} onSync={() => setScenario('ready')}
-          onCancel={() => setScenario('ready')} onChoose={() => undefined}
-          onModule={() => setScenario('detail')} onOriginal={() => undefined} />}
+        : <MoodleWorkspaceScreen labels={labels} snapshot={view} now={NOW} due={due} groups={groups} courseId={courseId} onCourse={setCourseId}
+          onLogin={() => router.back()} onSync={() => setScenario('ready')} onClear={() => undefined}
+          onCancel={() => setScenario('ready')} onChoose={() => undefined} onModule={() => setScenario('detail')} />}
     </View>
   </Screen>;
 }

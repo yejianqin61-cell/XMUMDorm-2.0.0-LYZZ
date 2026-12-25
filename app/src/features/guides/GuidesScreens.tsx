@@ -1,4 +1,5 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import BookOpen from 'lucide-react-native/icons/book-open';
 import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
 import * as WebBrowser from 'expo-web-browser';
@@ -138,7 +139,7 @@ export function GuidesListScreen({ embedded = false }: { embedded?: boolean } = 
    onScrollOffset={persistScrollOffset}
    onRefresh={refresh} onEndReached={append} onRetryRefresh={refresh} onRetryAppend={append}
    labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
-    empty: { kind: 'noResult', title: t('square.guides.empty'), actionLabel: t('action.retry'), onAction: refresh } }}
+    empty: { kind: 'firstRun', icon: BookOpen, title: t('square.guides.empty') } }}
    renderItem={row => <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
     <Card testID={`guide-row-${row.id}`} variant="interactive" padding="space_4" accessibilityLabel={row.title} onPress={() => router.push(`/guides/${row.id}` as never)}>
      <View style={{ flexDirection: 'row', gap: theme.space('space_3') }}>

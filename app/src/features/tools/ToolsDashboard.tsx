@@ -24,7 +24,11 @@ import { useTodayTodos } from '@/features/todos/useTodayTodos';
 import { toggleTodo } from '@/features/todos/todoApi';
 import { notifyTodosChanged } from '@/features/todos/todos';
 import { useTheme } from '@/design-system/theme';
-import { useI18n } from '@/i18n';
+import { useI18n, type MessageKey } from '@/i18n';
+import { Badge } from '@/components/ui/Badge';
+import { InlineNotice } from '@/components/ui/InlineNotice';
+import { ProgressBar } from '@/components/ui/Progress';
+import { useCourseStatus } from './DayAgenda';
 import type { AppError } from '@/i18n/errors';
 import { SCHOOL_SYSTEMS } from './schoolSystems';
 import * as WebBrowser from 'expo-web-browser';
@@ -37,6 +41,30 @@ import { nextHoliday, remainingTodayCourses, schoolClockMinutes, selectCoursesNo
 import { HolidaysContent } from './HolidaysScreen';
 
 const SYSTEM_ICONS = { ac: StudentIcon, moodle: BookIcon, checkin: PinIcon } as const;
+/** 下一节 / 正在上：几点、在哪、还有多久，一眼看完 */
+function CourseHero({ course, now, ongoing, onPress, testID }: { course: TimetableMeeting; now: number; ongoing: boolean; onPress: () => void; testID: string }): React.ReactElement {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const status = useCourseStatus()(course, now, ongoing);
+  const start = clockMinutes(course.startTime), end = clockMinutes(course.endTime);
+  const length = start !== null && end !== null ? (end - start + 1440) % 1440 : 0;
+  const progress = ongoing && start !== null && length > 0 ? Math.min(1, ((now - start + 1440) % 1440) / length) : null;
+  const line = `${formatClockTime(course.startTime)}–${formatClockTime(course.endTime)} · ${course.venue ?? t('tools.dashboard.noVenue')}`;
+  const name = course.courseName ?? course.courseCode;
+  return <Pressable testID={testID} onPress={onPress} contentAlign="stretch"
+    accessibilityLabel={[t(ongoing ? 'tools.dashboard.nowLabel' : 'tools.dashboard.nextLabel'), name, line, status].filter(Boolean).join('，')}
+    style={{ marginHorizontal: theme.space('space_4'), padding: theme.space('space_4'), gap: theme.space('space_1'),
+      borderRadius: theme.radius('radius_large'), backgroundColor: theme.color['bg-brand-soft'].value }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text role="caption" emphasis="strong" colorToken="text-brand">{t(ongoing ? 'tools.dashboard.nowLabel' : 'tools.dashboard.nextLabel')}</Text>
+      {status ? <Badge text={status} tone="accent" /> : null}
+    </View>
+    <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={2}>{name}</Text>
+    <Text role="body" colorToken="text-primary">{line}</Text>
+    {progress === null ? null : <ProgressBar value={progress} thickness="space_1" style={{ marginTop: theme.space('space_2') }} />}
+  </Pressable>;
+}
+
 export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (error: unknown) => Promise<AppError> }): React.ReactElement {
   const session = useSession();
   const handleError = onRequestError ?? session.handleAuthFailure;
@@ -74,6 +102,8 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
   const previousCourses = sameSemester ? meetingsOf(previousTimetable.week, todayWeekday(yesterday)) : [];
   const { current, next } = selectCoursesNow(todayCourses, minutes, previousCourses);
   const courses = current && !todayCourses.includes(current) ? [current, ...todayCourses] : todayCourses;
+  /** 放大显示的那节：正在上的优先，否则下一节 */
+  const hero = current ?? next;
   const [future, setFuture] = React.useState<{ course: TimetableMeeting; date: string } | null>(null);
   const [futureError, setFutureError] = React.useState(false);
   const [futureRetry, setFutureRetry] = React.useState(0);
@@ -120,15 +150,26 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
     <Surface testID="tools-courses" rounded="radius_large" style={{ gap: theme.space('space_2'), paddingVertical: theme.space('space_3') }}>
       {cardHead(t('tools.dashboard.schedule'),
         <Button testID="tools-timetable" label={t('tools.dashboard.fullTimetable')} variant="link" size="small" onPress={() => router.push('/tools/timetable')} />)}
-      {current ? <Text role="caption" testID="tools-current-course">{t('tools.dashboard.current', { name: current.courseName ?? current.courseCode })}</Text> : null}
-      {next ? <Text role="caption" testID="tools-next-course">{t('tools.dashboard.next', { name: next.courseName ?? next.courseCode })}</Text> : null}
-      {!next && future ? <Text role="caption" testID="tools-next-course">{t('tools.dashboard.next', {
-        name: `${future.course.courseName ?? future.course.courseCode} (${formatWhen(future.date, locale, { dateOnly: true })} ${formatClockTime(future.course.startTime)})`,
-      })}</Text> : null}
-      {futureError ? <ErrorState testID="tools-next-error" error={{ kind: 'unknown' }} onAction={() => setFutureRetry((value) => value + 1)} /> : null}
       {timetable.source === 'cache' ? <OfflineBanner testID="tools-courses-stale" variant="stale" message={t('timetable.stale')} actionLabel={t('action.refresh')} onAction={timetable.reload} /> : null}
-      {timetable.loading && !timetable.week ? <LoadingState testID="tools-courses-loading" /> : timetable.error?.kind === 'signin' && !timetable.week ? <ListItem testID="tools-courses-signin" title={t('error.signin.perceive')} subtitle={t('error.signin.understand')} onPress={() => router.push('/login')} /> : timetable.error && !timetable.week ? <ErrorState testID="tools-courses-error" error={timetable.error} onAction={timetable.reload} /> : courses.length === 0 ? <Text role="body" colorToken="text-secondary" style={{ paddingHorizontal: theme.space('space_4') }}>{t('tools.dashboard.noCourses')}</Text> :
-        courses.slice(0, 3).map((course, index) => <ListItem key={`${course.courseCode}:${index}`} title={course.courseName ?? course.courseCode} subtitle={t('tools.dashboard.courseLine', { start: formatClockTime(course.startTime), end: formatClockTime(course.endTime), venue: course.venue ?? t('tools.dashboard.noVenue') })} onPress={() => router.push('/tools/timetable')} />)}
+      {timetable.loading && !timetable.week ? <LoadingState testID="tools-courses-loading" />
+        : timetable.error?.kind === 'signin' && !timetable.week ? <ListItem testID="tools-courses-signin" title={t('error.signin.perceive')} subtitle={t('error.signin.understand')} onPress={() => router.push('/login')} />
+        : timetable.error && !timetable.week ? <ErrorState testID="tools-courses-error" error={timetable.error} onAction={timetable.reload} />
+        : <>
+          {hero ? <CourseHero testID={current ? 'tools-current-course' : 'tools-next-course'} course={hero} now={minutes} ongoing={hero === current}
+            onPress={() => router.push('/tools/timetable')} /> : (
+            <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_1') }}>
+              <Text role="body" colorToken="text-primary">{t(meetingsOf(timetable.week, todayWeekday(now)).length ? 'tools.dashboard.noMore' : 'tools.dashboard.noCourses')}</Text>
+              {future ? <Text role="caption" colorToken="text-secondary" testID="tools-next-course">{[
+                t('tools.dashboard.nextLabel'), `${future.date === addDaysYmd(day, 1) || Date.parse(future.date) - Date.parse(day) < 7 * 86_400_000
+                  ? t(`weekday.${future.course.dayOfWeek}` as MessageKey) : formatWhen(future.date, locale, { dateOnly: true })} ${formatClockTime(future.course.startTime)}`,
+                future.course.courseName ?? future.course.courseCode, future.course.venue].filter(Boolean).join(' · ')}</Text> : null}
+            </View>)}
+          {futureError ? <View style={{ paddingHorizontal: theme.space('space_4') }}><InlineNotice testID="tools-next-error" tone="warning" message={t('me.section.failed')} actionLabel={t('action.retry')} onAction={() => setFutureRetry((value) => value + 1)} /></View> : null}
+          {courses.filter((course) => course !== hero).slice(0, 3).map((course, index) => <ListItem key={`${course.courseCode}:${index}`} testID={course === next ? 'tools-next-course' : undefined}
+            leading={<Text role="label" emphasis="strong" colorToken="text-primary">{formatClockTime(course.startTime)}</Text>}
+            title={course.courseName ?? course.courseCode} subtitle={t('tools.dashboard.until', { end: formatClockTime(course.endTime), venue: course.venue ?? t('tools.dashboard.noVenue') })}
+            onPress={() => router.push('/tools/timetable')} />)}
+        </>}
     </Surface>
     <Pressable
       testID="tools-holidays"

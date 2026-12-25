@@ -62,8 +62,10 @@ it('shows the previous Sunday overnight course after midnight on Monday', async 
       : { 1: [{ course_code: 'DAY', course_name: 'Day course', day_of_week: 1,
         start_time: '08:00', end_time: '10:00' }] } }));
   const view = await renderApp(<ToolsDashboardContent />);
-  await waitFor(() => expect(view.getByTestId('tools-current-course').props.children).toContain('Night course'));
-  expect(view.getByTestId('tools-next-course').props.children).toContain('Day course');
+  await waitFor(() => expect(within(view.getByTestId('tools-current-course')).getByText('Night course')).toBeTruthy());
+  // 昨晚 23:30 开始，现在 00:15 → 还剩 15 分钟（⛔ 不是「23 小时后」）
+  expect(within(view.getByTestId('tools-current-course')).getByText('还剩 15 分钟')).toBeTruthy();
+  expect(within(view.getByTestId('tools-next-course')).getByText('Day course')).toBeTruthy();
   expect(api.getScheduleWeek).toHaveBeenCalledWith(1);
   expect(api.getScheduleWeek).toHaveBeenCalledWith(2);
 });

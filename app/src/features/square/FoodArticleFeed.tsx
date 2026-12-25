@@ -1,7 +1,6 @@
-import { useSquarePaneScroll } from './SquarePaneScroll';
-import { useTabBarScroll } from '@/features/navigation/tabBarState';
 import * as React from 'react';
-import { View, ScrollView } from 'react-native';
+import Newspaper from 'lucide-react-native/icons/newspaper';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { EntityCard } from '@/components/ui/EntityCard';
@@ -22,8 +21,6 @@ export function FoodArticleFeed({ header }: { header?: React.ReactNode }): React
   const generation = React.useRef(0);
   const busy = React.useRef(false);
   const hasMore = React.useRef(false);
-  const tabBar = useTabBarScroll();
-  const paneScroll = useSquarePaneScroll();
   const load = React.useCallback(async (mode: 'refresh' | 'append') => {
     if (mode === 'append' && (busy.current || !hasMore.current)) return;
     const request = ++generation.current;
@@ -51,12 +48,12 @@ export function FoodArticleFeed({ header }: { header?: React.ReactNode }): React
   const list = <ListScreen<FoodArticle> testID="food-articles" data={rows} keyExtractor={(row) => String(row.id)} pagination={pagination}
       listHeader={header} onRefresh={() => void load('refresh')} onEndReached={() => void load('append')}
       onRetryRefresh={() => void load('refresh')} onRetryAppend={() => void load('append')}
-      labels={{ empty: { kind: 'noResult', title: t('screen.campus.read.empty'), actionLabel: t('action.refresh'), onAction: () => void load('refresh') }, retryLabel: t('action.retry'), endLabel: t('screen.list.end') }}
+      labels={{ empty: { kind: 'firstRun', icon: Newspaper, title: t('screen.campus.read.empty') }, retryLabel: t('action.retry'), endLabel: t('screen.list.end') }}
       renderItem={(row) => <EntityCard testID={`food-article-${row.id}`} domain="post" title={row.title} authorLabel={row.author ?? t('canteen.anonymous')}
         mediaUri={row.cover ? getUploadUrl(row.cover) : null} onPress={() => router.push({ pathname: '/campus/[id]', params: { id: String(row.id) } })} />}
     />;
   return <View style={{ flex: 1 }}>
-    {rows.length ? list : <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar.clearance }} onScroll={(event) => { paneScroll?.reportOffset(event.nativeEvent.contentOffset.y); tabBar.onScrollOffset(event.nativeEvent.contentOffset.y); }} onScrollBeginDrag={() => paneScroll?.beginDrag()} onScrollEndDrag={(event) => paneScroll?.endDrag(event.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>{list}</ScrollView>}
+    {list}
     {pagination.hasMore ? <Button testID="food-articles-more" label={t('canteen.loadMore')} variant="secondary" loading={pagination.append === 'loading'} onPress={() => void load('append')} /> : null}
   </View>;
 }

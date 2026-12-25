@@ -5,7 +5,9 @@ import { resolveSemesterContext } from '../../../../../shared/config/semesters';
 import { notificationPermission, REMINDER_CHANNEL_ID } from '@/features/notifications/permissions';
 import { timetableIdentity } from '../cacheIdentity';
 import { loadSemesterClassReminderPlan } from './runtime';
-import type { ReminderSemester } from './plan';
+import type { ClassReminder, ReminderSemester } from './plan';
+import { buildTodoReminderPlan } from './todoPlan';
+import { loadActiveTodos } from '@/features/todos/todos';
 import type { MoodleReminderDelivery } from '../moodle/deadlines';
 import { createReminderScheduler, reminderOwnerFromScope, type NativeReminderPort, type ReminderLabels,
   type ReminderScheduleResult } from './scheduler';
@@ -38,6 +40,12 @@ const port: NativeReminderPort = {
   },
 };
 
+/** 标题 = 课名；正文 = 几点到几点 · 教室 · 还有多久 */
+export function classReminderLabels(reminder: ClassReminder, labels: ReminderLabels): ReminderLabels {
+  const { name, start, end, venue } = reminder.course;
+  return { title: name, body: [end ? `${start}–${end}` : start, venue, labels.body].filter(Boolean).join(' · ') };
+}
+
 const scheduler = createReminderScheduler({
   port,
   getOwner: () => reminderOwnerFromScope(timetableIdentity().scope),
@@ -48,12 +56,13 @@ function owner(): string | null {
   return reminderOwnerFromScope(timetableIdentity().scope);
 }
 
-export async function replaceMoodleReminders(plan: readonly { id: string; fireAt: number }[],
+export async function replaceMoodleReminders(plan: readonly { id: string; fireAt: number; title?: string }[],
   labels: ReminderLabels): Promise<MoodleReminderDelivery> {
   const current = owner();
   if (!current) return 'stale';
   const result = await scheduler.replaceDomain(current, 'moodle',
-    plan.map((item) => ({ id: item.id, fireAt: item.fireAt })), labels);
+    plan.map((item) => ({ id: item.id, fireAt: item.fireAt,
+      ...(item.title ? { labels: { title: item.title, body: labels.body } } : null) })), labels);
   if (result.status === 'permission-denied') return 'denied';
   if (result.status === 'stale') return 'stale';
   return result.deferred > 0 ? 'partial' : 'planned';
@@ -96,7 +105,8 @@ export async function refreshClassReminders(labels: ReminderLabels): Promise<Rem
   try {
     const plan = await loadSemesterClassReminderPlan({ semester, now: new Date(), loadWeek: getScheduleWeek, isCurrent });
     if (!isCurrent()) return { status: 'stale', scheduled: [], deferred: 0 };
-    const result = await scheduler.replaceDomain(current, 'class', plan, labels);
+    const result = await scheduler.replaceDomain(current, 'class',
+      plan.map((item) => ({ ...item, labels: classReminderLabels(item, labels) })), labels);
     const coveredUntil = classCoverage(result, plan, Date.now());
     if (coveredUntil) void reportLocalClassCoverage(coveredUntil);
     return result;
@@ -106,7 +116,19 @@ export async function refreshClassReminders(labels: ReminderLabels): Promise<Rem
   }
 }
 
+let todoRefreshRevision = 0;
+/** 待办变了 / 回到前台时整体重排：打勾、删除、改时间都不用单独处理。读不到就保持原样。 */
+export async function refreshTodoReminders(labels: ReminderLabels): Promise<ReminderScheduleResult | null> {
+  const revision = ++todoRefreshRevision;
+  const epoch = timetableIdentity().epoch, current = owner();
+  if (!current) return null;
+  const todos = await loadActiveTodos();
+  if (revision !== todoRefreshRevision || epoch !== timetableIdentity().epoch) return { status: 'stale', scheduled: [], deferred: 0 };
+  return scheduler.replaceDomain(current, 'todo', buildTodoReminderPlan(todos, Date.now(), labels.body), labels);
+}
+
 export function invalidateReminderSession(): void {
   classRefreshRevision += 1;
+  todoRefreshRevision += 1;
   scheduler.invalidateSession();
 }

@@ -17,6 +17,7 @@
  */
 
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -176,7 +177,7 @@ export function DishDetail(): React.ReactElement {
         pagination={{ refresh: 'idle', append: 'idle', error: null, errorScope: null, hasMore: true }}
         onRefresh={detail.reload}
         onEndReached={() => undefined}
-        labels={{ empty: { kind: 'noResult', title: t('canteen.noComments'), actionLabel: t('action.retry'), onAction: detail.reload } }}
+        labels={{ empty: { kind: 'firstRun', icon: MessageCircle, title: t('canteen.noComments') } }}
         contentStyle={{ padding: theme.space('space_4'), paddingBottom: theme.space('space_12') * 2 }}
         renderItem={(thread) => (thread.length === 0 ? null : (
           <View style={{ paddingBottom: theme.space('space_3') }}>
@@ -203,8 +204,8 @@ export function DishDetail(): React.ReactElement {
             testID="dish-missing"
             kind="noResult"
             title={t('canteen.dishMissing')}
-            actionLabel={t('action.retry')}
-            onAction={detail.reload}
+            actionLabel={t('action.back')}
+            onAction={() => router.back()}
           />
         ) : (
           <>

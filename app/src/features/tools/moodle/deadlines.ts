@@ -7,7 +7,7 @@ export type MoodleDeadlinePolicy = { maxFutureDays?: number; leadMinutes?: numbe
 export type MoodleDeadline = { courseId: number; module: MoodleModule; event: MoodleActionEvent; dueAt: number };
 export type MoodleDeadlineBuckets = { valid: MoodleDeadline[]; past: MoodleDeadline[];
   futureAnomalies: MoodleDeadline[]; unset: { courseId: number; module: MoodleModule }[] };
-export type MoodleReminderPlan = { id: string; fireAt: number }[];
+export type MoodleReminderPlan = { id: string; fireAt: number; title: string }[];
 
 /** What the reminder adapter reports back after handing a plan to the OS scheduler. */
 export type MoodleReminderDelivery = 'planned' | 'partial' | 'denied' | 'stale';
@@ -59,12 +59,12 @@ export function partitionMoodleDeadlines(states: readonly MoodleStateResponse[],
 export function planMoodleDeadlineReminders(buckets: MoodleDeadlineBuckets, now: number,
   policy: MoodleDeadlinePolicy = {}): MoodleReminderPlan {
   const lead = configured(policy.leadMinutes, MOODLE_DEADLINE_DEFAULTS.leadMinutes) * 60000;
-  const planned = new Map<string, number>();
+  const planned = new Map<string, { fireAt: number; title: string }>();
   for (const deadline of buckets.valid) {
     if (deadline.event.action?.actionable !== true) continue;
     const fireAt = deadline.dueAt - lead;
     if (!Number.isSafeInteger(fireAt) || fireAt <= now) continue;
-    planned.set(`moodle:${deadline.courseId}:${deadline.event.id}`, fireAt);
+    planned.set(`moodle:${deadline.courseId}:${deadline.event.id}`, { fireAt, title: deadline.module.name });
   }
-  return [...planned].map(([id, fireAt]) => ({ id, fireAt })).sort((left, right) => left.fireAt - right.fireAt);
+  return [...planned].map(([id, item]) => ({ id, ...item })).sort((left, right) => left.fireAt - right.fireAt);
 }

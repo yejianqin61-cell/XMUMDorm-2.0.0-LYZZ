@@ -16,6 +16,9 @@
  */
 
 import * as React from 'react';
+import Footprints from 'lucide-react-native/icons/footprints';
+import Star from 'lucide-react-native/icons/star';
+import Tag from 'lucide-react-native/icons/tag';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -42,6 +45,7 @@ import {
 } from './posts';
 
 const PAGE_SIZE = 20;
+const PANE_ICON = { marketplace: Tag, errands: Footprints, reviews: Star } as const;
 
 export type MeContentKey = 'posts' | 'marketplace' | 'errands' | 'reviews';
 type ContentRow = MarketItem | ErrandItem | MyReviewRow;
@@ -226,32 +230,34 @@ function MeOwnedPane({
     errands: ['me.content.errands.empty.title', 'me.content.errands.empty.description'],
     reviews: ['me.content.reviews.empty.title', 'me.content.reviews.empty.description'],
   } as const;
-  const [titleKey, descriptionKey] = emptyCopy[kind];
-  // 下一步：想要 → 去市场逛；评价没有直接的创建入口 → 刷新；其余去发布中心
+  const [titleKey, descriptionKey] = kind === 'marketplace' && marketMode === 'wants'
+    ? (['me.content.wants.empty.title', 'me.content.wants.empty.description'] as const)
+    : emptyCopy[kind];
+  // 下一步：想要 → 去市场逛；评价没有直接的创建入口 → 不放按钮；其余去发布中心
   const emptyAction =
     kind === 'reviews'
-      ? { label: t('action.refresh'), run: () => void load('refresh') }
+      ? undefined
       : kind === 'marketplace' && marketMode === 'wants'
         ? { label: t('action.browse'), run: () => router.push('/market' as never) }
         : { label: t('action.goPublish'), run: () => router.push('/publish-center' as never) };
 
   return (
     <View style={{ flex: 1 }} testID={`me-content-pane-${kind}`}>
-      {kind === 'marketplace' ? (
-        <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
-          <SegmentedControl
-          testID="me-market-mode"
-          value={marketMode}
-          onChange={switchMarketMode}
-          options={[
-            { value: 'items', label: t('me.content.marketplace.tabItems') },
-            { value: 'wants', label: t('me.content.marketplace.tabWants') },
-          ]}
-        />
-        </View>
-      ) : null}
       <ListScreen
         testID={`me-content-${kind}`}
+        listHeader={kind === 'marketplace' ? (
+          <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+            <SegmentedControl
+              testID="me-market-mode"
+              value={marketMode}
+              onChange={switchMarketMode}
+              options={[
+                { value: 'items', label: t('me.content.marketplace.tabItems') },
+                { value: 'wants', label: t('me.content.marketplace.tabWants') },
+              ]}
+            />
+          </View>
+        ) : undefined}
         data={rows}
         keyExtractor={(row) => String(row.id)}
         pagination={pagination}
@@ -266,8 +272,9 @@ function MeOwnedPane({
             kind: 'firstRun',
             title: t(titleKey),
             description: t(descriptionKey),
-            actionLabel: emptyAction.label,
-            onAction: emptyAction.run,
+            icon: PANE_ICON[kind],
+            actionLabel: emptyAction?.label,
+            onAction: emptyAction?.run,
           },
           errorActionLabel: t('action.retry'),
           retryLabel: t('action.retry'),

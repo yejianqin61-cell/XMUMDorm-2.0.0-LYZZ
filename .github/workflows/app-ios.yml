@@ -1,0 +1,99 @@
+name: app-ios
+
+# iOS 自己的单测与打包，与安卓的 app-apk.yml 互不依赖。
+# 没有 Apple 开发者账号，产物是**未签名**的 IPA：要用 Apple ID 重新签名后才能装到 iPhone。
+# 手动触发要等本文件进了 main 才有按钮，所以 dev-yjq 上改到 iOS 文件时也会跑。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev-yjq]
+    paths:
+      - '.github/workflows/app-ios.yml'
+      - 'app/jest.ios.config.js'
+      - 'app/tools/ios/**'
+      - 'app/src/**/*.ios.ts'
+      - 'app/src/**/*.ios.tsx'
+
+concurrency:
+  group: app-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  EXPO_PUBLIC_API_BASE_URL: https://xmumdorm-200-lyzz-production.up.railway.app
+
+jobs:
+  build:
+    name: iOS ${{ matrix.target }}
+    # 自带 Xcode 27，与 Expo SDK 58 的官方构建环境一致
+    runs-on: xcode-27
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: ipa, sdk: iphoneos, destination: 'generic/platform=iOS' }
+          - { target: simulator, sdk: iphonesimulator, destination: 'generic/platform=iOS Simulator' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+      - name: 安装依赖
+        working-directory: app
+        run: npm ci
+      - name: iOS 单测
+        if: matrix.target == 'ipa'
+        working-directory: app
+        run: npm run test:ios
+      - name: 生成原生工程
+        working-directory: app
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+      - name: 构建（不签名）
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          WORKSPACE=$(ls -d *.xcworkspace)
+          xcodebuild -workspace "$WORKSPACE" -scheme "${WORKSPACE%.xcworkspace}" -configuration Release \
+            -sdk ${{ matrix.sdk }} -destination '${{ matrix.destination }}' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ONLY_ACTIVE_ARCH=NO ARCHS=arm64 build | tee build.log | tail -40
+      - name: 出错时列出原因
+        if: failure()
+        working-directory: app/ios
+        run: grep -nE "error:|BUILD FAILED" build.log | head -40 || true
+
+      - name: 打成 IPA
+        if: matrix.target == 'ipa'
+        working-directory: app/ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry Dorm-unsigned.ipa Payload
+          ls -lh Dorm-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'ipa'
+        with:
+          name: dorm-ios-unsigned
+          path: app/ios/Dorm-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 模拟器截图
+        if: matrix.target == 'simulator'
+        working-directory: app
+        timeout-minutes: 40
+        run: bash tools/ios/screenshots.sh ios/build/Build/Products/Release-iphonesimulator/*.app
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'simulator' && !cancelled()
+        with:
+          name: dorm-ios-screenshots
+          path: app/shots-*
+          retention-days: 14

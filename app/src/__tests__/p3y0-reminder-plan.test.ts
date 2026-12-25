@@ -14,7 +14,8 @@ it('plans school Monday at 09:00 as UTC 01:00 with a 30-minute lead', () => {
   expect(buildClassReminderPlan({ semester, weeks: [week()], now: new Date('2026-10-04T00:00:00Z') })).toEqual([
     { id: 'class:2026-09:CS101:2026-10-05:09%3A00%3A00', week: 2, dayOfWeek: 1,
       startsAt: '2026-10-05T01:00:00.000Z', fireAt: Date.parse('2026-10-05T00:30:00.000Z'),
-      target: { semesterId: '2026-09', courseCode: 'CS101', date: '2026-10-05', startTime: '09:00:00' } },
+      target: { semesterId: '2026-09', courseCode: 'CS101', date: '2026-10-05', startTime: '09:00:00' },
+      course: { name: 'Algorithms', start: '09:00', end: '10:00', venue: 'Private room' } },
   ]);
 });
 
@@ -25,7 +26,8 @@ it('keeps school dates across midnight and representations of the device instant
     expect(buildClassReminderPlan({ semester, weeks: [tuesday], now: new Date(instant) })).toEqual([
       { id: 'class:2026-09:CS101:2026-10-06:00%3A15%3A00', week: 2, dayOfWeek: 2,
         startsAt: '2026-10-05T16:15:00.000Z', fireAt: Date.parse('2026-10-05T15:45:00.000Z'),
-        target: { semesterId: '2026-09', courseCode: 'CS101', date: '2026-10-06', startTime: '00:15:00' } },
+        target: { semesterId: '2026-09', courseCode: 'CS101', date: '2026-10-06', startTime: '00:15:00' },
+        course: { name: 'Algorithms', start: '00:15', end: '10:00', venue: 'Private room' } },
     ]);
   }
 });
@@ -46,7 +48,8 @@ it('uses stable business IDs, deduplicates equivalent clock forms and keeps simu
     'class:2026-09:CS101:2026-10-05:09%3A00%3A00', 'class:2026-09:MA101:2026-10-05:09%3A00%3A00',
   ]);
   expect(buildClassReminderPlan({ semester, weeks: [week([...meetings].reverse())], now })).toEqual(first);
-  expect(JSON.stringify(first)).not.toMatch(/Private|lecturer|venue|courseName/);
+  // 课名和教室要写进通知（所有者 2026-12-25）；教师等其余信息仍不带
+  expect(JSON.stringify(first)).not.toMatch(/Private name|lecturer|another/);
 });
 
 it.each(['2026-02-31', '2026-09-29'])('rejects invalid semester start %s', (startDate) => {

@@ -630,7 +630,7 @@ export function CampusDetailScreen({
               }
               likeNotice={likeNotice}
               contentAccessory={
-                kind === 'wall' ? undefined : <TranslateToggle kind="post" id={vm.id} text={vm.content} isSignedIn={isSignedIn} testID="campus-detail-translate" />
+                <TranslateToggle kind={kind === 'wall' ? 'confession' : 'post'} id={vm.id} text={vm.content} isSignedIn={isSignedIn} testID="campus-detail-translate" />
               }
             />
 
@@ -725,13 +725,9 @@ export function CampusDetailScreen({
                   targetId={comment}
                   onReply={actions.comments.onReply}
                   allowNestedReply={kind === 'wall'}
-                  renderContentAccessory={
-                    kind === 'wall'
-                      ? undefined
-                      : (node) => (
-                          <TranslateToggle kind="comment" id={Number(node.id)} text={node.content} isSignedIn={isSignedIn} testID={`campus-detail-translate-${node.id}`} />
-                        )
-                  }
+                  renderContentAccessory={(node) => (
+                    <TranslateToggle kind={kind === 'wall' ? 'confession_comment' : 'comment'} id={Number(node.id)} text={node.content} isSignedIn={isSignedIn} testID={`campus-detail-translate-${node.id}`} />
+                  )}
                   onDelete={kind === 'wall' ? (id: string) => setDeleteCommentId(id) : undefined}
                   {...(kind === 'wall'
                     ? {

@@ -69,3 +69,16 @@ it('dish reviews offer translation by review id only when signed in', async () =
   await fireEvent.press(await view.findByTestId('dish-comment-11-translate-button'));
   expect(translateContent).toHaveBeenCalledWith({ kind: 'review', id: 11, target: 'zh' });
 });
+
+it('hides kinds an older server cannot translate', async () => {
+  const old = await renderApp(<TranslateToggle kind="confession" id={7} text={english} isSignedIn />);
+  await waitFor(() => expect(getTranslateConfig).toHaveBeenCalled());
+  expect(old.queryByLabelText('翻译')).toBeNull();
+});
+
+it('shows every kind the server reports', async () => {
+  jest.mocked(getTranslateConfig).mockResolvedValue({ enabled: true, kinds: ['post', 'confession'] });
+  const view = await renderApp(<TranslateToggle kind="confession" id={8} text={english} isSignedIn />);
+  await fireEvent.press(await view.findByLabelText('翻译'));
+  expect(translateContent).toHaveBeenCalledWith({ kind: 'confession', id: 8, target: 'zh' });
+});

@@ -3,6 +3,7 @@
  * 游客可看；加购、购物车与下单需登录（issue 237）。
  */
 import * as React from 'react';
+import StoreIcon from 'lucide-react-native/icons/store';
 import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Plus from 'lucide-react-native/icons/plus';
@@ -48,7 +49,7 @@ export function ShopStoresScreen(): React.ReactElement {
     <ListScreen<Store> testID="shop-stores" data={stores.data ?? []} keyExtractor={(store) => String(store.id)}
       pagination={{ refresh: stores.loading ? 'loading' : stores.error ? 'error' : 'idle', append: 'idle', error: stores.error, errorScope: stores.error ? 'refresh' : null, hasMore: false }}
       onRefresh={stores.reload} onEndReached={() => undefined}
-      labels={{ empty: { kind: 'noResult', title: t('shop.noStores'), actionLabel: t('action.refresh'), onAction: stores.reload } }}
+      labels={{ empty: { kind: 'firstRun', icon: StoreIcon, title: t('shop.noStores') } }}
       renderItem={(store) => <ListItem testID={`shop-store-${store.slug}`} title={pick(locale, store.nameZh, store.nameEn)}
         onPress={() => router.push(`/shop/${store.slug}` as never)} />} />
   </Screen>;
@@ -139,7 +140,7 @@ export function ShopStoreScreen({ slug }: { slug: string }): React.ReactElement 
               onRefresh={catalog.reload} onEndReached={() => undefined}
               labels={{ empty: searching
                 ? { kind: 'noResult', title: t('shop.noMatch'), actionLabel: t('action.clear'), onAction: () => setQuery('') }
-                : { kind: 'noResult', title: t('shop.noGoods'), actionLabel: t('action.refresh'), onAction: catalog.reload } }}
+                : { kind: 'firstRun', icon: StoreIcon, title: t('shop.noGoods') } }}
               renderItem={card} />
           </View>
         </View>

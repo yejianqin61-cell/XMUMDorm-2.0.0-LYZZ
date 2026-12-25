@@ -67,6 +67,8 @@ export type FormFieldDescriptor = {
   /** 标签（≤6 汉字，§3.6） */
   labelKey: MessageKey;
   placeholderKey?: MessageKey;
+  /** `textarea`：用大输入框 */
+  tall?: boolean;
   /** 帮助文案（`K03` 补的那一行） */
   helpKey?: MessageKey;
   required?: boolean;
@@ -227,6 +229,7 @@ export function FormField({
       control = (
         <TextArea
           testID={testID}
+          tall={field.tall}
           label={label}
           placeholder={placeholder}
           value={typeof value === 'string' ? value : ''}

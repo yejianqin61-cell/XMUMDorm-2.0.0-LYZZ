@@ -17,6 +17,16 @@ const SOURCES = {
                 AND p.deleted_at IS NULL AND p.hidden_by_admin = 0`,
   review: `SELECT content FROM product_comments
             WHERE id = ? AND deleted_at IS NULL`,
+  confession: `SELECT content FROM confessions
+                WHERE id = ? AND deleted_at IS NULL AND hidden_by_admin = 0`,
+  confession_comment: `SELECT c.content FROM confession_comments c
+                         JOIN confessions p ON p.id = c.confession_id
+                        WHERE c.id = ? AND c.deleted_at IS NULL
+                          AND p.deleted_at IS NULL AND p.hidden_by_admin = 0`,
+  market_item: `SELECT description AS content FROM marketplace_items
+                 WHERE id = ? AND deleted_at IS NULL`,
+  // 跑腿是硬删除，没有 deleted_at
+  errand: 'SELECT description AS content FROM errands WHERE id = ?',
 };
 
 async function loadFromDatabase(kind, id) {
@@ -32,7 +42,8 @@ function createTranslateRouter({
   const router = express.Router();
 
   router.get('/config', (req, res) => {
-    res.json({ status: 0, data: { enabled: translator.enabled } });
+    // kinds：客户端据此决定哪些内容显示「翻译」（旧后端没有这一项）
+    res.json({ status: 0, data: { enabled: translator.enabled, kinds: Object.keys(SOURCES) } });
   });
 
   const translateLimit = rateLimit({

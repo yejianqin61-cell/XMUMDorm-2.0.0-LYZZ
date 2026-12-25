@@ -35,6 +35,7 @@ const OFFICIAL_M3 = {
   displayLarge: { size: 57, lineHeight: 64, tracking: -0.2 },
   headlineLarge: { size: 32, lineHeight: 40, tracking: 0 },
   headlineSmall: { size: 24, lineHeight: 32, tracking: 0 },
+  bodyLarge: { size: 16, lineHeight: 24, tracking: 0.5 },
   bodyMedium: { size: 14, lineHeight: 20, tracking: 0.2 },
   titleMedium: { size: 16, lineHeight: 24, tracking: 0.2 },
   bodySmall: { size: 12, lineHeight: 16, tracking: 0.4 },
@@ -44,6 +45,7 @@ const ROLE_TO_M3: Record<TextRole, keyof typeof OFFICIAL_M3> = {
   display: 'displayLarge',
   title: 'headlineLarge',
   headline: 'headlineSmall',
+  reading: 'bodyLarge',
   body: 'bodyMedium',
   label: 'titleMedium',
   caption: 'bodySmall',
@@ -78,9 +80,9 @@ describe('TC-P1-03-1A · 生成物里的数值逐字等于 M3 官方表（独立
 });
 
 describe('TC-P1-03-2A · 角色 ↔ 数值 1:1', () => {
-  it('7 个角色各有数值，且键集合与 TEXT_ROLES 一一对应', () => {
-    expect(TEXT_ROLES).toHaveLength(7);
-    expect(Object.keys(scale.fontMetrics)).toHaveLength(7);
+  it('8 个角色各有数值，且键集合与 TEXT_ROLES 一一对应', () => {
+    expect(TEXT_ROLES).toHaveLength(8);
+    expect(Object.keys(scale.fontMetrics)).toHaveLength(8);
     for (const role of TEXT_ROLES) {
       expect(resolveFontMetrics(role)).toBeDefined();
       expect(typeof resolveFontMetrics(role).size).toBe('number');
@@ -114,7 +116,7 @@ describe('TC-P1-03-4A · Text 真的把数值渲染出来', () => {
       </ThemeProvider>
     );
 
-  it.each(['display', 'title', 'headline', 'body', 'label', 'caption', 'mono'] as TextRole[])(
+  it.each(['display', 'title', 'headline', 'reading', 'body', 'label', 'caption', 'mono'] as TextRole[])(
     'role=%s 渲染出 size / lineHeight / letterSpacing',
     async (role) => {
       const { getByTestId } = await renderText(role);
@@ -166,7 +168,7 @@ describe('TC-P1-03-6A · 令牌源里 0 个数字字号（只有 M3 档位名）
   it('每个 --font-metric-* 的值都是字母组成的 M3 档位名', () => {
     const css = fs.readFileSync(path.join(REPO_ROOT, 'tokens/design-tokens.css'), 'utf8');
     const lines = css.split(/\r?\n/).filter((l) => /^\s*--font-metric-/.test(l));
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(8);
     for (const line of lines) {
       const value = line.split(':')[1]?.replace(/;.*$/, '').trim() ?? '';
       expect(value).toMatch(/^[A-Za-z]+$/);

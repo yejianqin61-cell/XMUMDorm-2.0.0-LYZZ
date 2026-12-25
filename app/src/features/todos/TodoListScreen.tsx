@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import Archive from 'lucide-react-native/icons/archive';
 import Pencil from 'lucide-react-native/icons/pencil';
 import Trash from 'lucide-react-native/icons/trash';
 import { AlertDialog } from '@/components/ui/AlertDialog';
@@ -29,6 +30,8 @@ export function TodoListScreen(): React.ReactElement {
   const authRef = React.useRef(session.handleAuthFailure); authRef.current = session.handleAuthFailure;
   const [rows, setRows] = React.useState<readonly Todo[]>([]);
   const [filter, setFilter] = React.useState('all');
+  /** 打了勾的只在「归档」里，其他几栏都是没做完的 */
+  const status = filter === 'archive' ? 'completed' : 'active';
   const [deleting, setDeleting] = React.useState<Todo | null>(null);
   const [busy, setBusy] = React.useState(false);
   const busyRef = React.useRef(false);
@@ -49,7 +52,7 @@ export function TodoListScreen(): React.ReactElement {
     dispatch({ type: mode === 'refresh' ? 'refresh:start' : 'append:start' });
     try {
       const page = mode === 'refresh' ? 1 : pageRef.current + 1;
-      const result = normalizeTodos(await getTodos({ page, pageSize: 20 }));
+      const result = normalizeTodos(await getTodos({ page, pageSize: 20, status }));
       if (result === null) throw { kind: 'unknown' };
       if (request !== version.current || owner !== timetableIdentity().epoch) return;
       pageRef.current = page; hasMore.current = result.hasMore;
@@ -61,7 +64,7 @@ export function TodoListScreen(): React.ReactElement {
       if (request !== version.current || owner !== timetableIdentity().epoch) return;
       dispatch({ type: mode === 'refresh' ? 'refresh:failure' : 'append:failure', error: toTodoError(error, auth, t) });
     } finally { if (request === version.current) loading.current = false; }
-  }, [dispatch, t]);
+  }, [dispatch, t, status]);
 
   useFocusEffect(React.useCallback(() => {
     setRows([]); setWriteError(null); void load('refresh');
@@ -84,18 +87,20 @@ export function TodoListScreen(): React.ReactElement {
       if (owner === timetableIdentity().epoch) setWriteError(toTodoError(error, auth, t));
     } finally { busyRef.current = false; setBusy(false); }
   };
-  const visible = filter === 'all' ? rows : rows.filter((row) => row.priority === Number(filter));
+  const own = rows.filter((row) => row.completed === (status === 'completed'));
+  const visible = filter === 'all' || filter === 'archive' ? own : own.filter((row) => row.priority === Number(filter));
   return (
     <Screen titleKey="tools.todos.title" testID="screen-todos" bottomMode="own" {...badge}>
       <View style={{ flex: 1, padding: theme.space('space_4'), gap: theme.space('space_3') }}>
         <Button testID="todos-create" label={t('tools.todos.create')} onPress={() => router.push('/tools/todos/new')} />
         <UnderlineFilter testID="todos-filter" selectedKey={filter} onSelect={setFilter} options={[
           { key: 'all', labelKey: 'tools.todos.all' }, ...[3, 2, 1].map((priority) => ({ key: String(priority), labelKey: TODO_PRIORITY_KEYS[priority] })),
+          { key: 'archive', labelKey: 'tools.todos.archive' },
         ]} />
         {writeError ? <ErrorState testID="todos-write-error" error={writeError} onAction={() => { if (retryWrite.current) void mutate(retryWrite.current); }} /> : null}
         <ListScreen testID="todos-list" data={visible} keyExtractor={(row) => String(row.id)} pagination={pagination}
           onRefresh={() => void load('refresh')} onEndReached={() => void load('append')} onRetryRefresh={() => void load('refresh')} onRetryAppend={() => void load('append')}
-          labels={{ empty: { kind: 'firstRun', title: t('tools.todos.empty'), description: t('tools.todos.emptyHelp'), actionLabel: t('tools.todos.create'), onAction: () => router.push('/tools/todos/new') }, retryLabel: t('action.retry'), endLabel: t('screen.list.end') }}
+          labels={{ empty: filter === 'archive' ? { kind: 'firstRun', icon: Archive, title: t('tools.todos.archiveEmpty') } : { kind: 'firstRun', title: t('tools.todos.empty'), description: t('tools.todos.emptyHelp'), actionLabel: t('tools.todos.create'), onAction: () => router.push('/tools/todos/new') }, retryLabel: t('action.retry'), endLabel: t('screen.list.end') }}
           renderItem={(row) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}>
             <View style={{ flex: 1 }}><ListItem testID={`todo-toggle-${row.id}`} title={row.title} subtitle={[t(TODO_PRIORITY_KEYS[row.priority]), row.dueDate, row.dueTime].filter(Boolean).join(' · ')} variant="select" selected={row.completed} disabled={busy} onToggleSelect={() => void mutate(() => toggleTodo(row.id))} /></View>
             <IconButton testID={`todo-edit-${row.id}`} Icon={Pencil} accessibilityLabel={t('tools.todos.edit')} disabled={busy} onPress={() => router.push({ pathname: '/tools/todos/[id]', params: { id: String(row.id) } })} />

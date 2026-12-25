@@ -1,4 +1,5 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import Users from 'lucide-react-native/icons/users';
 import { formatWhen } from '@/shared/time';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { resumeIfOff } from '@/features/auth/resumeIfOff';
@@ -205,7 +206,7 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
         labels={{
           retryLabel: t('action.retry'),
           endLabel: t('screen.list.end'),
-          empty: { kind: 'noResult', title: t('clubs.empty'), actionLabel: t('action.refresh'), onAction: () => void load('refresh') },
+          empty: { kind: 'firstRun', icon: Users, title: t('clubs.empty') },
         }}
         renderItem={(club) => (
           <ListItem

@@ -10,6 +10,7 @@
  */
 
 import * as React from 'react';
+import Store from 'lucide-react-native/icons/store';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
@@ -102,10 +103,8 @@ export function RegionShops(): React.ReactElement {
             onEndReached={() => undefined}
             labels={{
               empty: {
-                kind: 'noResult',
+                kind: 'firstRun', icon: Store,
                 title: t('canteen.noShops'),
-                actionLabel: t('action.refresh'),
-                onAction: shops.reload,
               },
               endLabel: undefined,
             }}

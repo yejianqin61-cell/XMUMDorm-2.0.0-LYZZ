@@ -13,7 +13,7 @@
  * ## 颜色怎么分配
  * 按课程身份键稳定映射到 6 色：
  *   · 同一课程（同一 `courseCode`，不论周次、时间和地点）→ 同色；
- *   · 色板数量有限，不同课程可能使用同色。
+ *   · 同一周 6 门以内互不撞色；更多时才会重复。
  */
 
 import type { DarkColorTokenName } from '@/design-system/tokens';
@@ -53,7 +53,7 @@ export function courseKey(meeting: TimetableMeeting): string {
   return meeting.courseCode.trim() || (meeting.courseName ?? '').trim();
 }
 
-/** 本周「课程码 → 课程色」的唯一分配处；颜色不依赖其他课程。 */
+/** 本周「课程码 → 课程色」的唯一分配处；6 门以内保证互不撞色。 */
 export function courseAccentMap(week: TimetableWeek): ReadonlyMap<string, CourseAccent> {
   const keys = new Set<string>();
   for (const day of Object.keys(week.days)) {
@@ -66,17 +66,16 @@ export function courseAccentMap(week: TimetableWeek): ReadonlyMap<string, Course
     const key = courseKey(meeting);
     if (key !== '') keys.add(key);
   }
-  return new Map(
-    [...keys]
-      .sort()
-      .map((key) => {
-        let hash = 2166136261;
-        for (let index = 0; index < key.length; index += 1) {
-          hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
-        }
-        return [key, COURSE_ACCENTS[(hash >>> 0) % COURSE_ACCENTS.length]];
-      })
-  );
+  // 每门课有自己的首选色（由课程码算出，换周不变）；同一周里撞色就顺延到下一个没用过的
+  const used = new Set<number>();
+  return new Map([...keys].sort().map((key) => {
+    let hash = 2166136261;
+    for (let index = 0; index < key.length; index += 1) hash = Math.imul(hash ^ key.charCodeAt(index), 16777619);
+    let slot = (hash >>> 0) % COURSE_ACCENTS.length;
+    while (used.size < COURSE_ACCENTS.length && used.has(slot)) slot = (slot + 1) % COURSE_ACCENTS.length;
+    used.add(slot);
+    return [key, COURSE_ACCENTS[slot]];
+  }));
 }
 
 /** 调色板兜底（无数据/空代码时不崩：永远给第一色） */
@@ -89,7 +88,10 @@ export function weekdayTimetableWeek(week: TimetableWeek): TimetableWeek {
 
 /* ───────────────────────── 时间轴（默认 08:00–21:00，可按课程扩展） ───────────────────────── */
 
-/** 时间轴起止小时（所有者 2026-10-18：从早上 8 点到晚上 9 点都要画出来） */
+/** 周视图默认起止小时；有更早 / 更晚的课由网格自动扩展（所有者 2026-12-25） */
+export const TIMETABLE_GRID_START_HOUR = 9;
+export const TIMETABLE_GRID_END_HOUR = 17;
+/** `layoutTimetableCard` 的缺省窗口 */
 export const TIMETABLE_AXIS_START_HOUR = 8;
 export const TIMETABLE_AXIS_END_HOUR = 21;
 /** 轴上一共多少个小时格（08–09 … 20–21） */

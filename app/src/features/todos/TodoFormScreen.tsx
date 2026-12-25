@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useSession } from '@/features/auth/session';
 import { useMailboxBadge, type MailboxBadge } from '@/features/mailbox/useUnread';
+import { notificationPermission } from '@/features/notifications/permissions';
 import { timetableIdentity } from '@/features/tools/cacheIdentity';
 import { useI18n } from '@/i18n';
 import type { AppError } from '@/i18n/errors';
@@ -36,7 +37,12 @@ function TodoEditor({ todo, badge }: { todo: Todo | null; badge: MailboxBadge })
       const owner = timetableIdentity().epoch;
       try {
         if (todo) await updateTodo(todo.id, todoPayload(values)); else await createTodo(todoPayload(values));
-        if (owner === timetableIdentity().epoch) notifyTodosChanged();
+        if (owner !== timetableIdentity().epoch) return;
+        // 设了时间就要能提醒：第一次在这里问通知权限（⛔ 不在打开页面时问）
+        if (values.dueDate && values.dueTime) {
+          await notificationPermission.read().then((status) => (status === 'undetermined' ? notificationPermission.request() : status)).catch(() => undefined);
+        }
+        notifyTodosChanged();
       } catch (error) {
         if (owner !== timetableIdentity().epoch) throw error;
         throw toTodoError(error, await session.handleAuthFailure(error), t);

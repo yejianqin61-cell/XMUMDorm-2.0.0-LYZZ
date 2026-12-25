@@ -1,6 +1,7 @@
 /** S-07 Canteen, P7 discovery: search, one ranking, areas, random meal and food articles. */
 
 import * as React from 'react';
+import Store from 'lucide-react-native/icons/store';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import MapPin from 'lucide-react-native/icons/map-pin';
@@ -97,10 +98,8 @@ export function CanteenHome({ embedded = false, rankingTabs = ALL_RANKINGS }: { 
         ) : actions.length === 0 ? (
           <EmptyState
             testID="canteen-empty"
-            kind="noResult"
+            kind="firstRun" icon={Store}
             title={t('canteen.noRegions')}
-            actionLabel={t('action.refresh')}
-            onAction={regions.reload}
           />
         ) : (
           <>

@@ -23,12 +23,14 @@
 
 | 等级 |                    名称 | 累计经验 |
 | ---- | ----------------------: | -------: |
-| Lv1  |        Freshman（新生） |      100 |
-| Lv2  |      Explorer（探索者） |      300 |
-| Lv3  |   Contributor（贡献者） |      800 |
-| Lv4  | Campus Star（校园达人） |     1800 |
-| Lv5  |      Senior（资深成员） |     4000 |
-| Lv6  |      Legend（校园传奇） |     8000 |
+| Lv1  | 奶豆 |      100 |
+| Lv2  | 奶蛋 |      300 |
+| Lv3  | 奶包 |      800 |
+| Lv4  | 奶蛙 |     1800 |
+| Lv5  | 奶龙 |     4000 |
+| Lv6  | 奶祖 |     8000 |
+
+> 名称由所有者 2026-12-25 改定；经验门槛以 `constants/levelThresholds.js` 为准。
 
 说明：
 
@@ -43,7 +45,7 @@
 
 获得：
 
-⭐ Campus Star 徽章
+🐸 奶蛙徽章
 ```
 
 ---
@@ -181,7 +183,7 @@
 | Lv1  | 🌱 Freshman Badge    |
 | Lv2  | 🧭 Explorer Badge    |
 | Lv3  | ✨ Contributor Badge |
-| Lv4  | ⭐ Campus Star Badge |
+| Lv4  | 🐸 奶蛙徽章 |
 | Lv5  | 🔥 Senior Badge      |
 | Lv6  | 👑 Legend Badge      |
 

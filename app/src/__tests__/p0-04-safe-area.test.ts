@@ -215,8 +215,8 @@ describe('P0-04 安全区解析（唯一 insets 计算点）', () => {
       );
     });
 
-    it('useSafeAreaInsets() 调用点 ≤2（S2：Screen 与根布局各一处）', () => {
-      const hits = files.filter((f) => /useSafeAreaInsets\s*\(/.test(readCode(f)));
+    it('useSafeAreaInsets() 调用点 ≤2（S2：Screen 与根布局各一处；iOS 原生底栏布局另算）', () => {
+      const hits = files.filter((f) => !f.endsWith('TabsLayout.ios.tsx') && /useSafeAreaInsets\s*\(/.test(readCode(f)));
       expect(hits.length).toBeLessThanOrEqual(2);
       expect(hits.map((f) => path.relative(SRC_ROOT, f))).toContain(
         path.join('components', 'ui', 'Screen.tsx')

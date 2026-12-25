@@ -29,6 +29,7 @@
 | `expo-sharing` | **~57.0.22** | MIT | **有**（android/ ios/） | **有**（变更须重建） | 2026-09-24 | 否（Phase 5 XLSX 使用系统分享面板；Android 指定 XLSX MIME，iOS 指定 UTI；分享宿主不可用即失败，不伪报成功） |
 | `expo-image` | **~57.0.5** | MIT | **有**（android/ ios/） | **有**（变更须重建） | 2026-09-11 | 否（宪法 **9.9 第①层采用清单**里点名的图片加载器，⛔ 不重造）。P1-04 的 `A07 Avatar` 是它的首个消费者；`npx expo install` 同时往 `app.json` 的 `plugins` 里加了 `expo-image` |
 | `expo-web-browser` | ~58.1.0 | MIT | **有**（android/ ios/） | **有**（变更须重建） | 2026-11-17 | 否（issue 178：指南外链在应用内浏览器打开；界面由系统浏览器绘制） |
+| `expo-glass-effect` | ~58.0.6 | MIT | **有**（仅 ios/） | **有**（变更须重建） | 2026-11-26 | 否（iOS 系统液态玻璃，只许 `*.ios.tsx` 引用；原本就随 expo-router 安装，这里改为直接声明） |
 | `expo-clipboard` | ~58.0.4 | MIT | **有**（android/ ios/） | **有**（变更须重建） | 2026-12-24 | 否（issue 234：复制匹配对象的联系方式；线框 DT-02） |
 | 资源：Figtree 字体（`app/assets/fonts/`） | 常规、粗体 | SIL OFL 1.1 | 经 `expo-font` 插件编进原生包 | **有**（换字体须重建） | 2026-12-24 | 否（所有者选定样板 C） |
 | `expo-asset` | **~57.0.18** | MIT | **有**（android/ ios/） | **有**（变更须重建） | 2026-09-18 | 否（**补齐登记**：P1-14 的用例触发 `expo-router` 的 `Tabs` 路径时崩在 `Cannot find module 'expo-asset' from expo-font/build/FontLoader.js` —— `expo-font` **顶层** `import { Asset } from 'expo-asset'`，却既没把它写进 `dependencies` 也没写进 `peerDependencies`。P0-01 的用例已经要求"`expo-font` 必须直接安装（否则非 Expo Go 构建可能崩）"，**同一条理由适用于它这个运行时依赖**） |

@@ -20,6 +20,8 @@ import { useRouter } from 'expo-router';
 
 import { Surface } from '@/components/ui/Surface';
 import { InlineNotice } from '@/components/ui/InlineNotice';
+import { TranslateToggle } from '@/features/translate/TranslateToggle';
+import { PanePinned } from '@/features/square/SquarePaneScroll';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
@@ -159,6 +161,7 @@ function TreeholeFeedSession({ testID, identity }: { testID: string; identity: s
 
   return (
     <View testID={testID} style={{ flex: 1, minHeight: 0 }}>
+      <PanePinned pinned={<>
       <TreeholeSearchBar
         testID="campus-search"
         value={draft}
@@ -190,7 +193,9 @@ function TreeholeFeedSession({ testID, identity }: { testID: string; identity: s
           {t('screen.campus.search.results')}
         </Text>
       ) : null}
-      <TreeholeFeedBody key={query} query={query} onClearSearch={cancel} tags={tags} />
+      </>}>
+        <TreeholeFeedBody key={query} query={query} onClearSearch={cancel} tags={tags} />
+      </PanePinned>
     </View>
   );
 }
@@ -519,6 +524,7 @@ function TreeholeFeedRow({
       onOpen={onOpen}
       onLike={onLike}
       likeNotice={notice}
+      contentAccessory={<TranslateToggle kind="post" id={row.id} text={row.content ?? ''} isSignedIn={session.isSignedIn} testID={`campus-row-${row.id}-translate`} />}
       query={query}
     />
     </>

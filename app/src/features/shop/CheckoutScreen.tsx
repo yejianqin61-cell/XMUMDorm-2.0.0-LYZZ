@@ -3,6 +3,7 @@
  * 结果未知（超时、断网、5xx）时保留下单标识，先查回订单，再用同一内容重试。
  */
 import * as React from 'react';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
@@ -146,7 +147,7 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
       : <LoadingState testID="shop-checkout-loading" />;
   }
   if (cart.data.lines.length === 0 && !pending) {
-    return <EmptyState testID="shop-checkout-empty" kind="noResult" title={t('shop.cartEmpty')} actionLabel={t('shop.browse')} onAction={() => router.replace(`/shop/${slug}` as never)} />;
+    return <EmptyState testID="shop-checkout-empty" kind="firstRun" icon={ShoppingCart} title={t('shop.cartEmpty')} actionLabel={t('shop.browse')} onAction={() => router.replace(`/shop/${slug}` as never)} />;
   }
   const { slots, methods, open, coupons } = info.data;
   // 填了优惠码但没试算：先试算，免得下单金额和看到的不一致

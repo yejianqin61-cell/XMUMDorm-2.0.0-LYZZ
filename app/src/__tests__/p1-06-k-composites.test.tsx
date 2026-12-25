@@ -12,6 +12,7 @@ import * as path from 'path';
 import * as React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 
+import { I18nProvider } from '@/i18n';
 import { ThemeProvider } from '@/design-system/theme';
 
 import { ListItem, type ListItemVariant } from '@/components/ui/ListItem';
@@ -39,7 +40,7 @@ const K_FILES = [
 ] as const;
 
 const wrap = (node: React.ReactElement) =>
-  render(<ThemeProvider source="dark" systemScheme="dark">{node}</ThemeProvider>);
+  render(<ThemeProvider source="dark" systemScheme="dark"><I18nProvider locale="zh">{node}</I18nProvider></ThemeProvider>);
 
 describe('TC-P1-06-1A · K 层 5 个组合件齐备且都消费主题层', () => {
   it.each(K_FILES)('components/ui/%s 存在且非空', (file) => {
@@ -170,12 +171,12 @@ describe('TC-P1-06-5A · K12 RankingRow：名次不靠颜色表达', () => {
 });
 
 describe('TC-P1-06-6A · K17 EntityCard：null 是常态，⛔ 不得当成 0', () => {
-  it('formatNullablePrice：null / 非有限数 → 暂无价格；有值 → ¥N', () => {
+  it('formatNullablePrice：null / 非有限数 → 暂无价格；有值 → RM N', () => {
     expect(formatNullablePrice(null)).toBe('暂无价格');
     expect(formatNullablePrice(undefined)).toBe('暂无价格');
     expect(formatNullablePrice(Number.NaN)).toBe('暂无价格');
-    expect(formatNullablePrice(12.5)).toBe('¥12.5');
-    expect(formatNullablePrice(0)).toBe('¥0');
+    expect(formatNullablePrice(12.5)).toBe('RM 12.5');
+    expect(formatNullablePrice(0)).toBe('RM 0');
   });
 
   it('formatNullableScore：null → 暂无评分（⛔ 不是 0.0）', () => {
@@ -190,7 +191,7 @@ describe('TC-P1-06-6A · K17 EntityCard：null 是常态，⛔ 不得当成 0', 
       '暂无价格',
       '暂无评分',
     ]);
-    expect(entityMetrics({ domain: 'listing', price: 20, status: 'sold' })).toEqual(['¥20', '已售']);
+    expect(entityMetrics({ domain: 'listing', price: 20, status: 'sold' })).toEqual(['RM 20', '已售']);
     expect(entityMetrics({ domain: 'errand', reward: null, status: 'open' })).toEqual([
       '暂无价格',
       '待接',
@@ -233,7 +234,7 @@ describe('TC-P1-06-6A · K17 EntityCard：null 是常态，⛔ 不得当成 0', 
     const { getByTestId } = await wrap(
       <EntityCard domain="listing" title="自行车" subtitle="九成新" price={80} status="on_sale" testID="ec" />
     );
-    expect(getByTestId('ec').props.accessibilityLabel).toBe('自行车，九成新，¥80，在售');
+    expect(getByTestId('ec').props.accessibilityLabel).toBe('自行车，九成新，RM 80，在售');
   });
 });
 

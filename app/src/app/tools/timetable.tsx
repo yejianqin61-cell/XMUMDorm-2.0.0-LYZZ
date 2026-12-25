@@ -2,7 +2,7 @@ import * as React from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import { TimetableGrid } from '@/proto/P11';
 import { TimetableScreen, type TimetableRenderProps } from '@/features/tools/TimetableScreen';
-import { parseFocusCourse, parseFocusWeek } from '@/features/tools/timetableFocus';
+import { parseFocusAt, parseFocusCourse, parseFocusWeek } from '@/features/tools/timetableFocus';
 
 /**
  * T-02 route owner: the feature supplies state; P11 remains the shared renderer.
@@ -11,12 +11,13 @@ import { parseFocusCourse, parseFocusWeek } from '@/features/tools/timetableFocu
  * The feature owns the fetch seam and calls session.handleAuthFailure for 401/403 responses.
  */
 export default function TimetableRoute(): React.ReactElement {
-  const params = useLocalSearchParams<{ week?: string; course?: string }>();
+  const params = useLocalSearchParams<{ week?: string; course?: string; at?: string }>();
   const initialWeek = parseFocusWeek(params.week);
   const focusCourseCode = parseFocusCourse(params.course);
   return <TimetableScreen
     initialWeek={initialWeek}
     focusCourseCode={focusCourseCode}
+    focusAt={parseFocusAt(params.at)}
     renderGrid={(props: TimetableRenderProps) => (
       <TimetableGrid
         testID={props.testID}
@@ -26,6 +27,8 @@ export default function TimetableRoute(): React.ReactElement {
         highlightWeekday={props.highlightWeekday}
         onPressMeeting={props.onPressMeeting}
         nowMinutes={props.nowMinutes}
+        nowWeekday={props.nowWeekday}
+        dayNumbers={props.dayNumbers}
       />
     )}
   />;

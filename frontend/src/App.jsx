@@ -18,6 +18,7 @@ import AdminDashboard from './pages/Admin/AdminDashboard';
 import UserList from './pages/Admin/UserList';
 import UserDetail from './pages/Admin/UserDetail';
 import ReportList from './pages/Admin/ReportList';
+import WishList from './pages/Admin/WishList';
 import ReportDetail from './pages/Admin/ReportDetail';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
@@ -114,6 +115,7 @@ function MainApp() {
 
                   <Route path="users" element={<UserList />} />
                   <Route path="users/:id" element={<UserDetail />} />
+                  <Route path="wishes" element={<WishList />} />
                   <Route path="reports" element={<ReportList />} />
                   <Route path="reports/:id" element={<ReportDetail />} />
                   <Route path="announcements" element={<AnnouncementManage />} />

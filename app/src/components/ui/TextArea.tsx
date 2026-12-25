@@ -42,6 +42,8 @@ export type TextAreaProps = {
   placeholder?: string;
   /** 自动增高（2–8 行）或固定高度 */
   grow?: 'auto' | 'fixed';
+  /** 页面主角是这段文字时用大框（约 8 行） */
+  tall?: boolean;
   /** 是否显示计数器 */
   counter?: boolean;
   maxLength?: number;
@@ -63,6 +65,7 @@ export function TextArea({
   label,
   placeholder,
   grow = 'auto',
+  tall = false,
   counter = false,
   maxLength,
   errorText,
@@ -108,7 +111,7 @@ export function TextArea({
           allowFontScaling
           accessibilityLabel={counter ? `${a11yLabel}，${counterLabel(value.length, maxLength)}` : a11yLabel}
           accessibilityState={{ disabled }}
-          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12'),
+          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12') * (tall ? 4 : 2),
             // 内边距长在输入框上，整个框都点得进去
             paddingHorizontal: theme.space('space_3'), paddingVertical: theme.space('space_2'), textAlignVertical: 'top' }}
         />

@@ -21,6 +21,8 @@ export type TreeholePostRowProps = {
   onLike: () => void;
   /** 点赞失败/登录提示（由列表行持有状态后传入，行本身不写业务） */
   likeNotice?: React.ReactNode;
+  /** 正文下方的附加操作（翻译） */
+  contentAccessory?: React.ReactNode;
   /** 搜索关键词（命中片段加粗） */
   query?: string;
 };
@@ -34,6 +36,7 @@ export function TreeholePostRow({
   onOpen,
   onLike,
   likeNotice,
+  contentAccessory,
   query,
 }: TreeholePostRowProps): React.ReactElement {
   const theme = useTheme();
@@ -100,6 +103,8 @@ export function TreeholePostRow({
             />
           ) : null}
         </Pressable>
+
+        {contentAccessory ?? null}
 
         {post.mediaUrls.length > 0 ? (
           <Pressable

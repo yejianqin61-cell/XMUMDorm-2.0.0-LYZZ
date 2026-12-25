@@ -113,7 +113,7 @@ describe('P0-05 四格底栏导航壳', () => {
 
     it('底栏只有一处挂载（宪法 v1.8：自绘悬浮胶囊）', () => {
       const hits = files.filter((f) => /<CapsuleTabBar\b/.test(fs.readFileSync(f, 'utf8')));
-      expect(hits.map((f) => path.relative(SRC_ROOT, f))).toEqual([path.join('app', '(tabs)', '_layout.tsx')]);
+      expect(hits.map((f) => path.relative(SRC_ROOT, f))).toEqual([path.join('features', 'navigation', 'TabsLayout.tsx')]);
     });
 
     it('SafeAreaProvider **恰好 1 处**，且在根布局（宪法 17.1-S4）', () => {

@@ -11,6 +11,8 @@ import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 
 import { useSession } from '@/features/auth/session';
+import { timetableIdentity } from '@/features/tools/cacheIdentity';
+import { reminderOwnerFromScope } from '@/features/tools/reminders/scheduler';
 import { resolveReminderTarget } from '@/features/mailbox/targets';
 import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/i18n';
@@ -43,11 +45,15 @@ export function ReminderNotificationHost(): null {
   const router = useRouter();
   const toast = useToast();
   const { t } = useI18n();
-  const { identifier } = useSession();
-  const owner = identifier ?? null;
+  const { status } = useSession();
+  // ⚠️ 载荷里写的是 `user:<编号>`，必须用同一个算法得到的值比对。
+  // 曾经拿登录名（session.identifier）去比，两者永远不等，每一条都提示「提醒已失效」。
+  const owner = status === 'signedIn' ? reminderOwnerFromScope(timetableIdentity().scope) : null;
   const consumed = React.useRef(new Set<string>());
 
   React.useEffect(() => {
+    // 冷启动时登录态还没恢复：先不消费这次点击，恢复后本副作用会重跑
+    if (status === 'restoring') return undefined;
     let active = true;
     const navigate = (response: unknown): void => {
       if (!active) return;
@@ -80,7 +86,7 @@ export function ReminderNotificationHost(): null {
       active = false;
       subscription.remove();
     };
-  }, [owner, router]);
+  }, [status, owner, router]);
 
   return null;
 }

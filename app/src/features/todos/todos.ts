@@ -48,6 +48,17 @@ export async function findTodo(id: number): Promise<Todo | null> {
     if (!result.hasMore || result.list.length === 0) return null;
   }
 }
+/** 还没打勾的待办（排提醒用），最多翻 4 页 */
+export async function loadActiveTodos(): Promise<readonly Todo[]> {
+  let all: readonly Todo[] = [];
+  for (let page = 1; page <= 4; page += 1) {
+    const result = normalizeTodos(await getTodos({ page, pageSize: 50, status: 'active' }));
+    if (result === null) throw { kind: 'unknown' };
+    all = mergeTodos(all, result.list);
+    if (!result.hasMore || result.list.length === 0) break;
+  }
+  return all.filter((row) => !row.completed);
+}
 const listeners = new Set<() => void>();
 export function notifyTodosChanged(): void { for (const listener of listeners) listener(); }
 const syncedListeners = new Set<() => void>();

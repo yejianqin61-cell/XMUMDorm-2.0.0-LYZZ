@@ -1678,6 +1678,7 @@ export const fontRole = {
   font_role_display: "display",
   font_role_title: "title",
   font_role_headline: "headline",
+  font_role_reading: "reading",
   font_role_body: "body",
   font_role_label: "label",
   font_role_caption: "caption",
@@ -1710,6 +1711,13 @@ export const fontMetrics = {
     size: 24,
     lineHeight: 32,
     tracking: 0,
+    m3Weight: 400,
+  },
+  font_metric_reading: {
+    m3: "bodyLarge",
+    size: 16,
+    lineHeight: 24,
+    tracking: 0.5,
     m3Weight: 400,
   },
   font_metric_body: {

@@ -8,6 +8,7 @@
 
 const multer = require('multer');
 const { withImageSignatureCheck } = require('../utils/imageSignature');
+const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
@@ -203,7 +204,27 @@ async function saveCommentImages(files, commentId) {
   return keys;
 }
 
+/** 许愿池截图：里面可能有个人信息，文件名用随机串，⛔ 不用能猜到的自增编号 */
+async function saveWishImages(files) {
+  const keys = [];
+  const extMap = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
+  for (const file of files || []) {
+    const key = `wishes/${crypto.randomUUID()}${extMap[file.mimetype] || '.jpg'}`;
+    const prepared = await prepareImageUpload({ key, body: file.buffer, mimetype: file.mimetype });
+    if (isObjectStorageConfigured()) {
+      await uploadBuffer(prepared);
+    } else {
+      const target = path.join(process.cwd(), 'uploads', prepared.key);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, prepared.body);
+    }
+    keys.push(prepared.key);
+  }
+  return keys;
+}
+
 module.exports = {
+  saveWishImages,
   postImagesUpload,
   avatarUpload,
   shopLogoUpload,
