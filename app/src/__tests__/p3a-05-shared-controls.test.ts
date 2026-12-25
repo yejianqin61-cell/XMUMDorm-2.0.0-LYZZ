@@ -33,7 +33,7 @@ describe('P3A-05 代表页面复用共享控件', () => {
     const media = read('features', 'publish', 'PublishMedia.tsx');
     expect(descriptors).toContain("import { PublishMedia } from './PublishMedia'");
     expect(descriptors).toContain('mediaRender(4,false)');
-    expect(descriptors).toContain('mediaRender(3,true)');
+    expect(descriptors).toContain('mediaRender(MAX_POST_IMAGES,true)');
     expect(media).toContain("import {MediaPicker} from '@/components/ui/MediaPicker'");
     expect(media).toContain('testID={`publish-image-${index}`}');
   });

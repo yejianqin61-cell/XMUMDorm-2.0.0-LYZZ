@@ -45,6 +45,19 @@ const postImagesUpload = withImageSignatureCheck(multer({
   }
 }).array('images', 3));
 
+/** 树洞帖子最多 9 张（线框 2026-12-25）；校园帖和热搜仍用上面的 3 张 */
+const treeholeImagesUpload = withImageSignatureCheck(multer({
+  storage: postImagesStorage,
+  limits: { fileSize: MAX_FILE_SIZE },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (!ALLOWED_POST_IMAGE_MIMES.includes(file.mimetype) || !ALLOWED_POST_IMAGE_EXT.includes(ext)) {
+      return cb(new Error('仅支持 jpg / png / webp / gif 格式'));
+    }
+    cb(null, true);
+  }
+}).array('images', 9));
+
 /**
  * 头像：内存存储，路由中上传到对象存储，key 为 avatars/user_<userId>.<ext>
  */
@@ -226,6 +239,7 @@ async function saveWishImages(files) {
 module.exports = {
   saveWishImages,
   postImagesUpload,
+  treeholeImagesUpload,
   avatarUpload,
   shopLogoUpload,
   bannerImageUpload,

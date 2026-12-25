@@ -14,14 +14,14 @@ import {Platform} from 'react-native';
 import {createPost} from '../../../../shared/api/posts';
 import {isValidPublishImages} from '@/features/publish/images';
 
+export const MAX_POST_IMAGES=9;
 export function createPostPublishDescriptor(_t:Translate,options:{tags:readonly FormOption[];renderMedia:MediaRender;renderTags?:FieldRender}):PublishFormDescriptor {
  const d:PublishFormDescriptor={id:'confession',semantic:'create',listAfterSubmit:'/',mediaFields:['images'],sections:[{title:'publish.entry.confession',fields:[
- {kind:'text',name:'title',labelKey:'publish.bing.title',required:true,maxLength:120,validate:text(120)},
- {kind:'textarea',name:'content',labelKey:'publish.bing.content',required:true,validate:v=>typeof v==='string'?undefined:invalid},
+ {kind:'textarea',name:'content',labelKey:'publish.bing.content',required:true,validate:v=>typeof v==='string'&&v.trim()?undefined:invalid},
  options.renderTags
    ? {kind:'custom',name:'tagIds',labelKey:'publish.bing.tags',initialValue:[],render:options.renderTags,validate:v=>Array.isArray(v)&&v.length<=3&&new Set(v).size===v.length&&v.every(x=>options.tags.some(o=>o.value===x)&&/^[1-9]\d*$/.test(String(x)))?undefined:invalid}
    : {kind:'multiselect',name:'tagIds',labelKey:'publish.bing.tags',max:3,source:{kind:'remote',options:options.tags},validate:v=>Array.isArray(v)&&v.length<=3&&new Set(v).size===v.length&&v.every(x=>options.tags.some(o=>o.value===x)&&/^[1-9]\d*$/.test(String(x)))?undefined:invalid},
- {kind:'custom',name:'images',labelKey:'publish.bing.images',neverDraft:true,render:options.renderMedia,validate:v=>isValidPublishImages(v,3,true)?undefined:invalid},
- ]}],submit:async values=>{validate(d,values);const id=idOf(await createPost({title:String(values.title).trim(),content:String(values.content).trim(),type:'normal',tagIds:(values.tagIds as string[]).map(Number),images:Array.isArray(values.images)?await Promise.all(values.images.map(async ({uri,name,type})=>{if(Platform.OS!=='web')return {uri,name,type};const response=await fetch(uri);if(!response.ok)throw {kind:'content'};return new File([await response.blob()],name,{type});})):[]}));getQueryClient().removeQueries({queryKey:['posts','infinite']});return {id};},routeAfterSubmit:r=>r?.id?`/campus/${r.id}?published=1`:'/'};
+ {kind:'custom',name:'images',labelKey:'publish.bing.images',neverDraft:true,render:options.renderMedia,validate:v=>isValidPublishImages(v,MAX_POST_IMAGES,true)?undefined:invalid},
+ ]}],submit:async values=>{validate(d,values);const id=idOf(await createPost({content:String(values.content).trim(),type:'normal',tagIds:(values.tagIds as string[]).map(Number),images:Array.isArray(values.images)?await Promise.all(values.images.map(async ({uri,name,type})=>{if(Platform.OS!=='web')return {uri,name,type};const response=await fetch(uri);if(!response.ok)throw {kind:'content'};return new File([await response.blob()],name,{type});})):[]}));getQueryClient().removeQueries({queryKey:['posts','infinite']});return {id};},routeAfterSubmit:r=>r?.id?`/campus/${r.id}?published=1`:'/'};
  return d;
 }

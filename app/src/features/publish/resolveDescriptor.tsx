@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { PublishMedia } from './PublishMedia';
 import type { FormFieldDescriptor, FormOption } from '@/components/ui/FormField';
 import { useI18n, type Translate } from '@/i18n';
-import { createPostPublishDescriptor } from '@/features/campus/postPublishFields';
+import { createPostPublishDescriptor, MAX_POST_IMAGES } from '@/features/campus/postPublishFields';
 import { createMarketplacePublishDescriptor } from '@/features/marketplace/publishFields';
 import { createErrandPublishDescriptor } from '@/features/errand/publishFields';
 import { createClubActivityPublishDescriptor, createClubPostPublishDescriptor } from '@/features/clubs/publishFields';
-import { PostTopicPicker } from './PostTopicPicker';
+import { TopicField } from './TopicField';
 import { createPostTag, getPostTagsList } from '../../../../shared/api/posts';
 import { getMarketplaceCategories } from '../../../../shared/api/marketplace';
 import { listMyClubs } from '../../../../shared/api/clubs';
@@ -28,7 +28,7 @@ export function buildDescriptor(
     // 万能墙：阶段 1 撤下旧六卡表单（自由帖阶段 2 / 招募帖阶段 5 再接回来）
     case 'errand': return createErrandPublishDescriptor(t);
     case 'marketplace': return createMarketplacePublishDescriptor(t, { categories: options, renderMedia: mediaRender(4,false) });
-    case 'confession': return createPostPublishDescriptor(t, { tags: options, renderMedia: mediaRender(3,true), renderTags });
+    case 'confession': return createPostPublishDescriptor(t, { tags: options, renderMedia: mediaRender(MAX_POST_IMAGES,true), renderTags });
     case 'clubActivity': return createClubActivityPublishDescriptor(t, { clubs: options, renderMedia: mediaRender(4,false) });
     case 'clubPost': return createClubPostPublishDescriptor(t, { clubs: options, renderMedia: mediaRender(4,false) });
     default: return undefined;
@@ -112,25 +112,17 @@ export function useResolvedDescriptor(descriptor: PublishFormDescriptor, registe
     [currentPostTags, isPostPublish, knownPostTags]
   );
   const renderTags = React.useCallback<NonNullable<FormFieldDescriptor['render']>>(({ value, onChange, disabled }) => (
-    <PostTopicPicker
-      label={t('publish.bing.tags')}
+    <TopicField
       value={Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []}
       onChange={onChange}
       options={currentPostTags.map(row => toFormOption(row, locale))}
       selectedOptions={allPostTags.map(row => toFormOption(row, locale))}
       onSearch={setTagSearch}
       createTopic={createTopic}
-      copy={{
-        searchPlaceholder: t('publish.bing.tags.search'),
-        nameZh: t('publish.bing.tags.nameZh'),
-        nameEn: t('publish.bing.tags.nameEn'),
-        create: t('publish.bing.tags.create'),
-        createFailed: t('publish.bing.tags.createFailed'),
-      }}
       disabled={disabled}
       testID="publish-post-tags"
     />
-  ), [allPostTags, createTopic, currentPostTags, locale, t]);
+  ), [allPostTags, createTopic, currentPostTags, locale]);
   const resolved = React.useMemo(() => {
     if (!registered) return descriptor;
     const rows = isPostPublish ? allPostTags : (query.data ?? []);

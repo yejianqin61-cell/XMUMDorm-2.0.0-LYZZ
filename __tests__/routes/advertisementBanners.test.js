@@ -21,6 +21,7 @@ jest.mock('../../middleware/upload', () => ({
   shopLogoUpload: (_req, _res, next) => next(),
   bannerImageUpload: (_req, _res, next) => next(),
   postImagesUpload: (_req, _res, next) => next(),
+  treeholeImagesUpload: (_req, _res, next) => next(),
 }));
 jest.mock('../../services/notificationService', () => ({ createNotification: jest.fn() }));
 jest.mock('../../services/rankingStats', () => ({ onPrimaryCommentChange: jest.fn() }));

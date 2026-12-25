@@ -128,6 +128,8 @@ describe('P2D-02 安全区 10 条清单', () => {
       path.join('features', 'campus', 'WallStylePicker.tsx'),
       // 2026-12-24：悬浮胶囊底栏按窗口宽度定胶囊宽（上限固定，不是平板断点）
       path.join('features', 'navigation', 'CapsuleTabBar.tsx'),
+      // 2026-12-25：iOS 应用内图库按窗口宽度算四列格子
+      path.join('features', 'publish', 'useGallery.ios.tsx'),
     ]);
   });
 

@@ -56,7 +56,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow photo selection for dish reviews",
+          "photosPermission": "Choose pictures to include in your posts and reviews",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -66,7 +66,7 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Allow photo access when required by the system",
+          "photosPermission": "Choose pictures to include in your posts and reviews",
           "savePhotosPermission": "Allow saving the current treehole image to Photos",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": []

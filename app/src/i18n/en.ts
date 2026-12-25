@@ -164,6 +164,16 @@ export const en: Record<MessageKey, string> = {
 
   // ── Publish center ───────────────────────────────────────────
   'publish.title': 'Publish',
+  'publish.gallery.recent': 'Recents',
+  'publish.gallery.done': 'Done {n}/{max}',
+  'publish.gallery.empty': 'No photos',
+  'publish.gallery.add': 'Add photos',
+  'publish.gallery.reorder': 'Press and hold to reorder',
+  'publish.gallery.later': 'Move later',
+  'publish.gallery.failed': 'Couldn’t add photos',
+  'publish.gallery.some': '{n} photo(s) not added (over 8MB or unsupported)',
+  'publish.topics.done': 'Done',
+  'publish.topics.createSelect': 'Create and select',
   'publish.submit': 'Publish',
   'publish.submitted': 'Published',
   // Publish types whose descriptor has not landed yet (P2A-05 temporary empty state)

@@ -11,7 +11,7 @@ const { query } = require('../database');
 const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const authenticateToken = require('../middleware/auth');
-const { postImagesUpload, savePostImages } = require('../middleware/upload');
+const { treeholeImagesUpload, savePostImages } = require('../middleware/upload');
 const sanitizeHtml = require('sanitize-html');
 const { logAudit } = require('../services/auditLog');
 const { assetUrl } = require('../utils/assets');
@@ -206,7 +206,7 @@ function mergePostRows(rows, req) {
 // 发布帖子（登录 + 可选图片，最多 3 张）
 // ============================================
 router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
-  postImagesUpload(req, res, (err) => {
+  treeholeImagesUpload(req, res, (err) => {
     if (err) {
       return res.status(400).json({
         status: -1,
@@ -232,11 +232,6 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, re
     }
     const type = requestedType;
 
-    // 普通帖：强制标题（公告不强制，保持旧行为）
-    if (type === 'normal' && !title) {
-      return res.status(400).json({ status: -1, message: '标题不能为空' });
-    }
-
     // Older clients omit the declaration; preserve unknown authorship instead of inventing it.
     const contentOrigin = type === 'normal' ? req.body?.content_origin ?? null : null;
     const rawSource = req.body?.repost_source;
@@ -253,7 +248,7 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, re
     try {
       result = await query(
         'INSERT INTO posts (user_id, title, content, type, content_origin, repost_source) VALUES (?, ?, ?, ?, ?, ?)',
-        [req.user.id, type === 'normal' ? title : null, content, type, contentOrigin, repostSource]
+        [req.user.id, type === 'normal' ? title || null : null, content, type, contentOrigin, repostSource]
       );
     } catch (e) {
       // 数据库尚未迁移 title 字段时，给出明确提示（避免 500 迷惑）

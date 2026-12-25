@@ -24,6 +24,7 @@ import { Screen } from '@/components/ui/Screen';
 import { useTheme } from '@/design-system/theme';
 import { useI18n, type MessageKey } from '@/i18n';
 import { TERMS_ROUTE, type SubmitGate } from './complianceGate';
+import { ConfessionCompose } from './ConfessionCompose';
 import type { PublishFormDescriptor } from './descriptor';
 import { PUBLISH_DESCRIPTORS } from './descriptors';
 import { getPublishEntry } from './registry';
@@ -52,6 +53,7 @@ function RegisteredPublishFormHost({descriptor}: PublishFormHostProps): React.Re
     {resolved.error?.message === NO_MANAGED_CLUBS ? <EmptyState testID="publish-no-club" kind="noResult" title={t('publish.noManagedClub')} actionLabel={t('publish.findClubs')} onAction={() => router.replace('/clubs' as never)} />
       : resolved.error ? <ErrorState error={{kind:'unreachable'}} onAction={() => void resolved.retry()} /> : <LoadingState variant="skeleton" />}
   </Screen>;
+  if (descriptor.id === 'confession') return <ConfessionCompose descriptor={resolved.descriptor} />;
   return <ResolvedPublishFormHost descriptor={resolved.descriptor} />;
 }
 function ResolvedPublishFormHost({descriptor}: PublishFormHostProps): React.ReactElement {
@@ -92,7 +94,7 @@ function ResolvedPublishFormHost({descriptor}: PublishFormHostProps): React.Reac
 type BlockedGate = Extract<SubmitGate, { allowed: false }>;
 
 /** A-05 的拦截面：可感知 / 可理解 / 可改正（宪法 10.4 / 12.2） */
-function TermsGateNotice({ gate }: { gate: BlockedGate }): React.ReactElement {
+export function TermsGateNotice({ gate }: { gate: BlockedGate }): React.ReactElement {
   const router = useRouter();
   const { t } = useI18n();
   const theme = useTheme();

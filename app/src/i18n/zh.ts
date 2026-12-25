@@ -167,6 +167,16 @@ export const zh = {
 
   // ── 发布中心（宪法 4.9.5：注册表驱动，新增一类 = 加一行）──────
   'publish.title': '发布',
+  'publish.gallery.recent': '最近项目',
+  'publish.gallery.done': '完成 {n}/{max}',
+  'publish.gallery.empty': '没有照片',
+  'publish.gallery.add': '添加图片',
+  'publish.gallery.reorder': '长按图片拖动排序',
+  'publish.gallery.later': '后移',
+  'publish.gallery.failed': '没有选到图片',
+  'publish.gallery.some': '有 {n} 张图片没加上（超过 8MB 或格式不支持）',
+  'publish.topics.done': '完成',
+  'publish.topics.createSelect': '创建并选中',
   'publish.submit': '发布',
   'publish.submitted': '已发布',
   // 描述符还没交的发布类型（P2A-05 的临时业务空态；账本变短即消失）

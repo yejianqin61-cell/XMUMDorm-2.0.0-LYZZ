@@ -76,7 +76,7 @@ const PRIVACY_ZH = {
     {
       title: '7. 手机权限',
       bullets: [
-        '照片：只在你选择图片或保存图片时使用。',
+        '照片：只在你选择图片或保存图片时使用。iPhone 上的选图页会读取相册来显示缩略图，只有你选中的图片会上传。',
         '通知：用于上课提醒、待办提醒和消息推送，可以随时在系统设置里关闭。',
         '精确闹钟（安卓）：让上课和待办提醒准时响。',
       ],
@@ -171,7 +171,7 @@ const PRIVACY_EN = {
     {
       title: '7. Phone permissions',
       bullets: [
-        'Photos: used only when you pick or save an image.',
+        'Photos: used only when you pick or save an image. On iPhone the picker reads your library to show thumbnails; only the pictures you select are uploaded.',
         'Notifications: used for class reminders, to-do reminders and messages. You can turn them off in system settings at any time.',
         'Exact alarms (Android): so class and to-do reminders arrive on time.',
       ],
