@@ -1123,6 +1123,8 @@ export const en: Record<MessageKey, string> = {
   'clubs.remindHint': 'A day before sign-up closes',
   'clubs.remindFailed': 'Could not save. Try again',
   'clubs.members': '{n} {n, plural, one {member} other {members}}',
+  'clubs.deleteTitle': 'Delete this?',
+  'clubs.delete': 'Delete',
   'clubs.manage': 'Manage club',
   'clubs.unavailable': 'Club unavailable',
   'clubs.back': 'Back to clubs',

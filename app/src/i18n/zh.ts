@@ -1132,6 +1132,8 @@ export const zh = {
   'clubs.remindHint': '报名截止前一天提醒',
   'clubs.remindFailed': '设置失败，请重试',
   'clubs.members': '{n} 名成员',
+  'clubs.deleteTitle': '确认删除？',
+  'clubs.delete': '删除',
   'clubs.manage': '管理社团',
   'clubs.unavailable': '社团不存在',
   'clubs.back': '返回社团',

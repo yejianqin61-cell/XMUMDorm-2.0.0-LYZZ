@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 
+import { zh } from '@/i18n/zh';
 import { renderApp } from './helpers/renderApp';
 
 /** 捕获分页 props：用例自己触发 append（FlashList 的滚动在 Jest 里不触发） */
@@ -95,7 +96,7 @@ describe('P3A5-02 社团发现与主页', () => {
     await waitFor(() => expect(view.getByTestId('club-profile-unavailable')).toBeTruthy());
     expect(api.getClubProfile).not.toHaveBeenCalled();
     const user = require('@testing-library/react-native').userEvent.setup();
-    await user.press(view.getByTestId('club-profile-back'));
+    await user.press(view.getByText(zh['clubs.back']));
     expect(routerState.replaced).toEqual(['/clubs']);
   });
 

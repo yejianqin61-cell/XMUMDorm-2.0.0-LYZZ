@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { fireEvent, waitFor, within } from '@testing-library/react-native';
 
+import { zh } from '@/i18n/zh';
 import { renderApp } from './helpers/renderApp';
 
 jest.mock('expo-router', () => {
@@ -50,13 +51,14 @@ describe('P3A5-04 我的社团与管理入口', () => {
     expect(view.queryByTestId('club-manage-invite-input')).toBeNull();
     expect(view.queryByTestId('club-manage-invite')).toBeNull();
     const user = require('@testing-library/react-native').userEvent.setup();
-    await user.press(view.getByTestId('club-manage-back'));
+    await user.press(within(view.getByTestId('club-manage-denied')).getByText(zh['clubs.back']));
     expect(routerState.replaced).toEqual(['/clubs/7']);
   });
 
   it('管理员删除成员后只以服务端成功回执刷新资料', async () => {
     api.getClubProfile.mockResolvedValue(PROFILE);
-    api.removeClubMember.mockResolvedValue({ status: 0 });
+    // 真实接口返回的是 data 本身（request() 已把 status 拆掉）
+    api.removeClubMember.mockResolvedValue({ userId: 2, removed: true });
     const view = await renderApp(<ClubManageScreen clubId="7" />);
 
     await waitFor(() => expect(view.getByTestId('club-manage-remove-2')).toBeTruthy());
@@ -65,7 +67,8 @@ describe('P3A5-04 我的社团与管理入口', () => {
     const confirmActions = within(view.getByTestId('club-manage-remove-dialog')).getAllByText('移除成员');
     await user.press(confirmActions[confirmActions.length - 1]);
     await waitFor(() => expect(api.removeClubMember).toHaveBeenCalledWith(7, 2));
-    expect(api.getClubProfile).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(api.getClubProfile).toHaveBeenCalledTimes(2));
+    expect(view.queryByTestId('club-manage-notice')).toBeNull();
   });
 
   it('管理操作网络失败显示原因与补救，而不是笼统重试', async () => {
@@ -76,6 +79,9 @@ describe('P3A5-04 我的社团与管理入口', () => {
     await waitFor(() => expect(view.getByText('Jam')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('club-manage-delete-activity-5'));
+    // 删除要先确认
+    expect(api.deleteClubActivity).not.toHaveBeenCalled();
+    await user.press(within(view.getByTestId('club-manage-delete-dialog')).getByText('删除'));
     await waitFor(() => expect(view.getByTestId('club-manage-notice')).toBeTruthy());
     expect(within(view.getByTestId('club-manage-notice')).getByText(/网络不稳定/)).toBeTruthy();
   });
@@ -88,6 +94,9 @@ describe('P3A5-04 我的社团与管理入口', () => {
     await waitFor(() => expect(view.getByText('Jam')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('club-manage-delete-activity-5'));
+    // 删除要先确认
+    expect(api.deleteClubActivity).not.toHaveBeenCalled();
+    await user.press(within(view.getByTestId('club-manage-delete-dialog')).getByText('删除'));
     await waitFor(() => expect(view.getByTestId('club-manage-notice')).toBeTruthy());
     expect(within(view.getByTestId('club-manage-notice')).getByText(/受限/)).toBeTruthy();
   });
@@ -113,9 +122,9 @@ describe('P3A5-04 我的社团与管理入口', () => {
     expect(api.addClubMember).not.toHaveBeenCalled();
   });
 
-  it('邀请回执非零不刷新名单且失败提示可见', async () => {
+  it('邀请失败不刷新名单且失败提示可见', async () => {
     api.getClubProfile.mockResolvedValue(PROFILE);
-    api.addClubMember.mockResolvedValue({ status: -1 });
+    api.addClubMember.mockRejectedValue({ status: 200, apiStatus: -1 });
     const view = await renderApp(<ClubManageScreen clubId="7" />);
 
     await waitFor(() => expect(view.getByTestId('club-manage-invite-input')).toBeTruthy());

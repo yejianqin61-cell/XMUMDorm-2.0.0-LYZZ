@@ -110,6 +110,7 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
   const router = useRouter();
   const { t, locale } = useI18n();
   const theme = useTheme();
+  const { isSignedIn: signedIn } = useSession();
   const { pagination, dispatch } = useListPagination({ initial: { hasMore: true } });
   const [rows, setRows] = React.useState<readonly ClubSummary[]>([]);
   const page = React.useRef(0);
@@ -186,6 +187,9 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
           placeholder={t('clubs.search.placeholder')}
         />
       </View>
+      {signedIn ? <View style={{ alignItems: 'flex-end', paddingHorizontal: theme.space('space_4') }}>
+        <Button testID="club-my-entry" variant="link" size="small" label={t('clubs.my')} onPress={() => router.push('/clubs/me' as never)} />
+      </View> : null}
       <UnderlineFilter
         testID="club-filter"
         options={[{ key: 'all', labelKey: 'action.all' }, ...CLUB_CATEGORIES.map((key) => ({ key, labelKey: CATEGORY_LABELS[key] }))]}
@@ -277,7 +281,6 @@ export function ClubProfileScreen({ clubId }: { clubId: string }): React.ReactEl
     return (
       <Screen titleKey="clubs.title" showMailbox={false} testID="club-profile-unavailable">
         <EmptyState kind="noResult" title={t('clubs.unavailable')} actionLabel={t('clubs.back')} onAction={backToDiscovery} />
-        <Button testID="club-profile-back" label={t('clubs.back')} variant="link" onPress={backToDiscovery} />
       </Screen>
     );
   }
@@ -294,8 +297,8 @@ export function ClubProfileScreen({ clubId }: { clubId: string }): React.ReactEl
   const activities = profileActivities(profile.activities);
   const posts = profilePosts(profile.posts);
   return (
-    <Screen titleKey="clubs.title" showMailbox={false} testID="club-profile">
-      <View style={{ gap: theme.space('space_3') }}>
+    <Screen titleKey="clubs.title" showMailbox={false} testID="club-profile" scroll>
+      <View style={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
         <Text role="title" emphasis="strong">{basicInfo.name}</Text>
         <Text role="body">{basicInfo.description}</Text>
         <Text testID="club-profile-followers" role="body">{t('clubs.followers', { n: follow.followers })}</Text>
@@ -339,9 +342,9 @@ export function MyClubsScreen(): React.ReactElement {
   React.useEffect(() => { void load(); }, [load]);
   const displayRows = rows ?? [];
   return (
-    <Screen titleKey="clubs.my" showMailbox={false} testID="my-clubs-screen">
+    <Screen titleKey="clubs.my" showMailbox={false} testID="my-clubs-screen" scroll>
       {rows === null && error === null ? <LoadingState /> : error ? <ErrorState error={error} onAction={() => void load()} /> : displayRows.length === 0 ? <EmptyState testID="my-clubs-empty" kind="firstRun" title={t('clubs.myEmpty')} actionLabel={t('clubs.discover')} onAction={() => router.push('/clubs' as never)} /> : (
-        <View style={{ gap: theme.space('space_2') }}>
+        <View style={{ padding: theme.space('space_4'), gap: theme.space('space_2') }}>
           {displayRows.map((club) => <Button key={club.id} testID={`my-club-row-${club.id}`} label={`${club.name} · ${t('clubs.followers', { n: club.followers })}`} variant="secondary" fullWidth onPress={() => router.push(`/clubs/${club.id}` as never)} />)}
         </View>
       )}
@@ -359,6 +362,7 @@ export function ClubManageScreen({ clubId }: { clubId: string }): React.ReactEle
   const [error, setError] = React.useState<ReturnType<typeof appError> | null>(id === null ? { kind: 'content' } : null);
   const [removing, setRemoving] = React.useState<ClubProfile['members'][number] | null>(null);
   const [actionError, setActionError] = React.useState<ClubActionNoticeState | null>(null);
+  const [deleting, setDeleting] = React.useState<{ title: string; run: () => Promise<unknown> } | null>(null);
   const [inviteEmail, setInviteEmail] = React.useState('');
   const [inviteRole, setInviteRole] = React.useState<'member' | 'admin'>('member');
   const [inviteError, setInviteError] = React.useState<'missing' | ClubActionNoticeState | null>(null);
@@ -374,8 +378,8 @@ export function ClubManageScreen({ clubId }: { clubId: string }): React.ReactEle
   const mutate = async (operation: () => Promise<unknown>): Promise<void> => {
     setActionError(null);
     try {
-      const acknowledgement = await operation();
-      if (!acknowledgement || typeof acknowledgement !== 'object' || (acknowledgement as { status?: unknown }).status !== 0) throw new Error('Invalid management acknowledgement');
+      // 失败由 request() 抛出；成功时返回的可能是 data 本身，⛔ 不要再查 status
+      await operation();
       await load();
     } catch (cause) {
       const failure = classifyAuthFailure(cause);
@@ -395,8 +399,7 @@ export function ClubManageScreen({ clubId }: { clubId: string }): React.ReactEle
     if (!email) return;
     setInviteError(null);
     try {
-      const acknowledgement = await addClubMember(managedProfile.id, email, inviteRole);
-      if (!acknowledgement || typeof acknowledgement !== 'object' || (acknowledgement as { status?: unknown }).status !== 0) throw new Error('Invalid invite acknowledgement');
+      await addClubMember(managedProfile.id, email, inviteRole);
       setInviteEmail('');
       await load();
     } catch (cause) {
@@ -406,13 +409,13 @@ export function ClubManageScreen({ clubId }: { clubId: string }): React.ReactEle
     }
   };
   if (!managedProfile.basicInfo.viewer.canManage) {
-    return <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage-denied"><EmptyState kind="broken" title={t('clubs.manageDenied')} actionLabel={t('clubs.back')} onAction={back} /><Button testID="club-manage-back" label={t('clubs.back')} variant="link" onPress={back} /></Screen>;
+    return <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage-denied"><EmptyState kind="broken" title={t('clubs.manageDenied')} actionLabel={t('clubs.back')} onAction={back} /></Screen>;
   }
   const activities = profileActivities(managedProfile.activities);
   const posts = profilePosts(managedProfile.posts);
   return (
-    <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage">
-      <View style={{ gap: theme.space('space_3') }}>
+    <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage" scroll>
+      <View style={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
         <Text role="title" emphasis="strong">{managedProfile.basicInfo.name}</Text>
         {actionError ? <ClubActionNotice state={actionError} testID="club-manage-notice" onLogin={() => router.push('/login')} /> : null}
         <Input
@@ -446,9 +449,10 @@ export function ClubManageScreen({ clubId }: { clubId: string }): React.ReactEle
         ) : null}
         <Text role="headline">{t('clubs.members', { n: managedProfile.members.length })}</Text>
         {managedProfile.members.map((member) => <View key={member.id} testID={`club-manage-member-${member.id}`} style={{ gap: theme.space('space_1') }}><Text role="body">{member.nickname}</Text><Text role="caption" colorToken="text-muted">{t(member.role === 'admin' ? 'clubs.role.admin' : 'clubs.role.member')}</Text>{member.role === 'member' ? <Button testID={`club-manage-remove-${member.id}`} label={t('clubs.removeMember')} variant="danger" onPress={() => setRemoving(member)} /> : null}</View>)}
-        {activities.map((activity) => <View key={activity.id} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}><View style={{ flex: 1 }}><Text role="body">{activity.title}</Text></View><Button testID={`club-manage-delete-activity-${activity.id}`} label={t('clubs.deleteActivity')} variant="danger" onPress={() => void mutate(() => deleteClubActivity(activity.id))} /></View>)}
-        {posts.map((post) => <View key={post.id} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}><View style={{ flex: 1 }}><Text role="body">{post.content}</Text></View><Button testID={`club-manage-delete-post-${post.id}`} label={t('clubs.deletePost')} variant="danger" onPress={() => void mutate(() => deleteClubPost(post.id))} /></View>)}
+        {activities.map((activity) => <View key={activity.id} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}><View style={{ flex: 1 }}><Text role="body">{activity.title}</Text></View><Button testID={`club-manage-delete-activity-${activity.id}`} label={t('clubs.deleteActivity')} variant="danger" onPress={() => setDeleting({ title: activity.title, run: () => deleteClubActivity(activity.id) })} /></View>)}
+        {posts.map((post) => <View key={post.id} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}><View style={{ flex: 1 }}><Text role="body">{post.content}</Text></View><Button testID={`club-manage-delete-post-${post.id}`} label={t('clubs.deletePost')} variant="danger" onPress={() => setDeleting({ title: post.content, run: () => deleteClubPost(post.id) })} /></View>)}
       </View>
+      <AlertDialog testID="club-manage-delete-dialog" visible={deleting !== null} variant="danger" title={t('clubs.deleteTitle')} body={deleting?.title ?? ''} confirmLabel={t('clubs.delete')} cancelLabel={t('action.cancel')} onCancel={() => setDeleting(null)} onConfirm={() => { const target = deleting; setDeleting(null); if (target) void mutate(target.run); }} />
       <AlertDialog testID="club-manage-remove-dialog" visible={removing !== null} variant="danger" title={t('clubs.removeMember')} body={t('clubs.removeMemberBody')} confirmLabel={t('clubs.removeMember')} cancelLabel={t('action.cancel')} onCancel={() => setRemoving(null)} onConfirm={() => { const member = removing; setRemoving(null); if (member) void mutate(() => removeClubMember(managedProfile.id, member.id)); }} />
     </Screen>
   );
