@@ -3,6 +3,7 @@
  * 互相打招呼后才看得到联系方式。
  */
 import * as React from 'react';
+import Contact from 'lucide-react-native/icons/contact';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -43,7 +44,7 @@ export function DateScreen(): React.ReactElement {
   const [tab, setTab] = React.useState<Tab>('discover');
   return <Screen testID="screen-date" titleKey="date.title" bottomMode="own">
     {!session.isSignedIn
-      ? <EmptyState testID="date-sign-in" kind="noResult" title={t('date.signIn')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} />
+      ? <EmptyState testID="date-sign-in" kind="signin" title={t('date.signIn')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} />
       : <>
         <View style={{ paddingHorizontal: theme.space('space_4'), paddingBottom: theme.space('space_2') }}>
           <SegmentedControl testID="date-tab" value={tab} onChange={(next) => setTab(next as Tab)}
@@ -128,7 +129,7 @@ function Discover({ onNeedCard }: { onNeedCard: () => void }): React.ReactElemen
       options={[{ key: 'all', labelKey: 'action.all' }, ...DATE_LOOKING_FOR.map((key) => ({ key, labelKey: LOOKING[key] }))]} />
     {notice ? <InlineNotice testID="date-notice" tone={notice === 'date.matched' || notice === 'date.said' ? 'info' : 'warning'} message={t(notice)} /> : null}
     {notice === 'date.needTerms' ? <Button testID="date-terms" variant="link" label={t('auth.terms')} onPress={() => router.push('/me/legal/terms')} /> : null}
-    {cards.length === 0 ? <EmptyState testID="date-empty" kind="noResult" title={t('date.noCards')} actionLabel={t('action.refresh')} onAction={() => void load(null)} /> : null}
+    {cards.length === 0 ? <EmptyState testID="date-empty" kind="firstRun" icon={Contact} title={t('date.noCards')} /> : null}
     {cards.map((card) => <CardView key={card.userId} card={card}>
       <Button testID={`date-hi-${card.userId}`} fullWidth label={t('date.sayHi')}
         onPress={() => void act(() => sayHiToDateCard(card.userId), card.userId, (result) => ((result as { matched?: boolean } | null)?.matched ? 'date.matched' : 'date.said'))} />
@@ -150,7 +151,7 @@ function Matches(): React.ReactElement {
   const list = useCanteenResource<{ cards: readonly DateCard[] }>(() => listDateMatches(), readCards, []);
   const [copied, setCopied] = React.useState<number | null>(null);
   if (!list.data) return list.loading ? <LoadingState testID="date-matches-loading" /> : <ErrorState testID="date-matches-error" error={list.error ?? { kind: 'unknown' }} onAction={list.reload} />;
-  if (list.data.cards.length === 0) return <EmptyState testID="date-no-match" kind="noResult" title={t('date.noMatch')} actionLabel={t('action.refresh')} onAction={list.reload} />;
+  if (list.data.cards.length === 0) return <EmptyState testID="date-no-match" kind="firstRun" icon={Contact} title={t('date.noMatch')} />;
   return <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
     {list.data.cards.map((card) => <CardView key={card.userId} card={card}>
       <Text testID={`date-contact-${card.userId}`} role="title">{card.contact}</Text>

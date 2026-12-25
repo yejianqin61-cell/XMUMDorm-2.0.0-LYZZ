@@ -22,6 +22,7 @@
  */
 
 import * as React from 'react';
+import Bell from 'lucide-react-native/icons/bell';
 import { View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 
@@ -289,11 +290,9 @@ export function MailboxScreen(): React.ReactElement {
             onScrollOffset={persistScrollOffset}
             labels={{
               empty: {
-                kind: 'firstRun',
+                kind: 'firstRun', icon: Bell,
                 title: t('mailbox.empty.title'),
                 description: t('mailbox.empty.description'),
-                actionLabel: t('action.refresh'),
-                onAction: () => void load('refresh', category),
               },
               errorActionLabel: t('action.retry'),
               retryLabel: t('action.retry'),

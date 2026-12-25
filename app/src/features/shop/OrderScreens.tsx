@@ -1,5 +1,6 @@
 /** 订单列表、详情与付款截图（SH-06…08，issue 237）。学生侧只看进度，不推进状态。 */
 import * as React from 'react';
+import Receipt from 'lucide-react-native/icons/receipt';
 import { Image, Linking, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -85,7 +86,7 @@ function OrderList({ slug }: { slug: string }): React.ReactElement {
     onRefresh={() => void load('refresh')} onRetryRefresh={() => void load('refresh')}
     onEndReached={() => void load('append')} onRetryAppend={() => void load('append')}
     labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
-      empty: { kind: 'noResult', title: t('shop.noOrders'), actionLabel: t('shop.browse'), onAction: () => router.replace(`/shop/${slug}` as never) } }}
+      empty: { kind: 'firstRun', icon: Receipt, title: t('shop.noOrders'), actionLabel: t('shop.browse'), onAction: () => router.replace(`/shop/${slug}` as never) } }}
     renderItem={(order) => <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
       <Card testID={`shop-order-${order.id}`} variant="interactive" padding="space_4" accessibilityLabel={`#${order.id}`}
         onPress={() => router.push(`/shop/${slug}/orders/${order.id}` as never)}>

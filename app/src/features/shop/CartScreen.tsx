@@ -1,5 +1,6 @@
 /** 购物车（SH-04，issue 237）：数量存在服务端，改动失败就按服务端的值显示。 */
 import * as React from 'react';
+import ShoppingCart from 'lucide-react-native/icons/shopping-cart';
 import { ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import Minus from 'lucide-react-native/icons/minus';
@@ -66,7 +67,7 @@ function CartBody({ slug }: { slug: string }): React.ReactElement {
 
   if (!cart.data) return cart.loading ? <LoadingState testID="shop-cart-loading" /> : <ErrorState testID="shop-cart-error" error={cart.error ?? { kind: 'unknown' }} onAction={cart.reload} />;
   if (cart.data.lines.length === 0) {
-    return <EmptyState testID="shop-cart-empty" kind="noResult" title={t('shop.cartEmpty')} actionLabel={t('shop.browse')} onAction={() => router.replace(`/shop/${slug}` as never)} />;
+    return <EmptyState testID="shop-cart-empty" kind="firstRun" icon={ShoppingCart} title={t('shop.cartEmpty')} actionLabel={t('shop.browse')} onAction={() => router.replace(`/shop/${slug}` as never)} />;
   }
   // 有下架或超库存的行时先处理，否则服务端会拒单
   const blocked = cart.data.lines.some((line) => line.unavailable || line.quantity > line.stock);

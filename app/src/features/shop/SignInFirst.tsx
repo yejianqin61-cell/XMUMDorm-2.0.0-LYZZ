@@ -8,5 +8,5 @@ import { useI18n } from '@/i18n';
 export function SignInFirst(): React.ReactElement {
   const { t } = useI18n();
   const router = useRouter();
-  return <EmptyState testID="shop-sign-in" kind="noResult" title={t('shop.signIn')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} />;
+  return <EmptyState testID="shop-sign-in" kind="signin" title={t('shop.signIn')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} />;
 }

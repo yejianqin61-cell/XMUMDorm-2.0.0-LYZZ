@@ -727,6 +727,8 @@ export const en: Record<MessageKey, string> = {
   'me.content.reviews': 'Reviews',
   'me.content.marketplace.empty.title': 'No listings yet',
   'me.content.marketplace.empty.description': 'Your listings will show up here',
+  'me.content.wants.empty.title': 'Nothing wanted yet',
+  'me.content.wants.empty.description': 'Items you want will show up here',
   'me.content.errands.empty.title': 'No errands yet',
   'me.content.errands.empty.description': 'Your errands will show up here',
   'me.content.reviews.empty.title': 'No canteen reviews yet',

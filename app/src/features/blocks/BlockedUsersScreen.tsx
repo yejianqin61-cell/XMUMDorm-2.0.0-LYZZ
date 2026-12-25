@@ -1,5 +1,6 @@
 /** 已屏蔽用户（issue 211，BL-02）。游标分页；解除失败保留该行。 */
 import { formatWhen } from '@/shared/time';
+import UserX from 'lucide-react-native/icons/user-x';
 import * as React from 'react';
 import { useRouter } from 'expo-router';
 
@@ -84,11 +85,9 @@ export function BlockedUsersScreen(): React.ReactElement {
         onRetryRefresh={() => void load('refresh')}
         labels={{
           empty: {
-            kind: 'firstRun',
+            kind: 'firstRun', icon: UserX,
             title: t('me.block.list.empty'),
             description: t('me.block.list.empty.description'),
-            actionLabel: t('action.refresh'),
-            onAction: () => void load('refresh'),
           },
           errorActionLabel: t('action.retry'),
           retryLabel: t('action.retry'),

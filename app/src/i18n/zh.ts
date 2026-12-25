@@ -735,6 +735,8 @@ export const zh = {
   'me.content.reviews': '点评',
   'me.content.marketplace.empty.title': '还没有二手发布',
   'me.content.marketplace.empty.description': '发布后就会出现在这里',
+  'me.content.wants.empty.title': '还没有想要的商品',
+  'me.content.wants.empty.description': '点过「想要」的商品会出现在这里',
   'me.content.errands.empty.title': '还没有跑腿发布',
   'me.content.errands.empty.description': '发布后就会出现在这里',
   'me.content.reviews.empty.title': '还没有食堂点评',

@@ -2,6 +2,7 @@
  * 校园快讯（issue 232）：只读列表与详情。内容由管理员在网页后台审核发布。
  */
 import * as React from 'react';
+import Newspaper from 'lucide-react-native/icons/newspaper';
 import * as WebBrowser from 'expo-web-browser';
 import { Image } from 'expo-image';
 import { ScrollView, View } from 'react-native';
@@ -99,7 +100,7 @@ function NewsList({ category }: { category: string }): React.ReactElement {
     <ListScreen testID="news-list" data={rows} keyExtractor={row => row.id} pagination={pagination}
       onRefresh={refresh} onEndReached={() => void load('append')} onRetryRefresh={refresh} onRetryAppend={() => void load('append')}
       labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
-        empty: { kind: 'noResult', title: t('news.empty'), actionLabel: t('action.retry'), onAction: refresh } }}
+        empty: { kind: 'firstRun', icon: Newspaper, title: t('news.empty') } }}
       renderItem={row => (
         <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
           <Card testID={`news-row-${row.id}`} variant="interactive" padding="space_4" accessibilityLabel={row.title} onPress={() => router.push(`/news/${row.id}` as never)}>
