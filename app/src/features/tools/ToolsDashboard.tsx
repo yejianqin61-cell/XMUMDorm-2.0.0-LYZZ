@@ -227,10 +227,6 @@ export function ToolsDashboardContent({ onRequestError }: { onRequestError?: (er
         <Text role="label" colorToken="text-secondary">{`＋ ${t('tools.todos.create')}`}</Text>
       </Pressable>
     </Surface>
-    <Surface testID="tools-more" rounded="radius_large" style={{ paddingVertical: theme.space('space_2') }}>
-      <ListItem testID="tools-diary" title={t('diary.title')} variant="nav" onPress={() => router.push('/tools/diary' as never)} />
-      <ListItem testID="tools-malay" title={t('malay.title')} variant="nav" onPress={() => router.push('/tools/malay' as never)} />
-    </Surface>
   </View>;
 }
 

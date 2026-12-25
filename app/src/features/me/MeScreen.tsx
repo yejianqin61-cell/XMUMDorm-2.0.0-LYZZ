@@ -86,6 +86,8 @@ function GuestMeScreen(): React.ReactElement {
           </View>
         </Card>
         <View>
+          <ListItem testID="me-guest-diary" title={t('diary.title')} variant="nav" onPress={() => router.push('/tools/diary' as never)} />
+          <ListItem testID="me-guest-malay" title={t('malay.title')} variant="nav" onPress={() => router.push('/tools/malay' as never)} />
           <ListItem testID="me-guest-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
           <ListItem testID="me-guest-settings" title={t('me.entry.settings')} variant="nav" onPress={() => router.push('/me/settings')} />
           <ListItem testID="me-guest-about" title={t('me.entry.about')} variant="nav" onPress={() => router.push('/me/legal')} />
@@ -156,6 +158,8 @@ function MemberMeScreen(): React.ReactElement {
           actionLabel={t('action.retry')} onAction={() => void me.refresh()} />
       ) : null}
       <Card variant="outlined" padding="none">
+        <ListItem testID="me-diary" title={t('diary.title')} variant="nav" onPress={() => router.push('/tools/diary' as never)} />
+        <ListItem testID="me-malay" title={t('malay.title')} variant="nav" onPress={() => router.push('/tools/malay' as never)} />
         <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} />
         <ListItem testID="me-wish" title={t('wish.title')} variant="nav" onPress={() => router.push('/me/wish' as never)} />
         <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
