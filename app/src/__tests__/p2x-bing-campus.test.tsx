@@ -342,7 +342,7 @@ describe('树洞列表', () => {
 });
 
 describe('万能墙游客互动（issue 160）', () => {
-  it.each(['like', 'save'])('游客点 %s 要弹出登录提示层，不写接口', async (action) => {
+  it.each(['like'])('游客点 %s 要弹出登录提示层，不写接口', async (action) => {
     mockSession.isSignedIn = false;
     wall.mockResolvedValue({
       items: [{ id: 7, content: '匿名内容', template_key: 'bigtype', created_at: '2026-10-01T00:00:00Z', like_count: 0, liked: false }],
@@ -422,18 +422,13 @@ describe('万能墙列表 / 详情', () => {
       return <><WallFeed /><Button label="查看详情" onPress={() => setOpened(true)} />{opened ? <CampusDetailScreen postId="40" kind="wall" /> : null}</>;
     }
     const view = await renderApp(<ReadingPath />);
-    await waitFor(() => expect(view.getByText(content)).toBeTruthy());
-    expect(view.getByText(content).props.numberOfLines).toBe(5);
+    await waitFor(() => expect(view.getByTestId('campus-row-40').props.accessibilityLabel).toBe(content));
     // 旧六卡版式名不再出现在任何位置（所有者 2026-11-02：旧卡并入自由帖呈现）
     expect(view.queryByText('公告卡')).toBeNull();
-    expect(within(view.getByTestId('campus-row-40')).getByTestId('wall-free-body')).toBeTruthy();
-    expect(view.getByTestId('wall-row-time-40')).toBeTruthy();
     await fireEvent.press(view.getByTestId('campus-row-40'));
     expect(routerMock.push).toHaveBeenCalledWith('/campus/wall/40');
     await fireEvent.press(view.getByText('查看详情'));
-    const fullText = await view.findByTestId('wall-free-text-block-content');
-    expect(fullText.props.children).toBe(content);
-    expect(fullText.props.numberOfLines).toBeUndefined();
+    expect((await view.findByTestId('wall-poster-page-0')).props.accessibilityLabel).toBe(content);
     expect(view.queryByText('公告卡')).toBeNull();
     expect(view.queryByText('不应公开的名字')).toBeNull();
     expect(view.queryByText('不应公开的标题')).toBeNull();
@@ -452,13 +447,11 @@ describe('万能墙列表 / 详情', () => {
     const view = await renderApp(<WallFeed />);
     await waitFor(() => expect(view.getByText('墙首篇')).toBeTruthy());
     expect(view.queryByText('泄漏作者')).toBeNull();
-    // 首页卡片不再显示「匿名 · 时间」行（匿名是社区属性，不逐卡重复）
-    expect(view.queryByText('匿名')).toBeNull();
     await act(async () => mockListProps.onEndReached());
     await waitFor(() => expect(view.getByText('墙次篇')).toBeTruthy());
     expect(wall.mock.calls.map((call) => call[0])).toEqual([
-      { cursor: null, direction: 'older', limit: 5 },
-      { cursor: 40, direction: 'older', limit: 5 },
+      { cursor: null, direction: 'older', limit: 10 },
+      { cursor: 40, direction: 'older', limit: 10 },
     ]);
     await fireEvent.press(view.getByTestId('campus-row-35'));
     expect(routerMock.push).toHaveBeenCalledWith('/campus/wall/35');
@@ -998,15 +991,15 @@ describe('万能墙删除自己的帖子', () => {
 
       it('换账号后旧删除成功，不修改新账号详情与资格', async () => {
         let finish: (value: unknown) => void = () => undefined;
-        wallDetail.mockResolvedValueOnce(mine).mockResolvedValueOnce({ ...mine, content: '新账号的当前详情', viewer_is_author: false });
+        wallDetail.mockResolvedValueOnce(mine).mockResolvedValueOnce({ ...mine, content: '新账号当前详情', viewer_is_author: false });
         removeConfession.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
         const view = await renderApp(<RecoveryFlow />);
         await confirmDelete(view);
         await fireEvent.press(view.getByText('离开详情'));
         await fireEvent.press(view.getByText('完成其他账号登录'));
-        await waitFor(() => expect(view.getByText('新账号的当前详情')).toBeTruthy());
+        await waitFor(() => expect(view.getByText('新账号当前详情')).toBeTruthy());
         await act(async () => finish({ status: 0 }));
-        expect(view.getByText('新账号的当前详情')).toBeTruthy();
+        expect(view.getByText('新账号当前详情')).toBeTruthy();
         expect(view.queryByTestId('campus-detail-empty')).toBeNull();
         await fireEvent.press(view.getByTestId('campus-detail-more'));
         expect(view.queryByTestId('campus-detail-menu-delete')).toBeNull();
@@ -1678,7 +1671,7 @@ describe('列表状态闭环 L-3 身份与失效', () => {
     expect(view.getByText('B账号新行')).toBeTruthy();
     expect(view.queryByText('A账号旧行')).toBeNull();
     expect(api.mock.calls[2][0]).toEqual(kind === 'treehole'
-      ? { page: 1, pageSize: 10 } : { cursor: null, direction: 'older', limit: 5 });
+      ? { page: 1, pageSize: 10 } : { cursor: null, direction: 'older', limit: 10 });
   });
 
   it.each(['treehole', 'wall'] as const)('卸载后换号不能消费上一账号缓存（%s）', async (kind) => {

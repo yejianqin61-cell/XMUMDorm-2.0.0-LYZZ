@@ -283,7 +283,9 @@ describe('Confession Wall Routes (M09)', () => {
       const res = await request().get('/api/confessions/meta');
 
       expect(res.status).toBe(200);
-      expect(res.body.data).toMatchObject({ total: 42, poster_style_version: 2 });
+      expect(res.body.data).toMatchObject({
+        total: 42, poster_style_version: 2, poster_templates: expect.arrayContaining(['big', 'memo', 'ticket']),
+      });
     });
 
     it('数据库错误返回 500', async () => {
@@ -320,6 +322,25 @@ describe('Confession Wall Routes (M09)', () => {
       expect(res.body.data.template_key).toBe('letter');
       expect(res.body.data.author.display_name).toBe('匿名');
       expect(res.body.data.viewer_is_author).toBe(true);
+    });
+
+    it.each([
+      ['新样式', { version: 2, layoutId: 'chat', colorId: 'blue' }, 200],
+      ['旧版 App 的样式', { version: 2, layoutId: 'natural', colorId: 'mist' }, 200],
+      ['样式和配色不匹配', { version: 2, layoutId: 'chat', colorId: 'red' }, 400],
+      ['原型链上的名字', { version: 2, layoutId: 'constructor', colorId: 'blue' }, 400],
+    ])('文字图样式校验：%s', async (_name, style, status) => {
+      query
+        .mockResolvedValueOnce([]) // publish_key 查重
+        .mockResolvedValueOnce({ insertId: 101 })
+        .mockResolvedValueOnce([{ ...RAW_CONFESSION, poster_style: JSON.stringify(style) }]);
+      const res = await request()
+        .post('/api/confessions')
+        .send({ content: '晚安', poster_style: style, publish_key: 'publish-key-000001' });
+
+      expect(res.status).toBe(status);
+      if (status === 200) expect(res.body.data.poster_style).toEqual(style);
+      else expect(query).not.toHaveBeenCalled();
     });
 
     it('未提供令牌返回 401', async () => {

@@ -27,7 +27,7 @@ import { getMyTermsStatus } from '../../../../shared/api/users';
 import posterContract from '../../../../shared/constants/wallPosterContract.json';
 import { asWall, errorFor, type Post } from './campusModel';
 import { WALL_SNAPSHOT_KEY } from './WallFeed';
-import { PosterChoices } from './WallPosterLab';
+import { WallStylePicker } from './WallStylePicker';
 import { isWallPosterStyle, wallPosterStyle } from './wallPosterLayout';
 import type { WallPosterStyle } from './wallPosterTemplates';
 
@@ -37,6 +37,8 @@ type Draft = {
   revision?: number;
   publishKey?: string;
 };
+
+const DEFAULT_STYLE: WallPosterStyle = { version: 2, layoutId: 'big', colorId: 'yellow' };
 
 type Notice = { message: string; actionLabel?: string; onAction?: () => void };
 
@@ -59,11 +61,16 @@ function WallWriteForm({ edit, owner }: { edit?: string; owner: string | null })
   const [notice, setNotice] = React.useState<Notice>();
   const [attempt, setAttempt] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
+  const [step, setStep] = React.useState<'text' | 'style'>('text');
   const locked = React.useRef(false);
   const active = React.useRef(false);
   const writes = React.useRef<Promise<void>>(Promise.resolve());
 
   const back = () => {
+    if (step === 'style' && !busy && !draft?.publishKey) {
+      setStep('text');
+      return;
+    }
     if (router.canGoBack()) router.back();
     else router.replace('/?tab=wall');
   };
@@ -106,6 +113,8 @@ function WallWriteForm({ edit, owner }: { edit?: string; owner: string | null })
           revision: data?.revision,
         });
         setNotice(undefined);
+        // 上次发布结果没确认：内容已锁定，直接到能重试的那一步
+        if (saved?.publishKey) setStep('style');
       } catch (failure) {
         if (!current) return;
         readFailure(failure);
@@ -156,7 +165,8 @@ function WallWriteForm({ edit, owner }: { edit?: string; owner: string | null })
       if (id === null) {
         const wall = await getConfessionMeta();
         if (!active.current) return;
-        if (wall?.poster_style_version !== posterContract.version) {
+        // 旧后端不认识文字图样式，先拦下并保住草稿
+        if (!Array.isArray(wall?.poster_templates) || !wall.poster_templates.includes(style.layoutId)) {
           setNotice(describe('wall.write.serviceUnavailable'));
           return;
         }
@@ -228,64 +238,52 @@ function WallWriteForm({ edit, owner }: { edit?: string; owner: string | null })
   const tooLong = (draft?.content.length ?? 0) > posterContract.maxLength;
   const title = t(id === null ? 'wall.write.create' : 'wall.write.edit');
 
+  const style = draft?.style ?? DEFAULT_STYLE;
+  const frozen = busy || Boolean(draft?.publishKey);
+  const submitLabel = t(busy ? 'wall.write.submitting'
+    : draft?.publishKey ? 'wall.write.retry' : id === null ? 'publish.submit' : 'wall.write.save');
+
   return (
     <Screen scroll testID="wall-write-screen" header={
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: theme.space('space_2') }}>
-        <IconButton Icon={ArrowLeft} accessibilityLabel={t('action.back')} onPress={back} />
-        <Text role="headline" emphasis="strong">{title}</Text>
+        <IconButton testID="wall-write-back" Icon={ArrowLeft} accessibilityLabel={t('action.back')} onPress={back} />
+        <Text role="headline" emphasis="strong">{step === 'style' ? t('wall.write.pickStyle') : title}</Text>
       </View>
     }>
-      <View style={{ paddingVertical: theme.space('space_3'), gap: theme.space('space_3') }}>
-        <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_2') }}>
+      <View style={{ paddingVertical: theme.space('space_3'), gap: theme.space('space_4') }}>
+        <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_3') }}>
           {notice ? <InlineNotice tone="warning" {...notice} /> : null}
           {!draft && !notice ? <LoadingState variant="spinner" /> : null}
-          {draft ? (
+          {draft && step === 'text' ? (
             <>
-              <TextArea testID="wall-write-content" label={t('wall.write.input')} placeholder={t('wall.write.placeholder')} value={draft.content}
-                disabled={busy || Boolean(draft.publishKey)}
+              <TextArea testID="wall-write-content" tall label={t('wall.write.input')} placeholder={t('wall.write.placeholder')} value={draft.content}
                 onChangeText={(content) => change({ ...draft, content })} />
-              <Text role="caption">{t(tooLong ? 'wall.write.tooLong' : 'wall.write.length', {
+              <Text role="caption" align="right">{t(tooLong ? 'wall.write.tooLong' : 'wall.write.length', {
                 count: draft.content.length, limit: posterContract.maxLength,
               })}</Text>
-              {!draft.content.trim() ? (
-                <>
-                  <View testID="wall-write-empty-preview" style={{
-                    padding: theme.space('space_4'), gap: theme.space('space_2'),
-                    minHeight: theme.touchTarget * 2, justifyContent: 'center',
-                    borderRadius: theme.radius('radius_large'),
-                    backgroundColor: theme.color['bg-sunken'].value,
-                  }}>
-                    <Text role="label">{t('wall.write.preview')}</Text>
-                    <Text role="caption" colorToken="text-secondary">{t('wall.write.emptyHint')}</Text>
-                  </View>
-                  <Button testID="wall-write-submit" disabled fullWidth
-                    label={t(id === null ? 'publish.submit' : 'wall.write.save')} />
-                </>
-              ) : null}
-              {draft.publishKey && !busy ? <InlineNotice tone="warning" message={t('wall.write.retryPending')} /> : null}
-              {hasConflict && original ? (
-                <>
-                  <Text role="caption">{t('wall.write.latest')}</Text>
-                  <Text>{original.content}</Text>
-                  <Button variant="secondary" label={t('wall.write.keepDraft')} disabled={busy}
-                    onPress={() => change({ ...draft, revision: original.revision })} />
-                </>
-              ) : null}
+            </>
+          ) : null}
+          {draft?.publishKey && !busy ? <InlineNotice tone="warning" message={t('wall.write.retryPending')} /> : null}
+          {hasConflict && original && draft ? (
+            <>
+              <Text role="caption">{t('wall.write.latest')}</Text>
+              <Text>{original.content}</Text>
+              <Button variant="secondary" label={t('wall.write.keepDraft')} disabled={busy}
+                onPress={() => change({ ...draft, revision: original.revision })} />
             </>
           ) : null}
         </View>
-        {draft?.content.trim() ? (
-          <PosterChoices identity={id === null ? 'new-post' : String(id)} content={draft.content} production={{
-            selection: draft.style, originalContent: original?.content,
-            onSelection: (style) => change({ ...draft, style }),
-            locked: busy || Boolean(draft.publishKey),
-            action: (style, measuring) => (
-              <Button testID="wall-write-submit" label={t(busy ? 'wall.write.submitting'
-                : draft.publishKey ? 'wall.write.retry' : id === null ? 'publish.submit' : 'wall.write.save')}
-                disabled={tooLong || hasConflict || busy || (measuring && !draft.publishKey)}
-                onPress={() => { void submit(style); }} />
-            ),
-          }} />
+        {draft && step === 'style' ? (
+          <WallStylePicker content={draft.content} value={style} disabled={frozen} onChange={(next) => change({ ...draft, style: next })} />
+        ) : null}
+        {draft ? (
+          <View style={{ paddingHorizontal: theme.space('space_4') }}>
+            {step === 'text' ? (
+              <Button testID="wall-write-next" fullWidth label={t('onboarding.next')} disabled={!draft.content.trim() || tooLong} onPress={() => setStep('style')} />
+            ) : (
+              <Button testID="wall-write-submit" fullWidth label={submitLabel} disabled={tooLong || hasConflict || busy} onPress={() => { void submit(style); }} />
+            )}
+          </View>
         ) : null}
       </View>
     </Screen>

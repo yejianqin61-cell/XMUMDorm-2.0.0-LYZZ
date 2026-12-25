@@ -411,7 +411,11 @@ router.get('/window', async (req, res) => {
 router.get('/meta', async (_req, res) => {
   try {
     const total = await fetchTotal();
-    res.status(200).json({ status: 0, message: '获取成功', data: { total, poster_style_version: posterContract.version } });
+    res.status(200).json({ status: 0, message: '获取成功', data: {
+      total,
+      poster_style_version: posterContract.version,
+      poster_templates: Object.keys(posterContract.templates),
+    } });
   } catch (e) {
     console.error('万能墙 meta 获取错误:', e);
     res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
@@ -422,10 +426,12 @@ function normalizePosterStyle(value) {
   if (typeof value === 'string') {
     try { value = JSON.parse(value); } catch { return null; }
   }
-  if (!value || value.version !== posterContract.version ||
-      !posterContract.layouts.includes(value.layoutId) || !posterContract.colors.includes(value.colorId)) {
-    return null;
-  }
+  if (!value || value.version !== posterContract.version) return null;
+  const { templates } = posterContract;
+  const isTemplate = Object.hasOwn(templates, value.layoutId) && templates[value.layoutId].includes(value.colorId);
+  // 旧版 App 还在用的三种排版 × 六种底色
+  const isLegacy = posterContract.layouts.includes(value.layoutId) && posterContract.colors.includes(value.colorId);
+  if (!isTemplate && !isLegacy) return null;
   return { version: value.version, layoutId: value.layoutId, colorId: value.colorId };
 }
 
