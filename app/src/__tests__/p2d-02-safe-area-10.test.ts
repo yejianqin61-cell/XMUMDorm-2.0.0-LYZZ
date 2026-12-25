@@ -42,6 +42,8 @@ describe('P2D-02 安全区 10 条清单', () => {
     expect(callers).toEqual([
       path.join('app', '_layout.tsx'),
       path.join('components', 'ui', 'Screen.tsx'),
+      // iOS 原生底栏不像安卓的导航器那样把安全区传进来，由布局自己取
+      path.join('features', 'navigation', 'TabsLayout.ios.tsx'),
     ]);
   });
 

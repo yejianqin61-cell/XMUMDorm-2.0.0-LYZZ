@@ -25,7 +25,7 @@ jest.mock('../../../shared/api/notifications', () => ({ getUnreadSummary: jest.f
 const api = require('../../../shared/api/notifications') as { getUnreadSummary: jest.Mock };
 
 const SRC_ROOT = path.resolve(__dirname, '..');
-const TABS_LAYOUT = path.join(SRC_ROOT, 'app', '(tabs)', '_layout.tsx');
+const TABS_LAYOUT = path.join(SRC_ROOT, 'features', 'navigation', 'TabsLayout.tsx');
 const NATIVE_TABS = path.join(SRC_ROOT, 'features', 'navigation', 'CapsuleTabBar.tsx');
 
 let probe: { current: (UnreadState & { refresh: () => void }) | null } = { current: null };
