@@ -58,7 +58,7 @@ function About({ profile }: { profile: ClubProfile }): React.ReactElement {
         {members.filter((member) => member.role === 'admin').map((member) => (
           <ListItem key={member.id} testID={`club-about-admin-${member.id}`} title={member.nickname || member.username} subtitle={t('clubs.role.admin')} leading={<Avatar size="space_8" uri={member.avatar} fallbackText={member.nickname || member.username} />} onPress={() => router.push(`/users/${member.id}` as never)} />
         ))}
-        <ListItem title={t('clubs.members', { n: members.length })} />
+        <ListItem variant="action" title={t('clubs.members', { n: members.length })} />
       </Card>
       {basicInfo.viewer.canManage ? (
         <Button testID="club-profile-manage" label={t('clubs.manage')} variant="secondary" fullWidth onPress={() => router.push(`/clubs/${profile.id}/manage` as never)} />
@@ -96,9 +96,10 @@ export function ClubProfileScreen({ clubId }: { clubId: string }): React.ReactEl
       setLoading(false);
     }
   }, [id]);
-  React.useEffect(() => { void load(); }, [load]);
-
   const session = useSession();
+  // 冷启动深链时登录态恢复得比第一次请求晚：登录态一变就重读，否则管理员看不到发布和管理
+  React.useEffect(() => { void load(); }, [load, session.isSignedIn]);
+
   const login = useLoginSheet();
   const loadRef = React.useRef(load);
   loadRef.current = load;

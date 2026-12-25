@@ -1163,6 +1163,7 @@ export const zh = {
   'clubs.more': '更多',
   'clubs.markEnded': '标记为已结束',
   'clubs.reopen': '重新开放',
+  'clubs.membersTab': '成员',
   'clubs.manage': '管理社团',
   'clubs.unavailable': '社团不存在',
   'clubs.back': '返回社团',

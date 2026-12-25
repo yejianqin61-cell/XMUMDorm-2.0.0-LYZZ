@@ -51,6 +51,16 @@ beforeEach(() => {
 jest.mock('@/features/todos/todoApi', () => ({ createTodo: jest.fn(async () => ({})) }));
 
 describe('P3A5-03 社团详情接线', () => {
+  it.each([
+    ['社团管理员', { viewer: { liked: false, canManage: true } }, false],
+    ['普通同学', {}, true],
+  ])('%s的底部报名按钮', async (_who, patch, visible) => {
+    api.getActivityDetail.mockResolvedValue({ ...ACTIVITY, ...patch });
+    const view = await renderApp(<ClubActivityDetailScreen activityId="9" />);
+    await waitFor(() => expect(view.getByTestId('club-activity-detail-like')).toBeTruthy());
+    expect(Boolean(view.queryByTestId('club-activity-registration'))).toBe(visible);
+  });
+
   it('活动页列出时间、地点、报名链接，并可加入待办', async () => {
     api.getActivityDetail.mockResolvedValue({ ...ACTIVITY, time: '2027-01-02T10:00:00', endTime: '2027-01-02T12:00:00', location: 'Hall A', signupLink: 'https://example.com/f' });
     const view = await renderApp(<ClubActivityDetailScreen activityId="9" />);

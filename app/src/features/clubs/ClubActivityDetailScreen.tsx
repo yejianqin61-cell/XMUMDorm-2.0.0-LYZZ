@@ -83,7 +83,8 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
     catch (cause) { setDetail(null); setError(appError(cause)); }
     finally { setLoading(false); }
   }, [id]);
-  React.useEffect(() => { void load(); }, [load]);
+  // 冷启动时登录态恢复得晚：一变就重读权限和点赞状态
+  React.useEffect(() => { void load(); }, [load, session.isSignedIn]);
   const login = useLoginSheet();
   const loadRef = React.useRef(load);
   loadRef.current = load;
@@ -138,8 +139,8 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
         <ClubActionNotice state={like.state} testID="club-like-notice" onLogin={() => router.push('/login')} />
         <ClubActionNotice state={registration.state} testID="club-activity-registration-notice" onLogin={() => router.push('/login')} />
         <Card padding="space_2">
-          {range ? <ListItem testID="club-activity-time" title={t('clubs.activity.time')} subtitle={range} /> : null}
-          {detail.location ? <ListItem testID="club-activity-location" title={t('clubs.activity.location')} subtitle={detail.location} /> : null}
+          {range ? <ListItem variant="action" testID="club-activity-time" title={t('clubs.activity.time')} subtitle={range} /> : null}
+          {detail.location ? <ListItem variant="action" testID="club-activity-location" title={t('clubs.activity.location')} subtitle={detail.location} /> : null}
           <View style={{ paddingHorizontal: theme.space('space_4'), paddingVertical: theme.space('space_2') }}>
             <Text testID="club-activity-registration-count" role="body">{t('clubs.registrationCount', { n: current.count })}</Text>
           </View>
@@ -162,11 +163,14 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
             <Icon source={Heart} size="body" tint={like.liked ? 'brand' : 'secondary'} />
             <Text role="label" colorToken={like.liked ? 'text-brand' : 'text-secondary'}>{String(like.count)}</Text>
           </Pressable>
+          {/* 社团管理员不用报名（后端会拒绝）；已结束且没报过名的不给按 */}
+          {detail.viewer.canManage ? null : (
           <View style={{ flex: 1 }}>
             <Button
               testID="club-activity-registration"
               fullWidth
-              label={t(current.registered ? 'clubs.cancelRegistration' : 'clubs.register')}
+              label={t(current.registered ? 'clubs.cancelRegistration' : status === 'ended' ? 'clubs.status.ended' : 'clubs.register')}
+              disabled={status === 'ended' && !current.registered}
               variant={current.registered ? 'secondary' : 'primary'}
               loading={registration.state === 'working'}
               onPress={() => {
@@ -176,6 +180,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
               }}
             />
           </View>
+          )}
         </View>
       }
     />

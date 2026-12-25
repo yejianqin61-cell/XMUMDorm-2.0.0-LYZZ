@@ -8,6 +8,7 @@ jest.mock('expo-router', () => {
   const state = { pushed: [] as unknown[], replaced: [] as unknown[] };
   return { __state: state, useRouter: () => ({ push: (target: unknown) => state.pushed.push(target), replace: (target: unknown) => state.replaced.push(target) }) };
 });
+jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: 'signedIn', isSignedIn: true, handleAuthFailure: jest.fn() }) }));
 jest.mock('../../../shared/api/clubs', () => ({ listMyClubs: jest.fn(), getClubProfile: jest.fn(), removeClubMember: jest.fn(), updateClub: jest.fn(), updateClubActivityStatus: jest.fn(), deleteClubActivity: jest.fn(), deleteClubPost: jest.fn(), addClubMember: jest.fn() }));
 
 const api = require('../../../shared/api/clubs') as Record<string, jest.Mock>;

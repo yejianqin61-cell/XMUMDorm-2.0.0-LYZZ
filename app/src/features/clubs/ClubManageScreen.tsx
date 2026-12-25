@@ -26,6 +26,7 @@ import { formatWhen } from '@/shared/time';
 import { useI18n } from '@/i18n';
 import type { AppError } from '@/i18n/errors';
 import { classifyAuthFailure, isSessionInvalid } from '@/features/auth/authFailure';
+import { useSession } from '@/features/auth/session';
 import { addClubMember, deleteClubActivity, deleteClubPost, getClubProfile, removeClubMember, updateClub, updateClubActivityStatus } from '../../../../shared/api/clubs';
 import { STATUS_LABELS } from './cards';
 import { exportClubActivityRegistrationsToDevice } from './exportRegistrations';
@@ -129,6 +130,7 @@ export function ClubManageScreen({ clubId, initialTab = 'content' }: { clubId: s
   const { t, locale } = useI18n();
   const theme = useTheme();
   const id = asPositiveId(clubId);
+  const { isSignedIn: signedIn } = useSession();
   const [profile, setProfile] = React.useState<ClubProfile | null>(null);
   const [loading, setLoading] = React.useState(id !== null);
   const [error, setError] = React.useState<AppError | null>(id === null ? { kind: 'content' } : null);
@@ -148,7 +150,7 @@ export function ClubManageScreen({ clubId, initialTab = 'content' }: { clubId: s
     catch (cause) { setProfile(null); setError(appError(cause)); }
     finally { setLoading(false); }
   }, [id]);
-  React.useEffect(() => { setLoading(id !== null); void load(); }, [load, id]);
+  React.useEffect(() => { setLoading(id !== null); void load(); }, [load, id, signedIn]);
   const back = (): void => router.replace(id === null ? '/clubs' as never : `/clubs/${id}` as never);
   const mutate = async (operation: () => Promise<unknown>): Promise<void> => {
     setActionError(null);
@@ -207,7 +209,7 @@ export function ClubManageScreen({ clubId, initialTab = 'content' }: { clubId: s
         options={[
           { key: 'info', labelKey: 'clubs.info.title' },
           { key: 'content', labelKey: 'clubs.content' },
-          { key: 'members', labelKey: 'clubs.role.member' },
+          { key: 'members', labelKey: 'clubs.membersTab' },
         ]}
         selectedKey={tab}
         onSelect={(key) => setTab(key as Tab)}

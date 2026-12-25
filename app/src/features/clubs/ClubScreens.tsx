@@ -87,8 +87,8 @@ export function ClubPostDetailScreen({ postId }: { postId: string }): React.Reac
     catch (cause) { setDetail(null); setError(appError(cause)); }
     finally { setLoading(false); }
   }, [id]);
-  React.useEffect(() => { void load(); }, [load]);
   const session = useSession();
+  React.useEffect(() => { void load(); }, [load, session.isSignedIn]);
   const login = useLoginSheet();
   const loadRef = React.useRef(load);
   loadRef.current = load;

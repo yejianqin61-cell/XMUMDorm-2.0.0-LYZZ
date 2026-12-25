@@ -1154,6 +1154,7 @@ export const en: Record<MessageKey, string> = {
   'clubs.more': 'More',
   'clubs.markEnded': 'Mark as ended',
   'clubs.reopen': 'Reopen',
+  'clubs.membersTab': 'Members',
   'clubs.manage': 'Manage club',
   'clubs.unavailable': 'Club unavailable',
   'clubs.back': 'Back to clubs',
