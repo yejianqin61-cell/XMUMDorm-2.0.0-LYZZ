@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/Button';
 import { clockMinutes } from '@/features/tools/timetableView';
 import { schoolClockMinutes } from '@/features/tools/todaySummary';
 import { Text } from '@/components/ui/Text';
-import { useTheme } from '@/design-system/theme';
+import { AccentScope, useTheme } from '@/design-system/theme';
 import { useI18n, type Translate } from '@/i18n';
 import { formatClockTime } from '@/features/me/dashboard';
 import type { TimetableMeeting } from '@/features/tools/timetable';
@@ -136,7 +136,9 @@ export function TodayPane(): React.ReactElement {
         gap: theme.space('space_6'),
       }}
     >
-      <Surface testID="today-timeline" rounded="radius_large" style={{ gap: theme.space('space_3'), paddingVertical: theme.space('space_3') }}>
+      {/* 黄底高亮：今天最重要的一块（所有者 2026-12-25） */}
+      <Surface testID="today-timeline" rounded="radius_large" style={{ backgroundColor: theme.color['action-accent'].value, gap: theme.space('space_3'), paddingVertical: theme.space('space_3') }}>
+      <AccentScope>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: theme.space('space_4') }}>
         <Text role="headline" emphasis="strong" colorToken="text-primary">{t('square.today.title')}</Text>
         <Button testID="today-full-timetable" label={t('square.today.fullTimetable')} variant="link" size="small" onPress={() => router.push('/tools/timetable')} />
@@ -179,7 +181,8 @@ export function TodayPane(): React.ReactElement {
               style={ongoing ? {
                 borderRadius: theme.radius('radius_medium'),
                 borderWidth: theme.borderWidth('border_width_brutal'),
-                borderColor: theme.color['action-accent'].value,
+                // 卡底已是黄色，进行中的课用深色框标出
+                borderColor: theme.color['text-on-accent'].value,
               } : undefined}
             >
               {ongoing ? (
@@ -237,6 +240,7 @@ export function TodayPane(): React.ReactElement {
           ))}
         </View>
       ) : null}
+      </AccentScope>
       </Surface>
       {/* 常用入口（原型：时间轴之下的一排小卡，不再常驻在所有 Tab 上方） */}
       <SquareModuleEntries />

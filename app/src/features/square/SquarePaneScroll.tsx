@@ -1,13 +1,13 @@
 /**
- * SquarePaneScroll —— 吸顶壳（`SnapHeader`）与内容 pane 之间的**唯一**滚动接缝。
+ * SquarePaneScroll —— 页头壳（`CollapsingHeader`）与内容 pane 之间的**唯一**滚动接缝。
  *
  * pane 不知道页头长什么样，只做三件事：
  *   1. 内容顶部留出 `topInset`（页头 + 标签条悬浮在上面）；
  *   2. 把滚动位置**原生直连**到 `scrollY`（页头跟着它走，不经过 JS，所以不会抖）；
- *   3. 上报手势边界，停稳后由壳决定落到展开还是收起。
+ *   3. 上报手势边界，停稳后由壳让其他页对齐。
  * 三件事都在 `PaneScrollView` 里做完，页面直接用它当滚动容器即可。
  *
- * ⚠️ 不在吸顶壳里时 `useSquarePaneScroll()` 返回 `null`（正常情况），`PaneScrollView` 就是普通 ScrollView。
+ * ⚠️ 不在页头壳里时 `useSquarePaneScroll()` 返回 `null`（正常情况），`PaneScrollView` 就是普通 ScrollView。
  */
 
 import * as React from 'react';
@@ -40,7 +40,7 @@ export type SquarePaneScrollHandle = {
 
 const SquarePaneScrollContext = React.createContext<SquarePaneScrollHandle | null>(null);
 
-/** ⚠️ 返回 `null` 是正常情况（不在吸顶壳里），不是错误。 */
+/** ⚠️ 返回 `null` 是正常情况（不在页头壳里），不是错误。 */
 export function useSquarePaneScroll(): SquarePaneScrollHandle | null {
   return React.useContext(SquarePaneScrollContext);
 }

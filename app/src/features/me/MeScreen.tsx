@@ -20,6 +20,10 @@ import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import PagerView from 'react-native-pager-view';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Footprints from 'lucide-react-native/icons/footprints';
+import Star from 'lucide-react-native/icons/star';
+import Tag from 'lucide-react-native/icons/tag';
+import TreePine from 'lucide-react-native/icons/tree-pine';
 import Settings from 'lucide-react-native/icons/settings';
 
 import { Avatar } from '@/components/ui/Avatar';
@@ -31,10 +35,9 @@ import { ExpBar } from '@/components/ui/ExpBar';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
-import { SnapHeader } from '@/components/ui/SnapHeader';
+import { CollapsingHeader } from '@/components/ui/CollapsingHeader';
 import { LevelBadge } from '@/components/ui/LevelBadge';
 import { Screen } from '@/components/ui/Screen';
-import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Text } from '@/components/ui/Text';
 import { TopTabStrip } from '@/components/ui/TopTabStrip';
 import { getSecondaryTabs } from '@/features/navigation/secondaryTabs';
@@ -43,6 +46,8 @@ import { useI18n } from '@/i18n';
 import { levelNameKey, type MeProfile } from './profile';
 import { MeContentPane, type MeContentKey } from './ContentPanes';
 import { useMeProfile } from './useMeProfile';
+
+const TAB_ICONS = { posts: TreePine, marketplace: Tag, errands: Footprints, reviews: Star };
 
 const EMPTY_PROFILE: MeProfile = {
   id: null,
@@ -154,7 +159,6 @@ function MemberMeScreen(): React.ReactElement {
         <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} />
         <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
       </Card>
-      <SectionHeader title={t('me.entries.title')} />
     </View>
   );
 
@@ -169,8 +173,8 @@ function MemberMeScreen(): React.ReactElement {
       }
     >
       {/* 页头跟着列表收起，四个标签吸顶（C-05 的四个内容 Tab） */}
-      <SnapHeader testID="me-snap" header={header} activeKey={selectedKey}
-        tabs={<TopTabStrip testID="me-content-tabs" tabs={tabs} selectedKey={selectedKey} onSelect={selectTab} />}>
+      <CollapsingHeader testID="me-collapsing" header={header} activeKey={selectedKey}
+        tabs={<TopTabStrip testID="me-content-tabs" icons={TAB_ICONS} tabs={tabs} selectedKey={selectedKey} onSelect={selectTab} />}>
         {(renderPane) => (
           // 四页常驻（pager 的行为），取数由 pane 自己的 `active` 门控制
           <PagerView ref={pagerRef} style={{ flex: 1 }} initialPage={0} onPageSelected={onPageSelected}>
@@ -181,7 +185,7 @@ function MemberMeScreen(): React.ReactElement {
             ))}
           </PagerView>
         )}
-      </SnapHeader>
+      </CollapsingHeader>
     </Screen>
   );
 }

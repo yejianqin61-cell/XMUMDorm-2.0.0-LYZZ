@@ -719,7 +719,6 @@ export const en: Record<MessageKey, string> = {
   'me.courses.more': '{n} more',
   'me.todos.none': 'Nothing due today',
   'me.section.failed': 'This part did not load',
-  'me.entries.title': 'My posts',
   'me.entry.settings': 'Settings',
   'me.entry.about': 'About & legal',
   'me.guest.title': 'Sign in to manage yours',

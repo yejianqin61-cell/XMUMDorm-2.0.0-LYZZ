@@ -2,7 +2,7 @@
  * 阶段4-03 · 广场收起与吸顶（外壳行为）
  *
  * 依据：A2-02b（上部收起、五 Tab 吸附在顶部安全区下）；
- *       展开规则按所有者 2026-12-24 裁决改为两态吸附：向下滚即收起，回到顶端即展开。
+ *       不做吸附（所有者 2026-12-25）：页头跟手，松手停在哪就是哪。
  *
  * 驱动方式：内容域不真滚，用 `SquarePaneScroll` 的句柄上报手势，断言壳要求列表滚到哪。
  * 页头跟手由原生滚动事件驱动，不在这里测（真机 / 模拟器看）。
@@ -11,7 +11,6 @@ import * as React from 'react';
 import { fireEvent, waitFor, within, type RenderResult } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
-import { SETTLE_DELAY } from '@/components/ui/SnapHeader';
 import { SquareHome } from '@/features/square/SquareHome';
 
 jest.mock('expo-router', () => ({
@@ -79,7 +78,7 @@ beforeEach(() => { for (const key of Object.keys(mockScrolls)) delete mockScroll
 
 async function renderMeasured(): Promise<RenderResult> {
   const view = await renderApp(<SquareHome tabBarHeight={60} />);
-  await fireEvent(view.getByTestId('snap-header'), 'layout', layout(HEADER_HEIGHT));
+  await fireEvent(view.getByTestId('collapsing-header'), 'layout', layout(HEADER_HEIGHT));
   await fireEvent.press(view.getByTestId('top-tab-confession'));
   await fireEvent.press(view.getByTestId('top-tab-errand'));
   return view;
@@ -91,39 +90,24 @@ const swipe = async (view: RenderResult, from: number, to: number) => {
   await fireEvent.press(view.getByTestId('release-errand'));
 };
 const headerHidden = (view: RenderResult) =>
-  view.getByTestId('snap-header', { includeHiddenElements: true }).props.accessibilityElementsHidden as boolean;
+  view.getByTestId('collapsing-header', { includeHiddenElements: true }).props.accessibilityElementsHidden as boolean;
 
 describe('广场上部收起与 Tab 吸顶', () => {
-  it('手指还按着时壳不插手，列表自己滚自己的', async () => {
+  it('不吸附：停在一半就停在一半，壳从不滚动当前列表', async () => {
     const view = await renderMeasured();
-    mockScroll = { y: 40 };
-    await fireEvent.press(view.getByTestId('drag-errand'));
-    await new Promise((resolve) => setTimeout(resolve, SETTLE_DELAY * 2));
-    expect(mockScrolls.errand).toBeUndefined();
-  });
-
-  it('松手停稳后只落到两档：往下滑收起，往上滑展开', async () => {
-    const view = await renderMeasured();
-    await swipe(view, 0, 40);
-    await waitFor(() => expect(mockScrolls.errand).toEqual([HEADER_HEIGHT]));
-    expect(headerHidden(view)).toBe(true);
-    await swipe(view, HEADER_HEIGHT, 90);
-    await waitFor(() => expect(mockScrolls.errand).toEqual([HEADER_HEIGHT, 0]));
+    await swipe(view, 0, 90);
+    await waitFor(() => expect(mockScrolls.confession).toEqual([90]));
     expect(headerHidden(view)).toBe(false);
-  });
-
-  it('滚过页头之后不再移动列表', async () => {
-    const view = await renderMeasured();
-    await swipe(view, 0, 300);
-    mockScroll = { y: 900 };
-    await fireEvent.press(view.getByTestId('momentum-errand'));
+    await swipe(view, 90, 900);
     await waitFor(() => expect(headerHidden(view)).toBe(true));
+    await swipe(view, 900, 30);
+    await waitFor(() => expect(headerHidden(view)).toBe(false));
     expect(mockScrolls.errand).toBeUndefined();
   });
 
-  it('其他 Tab 跟着同一档，切过去页头不跳', async () => {
+  it('其他 Tab 的页头位置跟着对齐，切过去不跳', async () => {
     const view = await renderMeasured();
-    await swipe(view, 0, 40);
+    await swipe(view, 0, 900);
     await waitFor(() => expect(mockScrolls.confession).toEqual([HEADER_HEIGHT]));
     await fireEvent.press(view.getByTestId('top-tab-confession'));
     expect(headerHidden(view)).toBe(true);
@@ -136,7 +120,7 @@ describe('广场上部收起与 Tab 吸顶', () => {
   it('只有一个 Tab 条，品牌头与它同在吸附列里', async () => {
     const view = await renderMeasured();
     expect(view.getAllByTestId('square-module-tabs')).toHaveLength(1);
-    expect(within(view.getByTestId('square-snap')).getByTestId('square-module-tabs')).toBeTruthy();
+    expect(within(view.getByTestId('square-collapsing')).getByTestId('square-module-tabs')).toBeTruthy();
     for (const key of ['today', 'confession', 'wall', 'canteen', 'errand']) {
       expect(view.getByTestId(`top-tab-${key}`)).toBeTruthy();
     }

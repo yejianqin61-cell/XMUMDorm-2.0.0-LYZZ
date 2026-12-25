@@ -1,11 +1,10 @@
 /**
- * 吸顶页头：页头和标签条悬浮在内容上方，**跟着当前列表的滚动位置走**。
+ * 会收起的页头：往下划时，标签条上面的部分跟着列表一起上移，标签条顶到顶部就停住。
  *
- * 为什么不再抖：滚动位置由原生事件直接写进 `scrollY`，页头只是它的一比一映射，
- * 列表自己从头到尾不被移动、不改尺寸。旧做法是用动画去挪整列（含正在滚的列表），
- * 手指底下的内容一动，安卓就把它当成反向滑动，于是来回弹。
+ * ⛔ 不做吸附（所有者 2026-12-25）：松手停在哪就是哪，不自动滚到某一档。
  *
- * 停稳后只有两种样子（⛔ 不停在一半）：松手且没有惯性了，才滚到「展开」或「收起」。
+ * 页头悬浮在内容上方，位移由原生滚动事件直接映射（一比一），列表自己从头到尾不被移动、
+ * 不改尺寸。旧做法用动画去挪整列（含正在滚的列表），安卓会当成反向滑动而来回弹。
  */
 import * as React from 'react';
 import { Animated, PanResponder, View } from 'react-native';
@@ -13,23 +12,8 @@ import { Animated, PanResponder, View } from 'react-native';
 import { useTheme } from '@/design-system/theme';
 import { SquarePaneScrollScope, type PaneScroller, type SquarePaneScrollHandle } from '@/features/square/SquarePaneScroll';
 
-/** 朝一个方向滑过这个距离（dp）才换档，轻碰会回到原来的样子 */
-export const SNAP_THRESHOLD = 12;
 /** 松手后等这么久没有惯性，就算停稳 */
 export const SETTLE_DELAY = 60;
-
-/**
- * 停在 `offset` 时该落到哪（`null` = 不用动）。`start` = 这次手势开始时的位置。
- * 往下滑 → 收起；往上滑 → 展开；没滑够阈值 → 回到开始时那一档。
- */
-export function settleTarget(offset: number, start: number, headerHeight: number): number | null {
-  // 布局高度可能带小数，差 1dp 以内都算已经到位
-  if (headerHeight <= 0 || offset <= 1 || offset >= headerHeight - 1) return null;
-  const moved = offset - start;
-  if (moved > SNAP_THRESHOLD) return headerHeight;
-  if (moved < -SNAP_THRESHOLD) return 0;
-  return start >= headerHeight / 2 ? headerHeight : 0;
-}
 
 /** 滚动位置 → 页头位移：一比一，滚过一个页头就停 */
 function followHeader(scrollY: Animated.Value, headerHeight: number): Animated.AnimatedInterpolation<number> | number {
@@ -38,7 +22,7 @@ function followHeader(scrollY: Animated.Value, headerHeight: number): Animated.A
     : 0;
 }
 
-export type SnapHeaderProps = {
+export type CollapsingHeaderProps = {
   header: React.ReactNode;
   /** 吸顶的标签条 */
   tabs: React.ReactNode;
@@ -51,37 +35,30 @@ export type SnapHeaderProps = {
 
 type Pane = { scrollY: Animated.Value; offset: number; start: number; dragging: boolean; scroller: PaneScroller | null };
 
-export function SnapHeader({ header, tabs, activeKey, children, testID }: SnapHeaderProps): React.ReactElement {
+export function CollapsingHeader({ header, tabs, activeKey, children, testID }: CollapsingHeaderProps): React.ReactElement {
   const theme = useTheme();
   const [height, setHeight] = React.useState(0);
   const [headerHeight, setHeaderHeight] = React.useState(0);
   const [tabsHeight, setTabsHeight] = React.useState(0);
   const [collapsed, setCollapsed] = React.useState(false);
-  const live = React.useRef({ activeKey, headerHeight, collapsed, animated: true });
+  const live = React.useRef({ activeKey, headerHeight, shift: 0, animated: true });
   live.current.headerHeight = headerHeight;
   live.current.animated = !theme.reduceMotion;
 
   const panes = React.useRef<Record<string, Pane>>({});
   const paneFor = (key: string): Pane => (panes.current[key] ??= {
-    // 收起时才第一次打开的页：直接按收起画，不先弹出页头
-    scrollY: new Animated.Value(live.current.collapsed ? live.current.headerHeight : 0),
-    offset: live.current.collapsed ? live.current.headerHeight : 0,
+    // 页头收着时才第一次打开的页：直接按收起画，不先弹出页头
+    scrollY: new Animated.Value(live.current.shift), offset: live.current.shift,
     start: 0, dragging: false, scroller: null,
   });
 
-  /** 其余各页跟当前页同一档：收起 → 至少滚过页头；展开 → 回到顶 */
+  /** 换页时页头不能跳：其余各页的页头部分和当前页对齐，已经滚到更深处的保持原位 */
   const align = React.useCallback((key: string) => {
-    const pane = panes.current[key];
+    const pane = panes.current[key], full = live.current.headerHeight;
     if (!pane) return;
-    const { collapsed: hidden, headerHeight: full } = live.current;
-    const wanted = hidden ? Math.max(pane.offset, full) : 0;
+    const wanted = live.current.shift >= full - 1 ? Math.max(pane.offset, full) : live.current.shift;
     if (Math.abs(pane.offset - wanted) > 1) pane.scroller?.scrollTo(wanted, false);
   }, []);
-
-  const mark = React.useCallback((hidden: boolean) => {
-    if (live.current.collapsed !== hidden) { live.current.collapsed = hidden; setCollapsed(hidden); }
-    for (const key of Object.keys(panes.current)) if (key !== live.current.activeKey) align(key);
-  }, [align]);
 
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelSettle = React.useCallback(() => {
@@ -90,14 +67,15 @@ export function SnapHeader({ header, tabs, activeKey, children, testID }: SnapHe
   }, []);
   React.useEffect(() => cancelSettle, [cancelSettle]);
 
+  /** 停稳后只做两件事：记住页头收了多少、让其他页对齐。⛔ 不滚动当前页 */
   const settle = React.useCallback((key: string) => {
     cancelSettle();
-    const pane = panes.current[key];
+    const pane = panes.current[key], full = live.current.headerHeight;
     if (!pane || pane.dragging || key !== live.current.activeKey) return;
-    const target = settleTarget(pane.offset, pane.start, live.current.headerHeight);
-    if (target !== null) pane.scroller?.scrollTo(target, live.current.animated);
-    mark((target ?? pane.offset) >= live.current.headerHeight - 1 && live.current.headerHeight > 0);
-  }, [cancelSettle, mark]);
+    live.current.shift = Math.max(0, Math.min(pane.offset, full));
+    setCollapsed(full > 0 && live.current.shift >= full - 1);
+    for (const other of Object.keys(panes.current)) if (other !== key) align(other);
+  }, [cancelSettle, align]);
   const settleSoon = React.useCallback((key: string) => {
     cancelSettle();
     timer.current = setTimeout(() => settle(key), SETTLE_DELAY);
@@ -120,9 +98,7 @@ export function SnapHeader({ header, tabs, activeKey, children, testID }: SnapHe
       attach: (scroller) => { pane.scroller = scroller; },
       // 列表换了一个（骨架屏 → 数据）：新的从 0 开始，页头收着就把它滚过去
       contentReady: () => {
-        if (live.current.collapsed && live.current.headerHeight > 0 && pane.offset <= live.current.headerHeight + 1) {
-          pane.scroller?.scrollTo(live.current.headerHeight, false);
-        }
+        if (live.current.shift > 0 && pane.offset <= live.current.headerHeight + 1) pane.scroller?.scrollTo(live.current.shift, false);
       },
       reportOffset: (offset) => { pane.offset = offset; },
       beginDrag: () => { cancelSettle(); pane.dragging = true; pane.start = pane.offset; },
@@ -146,10 +122,13 @@ export function SnapHeader({ header, tabs, activeKey, children, testID }: SnapHe
       const pane = panes.current[live.current.activeKey];
       pane?.scroller?.scrollTo(Math.max(0, pane.start - gesture.dy), false);
     },
-    onPanResponderEnd: () => {
+    onPanResponderEnd: (_event, gesture) => {
       const key = live.current.activeKey, pane = panes.current[key];
       if (!pane) return;
-      pane.dragging = false; settleSoon(key);
+      pane.dragging = false;
+      // 甩一下要有惯性
+      if (live.current.animated && Math.abs(gesture.vy) > 0.3) pane.scroller?.scrollTo(Math.max(0, pane.start - gesture.dy - gesture.vy * 250), true);
+      settleSoon(key);
     },
   })).current;
 
@@ -162,14 +141,14 @@ export function SnapHeader({ header, tabs, activeKey, children, testID }: SnapHe
       {children((key, content) => (
         <SquarePaneScrollScope handle={handleFor(key)}>{content}</SquarePaneScrollScope>
       ))}
-      <Animated.View testID="snap-overlay" style={{ position: 'absolute', top: 0, left: 0, right: 0,
+      <Animated.View testID="collapsing-overlay" style={{ position: 'absolute', top: 0, left: 0, right: 0,
         backgroundColor: theme.color['bg-canvas'].value, transform: [{ translateY }] }}>
-        <View testID="snap-header"
+        <View testID="collapsing-header"
           onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}
           accessibilityElementsHidden={collapsed} importantForAccessibility={collapsed ? 'no-hide-descendants' : 'auto'}>
           <View {...responder.panHandlers}>{header}</View>
         </View>
-        <View testID="snap-tabs" onLayout={event => setTabsHeight(event.nativeEvent.layout.height)}>{tabs}</View>
+        <View testID="collapsing-tabs" onLayout={event => setTabsHeight(event.nativeEvent.layout.height)}>{tabs}</View>
       </Animated.View>
     </View>
   );

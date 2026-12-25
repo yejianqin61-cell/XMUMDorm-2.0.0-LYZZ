@@ -10,7 +10,7 @@ import { CanteenHome } from './CanteenHome';
 import { SquareBrandHeader } from './SquareBrandHeader';
 import { TodayPane } from './TodayPane';
 import { PublishFab } from '@/features/publish/PublishFab';
-import { SnapHeader } from '@/components/ui/SnapHeader';
+import { CollapsingHeader } from '@/components/ui/CollapsingHeader';
 
 /**
  * ⚠️ 集合来自 `secondaryTabs.ts` 的**唯一真源**（`SQUARE_TABS`），⛔ 不在这里再写一份。
@@ -19,8 +19,8 @@ import { SnapHeader } from '@/components/ui/SnapHeader';
  * 2026-10-18 所有者裁决：Tab 集合收敛为「今日 / 树洞 / 万能墙 / 食堂 / 跑腿」；
  * 校园攻略 / 二手 / 社团改由品牌头下方的 4 个模块入口直达独立页面（不再占 Tab）。
  *
- * 2026-12-24 所有者裁决：原"按滚动位置线性收起"停在一半、发黏，改为 `SnapHeader`
- * （只有展开 / 收起两态；回到顶端即展开）。内容域仍只通过 `SquarePaneScroll` 上报数字。
+ * 2026-12-25 所有者裁决：不做吸附，品牌头跟着列表上移，Tab 条到顶停住（`CollapsingHeader`）。
+ *内容域仍只通过 `SquarePaneScroll` 上报数字。
  */
 const TABS = SQUARE_TABS;
 type HomeTab = (typeof SQUARE_TABS)[number]['key'];
@@ -85,8 +85,8 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
   return (
     <Screen testID="screen-square" topMode="topbar" bottomMode="tabbar" tabBarHeight={tabBarHeight}>
       <View style={{ flex: 1, minHeight: 0 }}>
-      <SnapHeader testID="square-snap" header={<SquareBrandHeader />} activeKey={selected}
-        tabs={<TopTabStrip testID="square-module-tabs" tabs={TABS} selectedKey={selected} onSelect={key => {
+      <CollapsingHeader testID="square-collapsing" header={<SquareBrandHeader />} activeKey={selected}
+        tabs={<TopTabStrip testID="square-module-tabs" fill tabs={TABS} selectedKey={selected} onSelect={key => {
           dragging.current = false;
           select(readTab(key));
         }} />}>
@@ -144,7 +144,7 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
         </ScrollView>
       </View>
         )}
-      </SnapHeader>
+      </CollapsingHeader>
       {/* 发布按钮固定在可视区，不随整列移动 */}
       <PublishFab />
       </View>

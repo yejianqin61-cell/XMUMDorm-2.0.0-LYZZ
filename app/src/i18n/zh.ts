@@ -727,7 +727,6 @@ export const zh = {
   'me.courses.more': '还有 {n} 节',
   'me.todos.none': '今天没有待办',
   'me.section.failed': '这一块没加载出来',
-  'me.entries.title': '我的发布',
   'me.entry.settings': '设置',
   'me.entry.about': '关于与法律',
   'me.guest.title': '登录后管理你的内容',

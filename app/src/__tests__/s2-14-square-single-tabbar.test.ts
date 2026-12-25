@@ -33,8 +33,8 @@ describe('广场只有一条二级 Tab 导航', () => {
     }
   });
 
-  it('收起逻辑仍只有一处实现（共用 SnapHeader）', () => {
+  it('收起逻辑仍只有一处实现（共用 CollapsingHeader）', () => {
     const source = read('features/square/SquareHome.tsx');
-    expect(source).toMatch(/<SnapHeader\b/);
+    expect(source).toMatch(/<CollapsingHeader\b/);
   });
 });
