@@ -138,7 +138,7 @@ router.get('/overview', authenticateToken, async (req, res) => {
 
     // 往年今日
     const sameDayRows = await query(
-      `SELECT date, content
+      `SELECT CAST(date AS CHAR) AS date, content
        FROM diaries
        WHERE user_id = ?
          AND date < ?
@@ -159,7 +159,7 @@ router.get('/overview', authenticateToken, async (req, res) => {
     const startStr = `${recentStart.getUTCFullYear()}-${String(recentStart.getUTCMonth() + 1).padStart(2, '0')}-${String(recentStart.getUTCDate()).padStart(2, '0')}`;
 
     const recentRows = await query(
-      `SELECT date, content
+      `SELECT CAST(date AS CHAR) AS date, content
        FROM diaries
        WHERE user_id = ?
          AND date BETWEEN ? AND ?
@@ -229,7 +229,7 @@ router.get('/month', authenticateToken, async (req, res) => {
     const nextStart = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`;
 
     const rows = await query(
-      `SELECT date, CHAR_LENGTH(content) AS len
+      `SELECT CAST(date AS CHAR) AS date, CHAR_LENGTH(content) AS len
        FROM diaries
        WHERE user_id = ?
          AND date >= ? AND date < ?
