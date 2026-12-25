@@ -13,6 +13,7 @@ import * as React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 
 import { Button } from '@/components/ui/Button';
+import { postLiked } from '@/features/campus/postLiked';
 import { CampusDetailScreen, TreeholeFeed, WallFeed } from '@/features/campus/CampusScreens';
 import { getQueryClient } from '@/shared/queryClient';
 import { secondaryTabStore } from '@/features/navigation/secondaryTabs';
@@ -584,18 +585,33 @@ describe('树洞详情（原生 Header + 粘性底栏）', () => {
   });
 });
 
+describe('树洞点赞在列表和详情之间同步', () => {
+  it('别处点过赞，列表这一行跟着变，不会因为卡片回收而退回', async () => {
+    getQueryClient().clear();
+    (getPostList as jest.Mock).mockResolvedValue({ list: [{ id: 7, content: '正文', user_liked: false, like_count: 4 }], hasMore: false });
+    const view = await renderApp(<TreeholeFeed />);
+    await waitFor(() => expect(view.getByTestId('campus-row-7-like')).toBeTruthy());
+    await act(async () => postLiked(7, true, 5));
+    expect(view.getByTestId('campus-row-7-like').props.accessibilityState.selected).toBe(true);
+    expect(view.getByTestId('campus-row-7-like-count')).toHaveTextContent('5');
+  });
+});
+
 describe('树洞详情互动 / 评论', () => {
-  it('点赞按响应更新；缺计数时重读服务端计数（不发明新数字）', async () => {
+  it.each([
+    ['响应带计数就用它', { post_id: 7, liked: true, like_count: 9 }, '9'],
+    // 旧后端不带计数：⛔ 不去重读详情（10 秒缓存里是旧数），按本次操作加一
+    ['旧后端不带计数就加一', { post_id: 7, liked: true }, '5'],
+  ])('点赞立刻生效，%s', async (_name, response, shown) => {
     detail.mockResolvedValue({ id: 7, content: '正文', user_liked: false, like_count: 4 });
-    (toggleLike as jest.Mock).mockResolvedValue({ post_id: 7, liked: true });
+    (toggleLike as jest.Mock).mockResolvedValue(response);
     const view = await renderApp(<CampusDetailScreen postId="7" />);
     await waitFor(() => expect(view.getByText('正文')).toBeTruthy());
     await fireEvent.press(view.getByTestId('campus-detail-like'));
-    await waitFor(() =>
-      expect(view.getByTestId('campus-detail-like').props.accessibilityState.selected).toBe(true)
-    );
+    await waitFor(() => expect(view.getByTestId('campus-detail-like-count')).toHaveTextContent(shown));
+    expect(view.getByTestId('campus-detail-like').props.accessibilityState.selected).toBe(true);
     expect(toggleLike).toHaveBeenCalledWith(7);
-    expect(view.getByTestId('campus-detail-like-count')).toHaveTextContent('4');
+    expect(detail).toHaveBeenCalledTimes(1);
   });
 
   it('连续点赞只发一次请求；失败不移除正文', async () => {

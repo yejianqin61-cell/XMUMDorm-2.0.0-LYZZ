@@ -918,6 +918,12 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     const authorId = posts[0] && posts[0].user_id;
 
     const deleteResult = await query('DELETE FROM post_likes WHERE user_id = ? AND post_id = ?', [req.user.id, postId]);
+    // 详情有 10 秒缓存，赞完不清掉，重进详情会看到点赞前的状态
+    const countLikes = async () => {
+      invalidatePostCaches(postId, authorId);
+      const [row] = (await query('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', [postId])) || [];
+      return Number(row?.n) || 0;
+    };
     if (deleteResult && deleteResult.affectedRows > 0) {
       let expResult = null;
       if (authorId && authorId !== req.user.id) {
@@ -930,7 +936,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
       return res.status(200).json(attachExp({
         status: 0,
         message: '已取消点赞',
-        data: { post_id: postId, liked: false },
+        data: { post_id: postId, liked: false, like_count: await countLikes() },
       }, expResult));
     }
     let inserted = false;
@@ -960,7 +966,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     res.status(200).json(attachExp({
       status: 0,
       message: '点赞成功！',
-      data: { post_id: postId, liked: true },
+      data: { post_id: postId, liked: true, like_count: await countLikes() },
     }, expResult));
   } catch (e) {
     console.error('点赞错误:', e);
@@ -1064,7 +1070,7 @@ router.post('/:id/comments', authenticateToken, checkSanction, sensitiveWordFilt
         [postRow.user_id, 'treehole_comment', postId, result.insertId, req.user.id, JSON.stringify({ content: String(content).trim().slice(0, 80) })]
       );
     }
-    simpleCache.delete(`post_comments_v1:${postId}`);
+    invalidatePostCaches(postId);
     // 详情缓存按 viewer 维度，评论写入后不强依赖立刻更新；短 TTL 下自然过期即可
     const rows = await query(
       'SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at, u.username, u.nickname, u.avatar, u.level, u.badge FROM comments c LEFT JOIN users u ON c.user_id = u.id WHERE c.id = ?',
