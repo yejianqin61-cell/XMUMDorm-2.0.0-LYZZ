@@ -2,12 +2,12 @@
 export const LEVEL_THRESHOLDS = [0, 100, 300, 800, 1800, 4000, 8000];
 
 export const LEVEL_BADGES = {
-  1: { key: 'freshman', emoji: '🌱', labelZh: '新生', labelEn: 'Freshman' },
-  2: { key: 'explorer', emoji: '🧭', labelZh: '探索者', labelEn: 'Explorer' },
-  3: { key: 'contributor', emoji: '✨', labelZh: '贡献者', labelEn: 'Contributor' },
-  4: { key: 'campus_star', emoji: '⭐', labelZh: '校园达人', labelEn: 'Campus Star' },
-  5: { key: 'senior', emoji: '🔥', labelZh: '资深成员', labelEn: 'Senior' },
-  6: { key: 'legend', emoji: '👑', labelZh: '校园传奇', labelEn: 'Legend' },
+  1: { key: 'freshman', emoji: '🫘', labelZh: '奶豆', labelEn: 'Milk Bean' },
+  2: { key: 'explorer', emoji: '🥚', labelZh: '奶蛋', labelEn: 'Milk Egg' },
+  3: { key: 'contributor', emoji: '🥟', labelZh: '奶包', labelEn: 'Milk Bun' },
+  4: { key: 'campus_star', emoji: '🐸', labelZh: '奶蛙', labelEn: 'Milk Frog' },
+  5: { key: 'senior', emoji: '🐲', labelZh: '奶龙', labelEn: 'Milk Dragon' },
+  6: { key: 'legend', emoji: '👑', labelZh: '奶祖', labelEn: 'Milk Ancestor' },
 };
 
 export function getLevelFromExp(exp) {
