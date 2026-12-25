@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Input } from '@/components/ui/Input';
+import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Screen } from '@/components/ui/Screen';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
@@ -25,7 +26,6 @@ import { Text } from '@/components/ui/Text';
 import { TextArea } from '@/components/ui/TextArea';
 import { UnderlineFilter } from '@/components/ui/UnderlineFilter';
 import { useSession } from '@/features/auth/session';
-import { useCanteenResource } from '@/features/square/useCanteenResource';
 import { toToolsError } from '@/features/tools/requestError';
 import { useTheme } from '@/design-system/theme';
 import type { AppError } from '@/i18n/errors';
@@ -78,31 +78,32 @@ function Discover({ onNeedCard }: { onNeedCard: () => void }): React.ReactElemen
   const router = useRouter();
   const [filter, setFilter] = React.useState('all');
   const [cards, setCards] = React.useState<readonly DateCard[]>([]);
-  const [cursor, setCursor] = React.useState<string | null>(null);
-  const [state, setState] = React.useState<'loading' | 'ready' | 'needCard' | 'error'>('loading');
-  const [error, setError] = React.useState<AppError | null>(null);
+  const cursor = React.useRef<string | null>(null);
+  const [needCard, setNeedCard] = React.useState(false);
   const [notice, setNotice] = React.useState<MessageKey | null>(null);
   const [blocking, setBlocking] = React.useState<DateCard | null>(null);
   const busy = React.useRef(false);
   const generation = React.useRef(0);
+  const { pagination, dispatch } = useListPagination({ scope: { primaryTab: 'date', secondaryTab: 'discover' } });
 
-  const load = React.useCallback(async (next: string | null) => {
+  const load = React.useCallback(async (mode: 'refresh' | 'append') => {
+    if (mode === 'append' && !cursor.current) return;
     const issue = ++generation.current;
-    if (!next) setState('loading');
+    dispatch({ type: `${mode}:start` });
     try {
-      const data = readCards(await listDateCards({ lookingFor: filter === 'all' ? undefined : filter, cursor: next ?? undefined }));
+      const data = readCards(await listDateCards({ lookingFor: filter === 'all' ? undefined : filter, cursor: mode === 'append' ? cursor.current ?? undefined : undefined }));
       if (issue !== generation.current) return;
       if (!data) throw new Error('Invalid cards');
-      setCards((current) => (next ? [...current, ...data.cards] : data.cards));
-      setCursor(data.cursor);
-      setState('ready');
+      cursor.current = data.cursor;
+      setCards((current) => (mode === 'append' ? [...current, ...data.cards] : data.cards));
+      dispatch({ type: `${mode}:success`, hasMore: data.cursor !== null });
     } catch (failure) {
       if (issue !== generation.current) return;
-      if (isNeedProfileError(failure)) setState('needCard');
-      else { setError(toToolsError(failure)); setState('error'); }
+      if (isNeedProfileError(failure)) setNeedCard(true);
+      else dispatch({ type: `${mode}:failure`, error: toToolsError(failure) });
     }
-  }, [filter]);
-  React.useEffect(() => { void load(null); }, [load]);
+  }, [dispatch, filter]);
+  React.useEffect(() => { void load('refresh'); }, [load]);
 
   const act = async (task: () => Promise<unknown>, gone: number, done: (result: unknown) => MessageKey | null): Promise<void> => {
     if (busy.current) return;
@@ -120,45 +121,72 @@ function Discover({ onNeedCard }: { onNeedCard: () => void }): React.ReactElemen
     }
   };
 
-  if (state === 'loading') return <LoadingState testID="date-loading" />;
-  if (state === 'needCard') return <EmptyState testID="date-need-card" kind="noResult" title={t('date.needCard')} actionLabel={t('date.write')} onAction={onNeedCard} />;
-  if (state === 'error') return <ErrorState testID="date-error" error={error ?? { kind: 'unknown' }} onAction={() => void load(null)} />;
+  if (needCard) return <EmptyState testID="date-need-card" kind="noResult" title={t('date.needCard')} actionLabel={t('date.write')} onAction={onNeedCard} />;
 
-  return <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
-    <UnderlineFilter testID="date-filter" selectedKey={filter} onSelect={setFilter}
-      options={[{ key: 'all', labelKey: 'action.all' }, ...DATE_LOOKING_FOR.map((key) => ({ key, labelKey: LOOKING[key] }))]} />
-    {notice ? <InlineNotice testID="date-notice" tone={notice === 'date.matched' || notice === 'date.said' ? 'info' : 'warning'} message={t(notice)} /> : null}
-    {notice === 'date.needTerms' ? <Button testID="date-terms" variant="link" label={t('auth.terms')} onPress={() => router.push('/me/legal/terms')} /> : null}
-    {cards.length === 0 ? <EmptyState testID="date-empty" kind="firstRun" icon={Contact} title={t('date.noCards')} /> : null}
-    {cards.map((card) => <CardView key={card.userId} card={card}>
-      <Button testID={`date-hi-${card.userId}`} fullWidth label={t('date.sayHi')}
-        onPress={() => void act(() => sayHiToDateCard(card.userId), card.userId, (result) => ((result as { matched?: boolean } | null)?.matched ? 'date.matched' : 'date.said'))} />
-      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: theme.space('space_2') }}>
-        <Button testID={`date-block-${card.userId}`} variant="link" size="small" label={t('me.block.action')} onPress={() => setBlocking(card)} />
-        <Button testID={`date-profile-${card.userId}`} variant="link" size="small" label={t('users.title')} onPress={() => router.push(`/users/${card.userId}` as never)} />
-      </View>
-    </CardView>)}
-    {cursor ? <Button testID="date-more" variant="secondary" label={t('date.more')} onPress={() => void load(cursor)} /> : null}
+  return <View style={{ flex: 1 }}>
+    <ListScreen testID="date-list" data={cards} keyExtractor={(card) => String(card.userId)} pagination={pagination}
+      onRefresh={() => void load('refresh')} onRetryRefresh={() => void load('refresh')}
+      onEndReached={() => void load('append')} onRetryAppend={() => void load('append')}
+      contentStyle={{ paddingHorizontal: theme.space('space_4') }} itemSeparator={CardGap}
+      labels={{
+        empty: { kind: 'firstRun', icon: Contact, title: t('date.noCards') },
+        errorActionLabel: t('action.retry'), retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
+      }}
+      listHeader={<View style={{ paddingVertical: theme.space('space_3'), gap: theme.space('space_3') }}>
+        <UnderlineFilter testID="date-filter" selectedKey={filter} onSelect={setFilter}
+          options={[{ key: 'all', labelKey: 'action.all' }, ...DATE_LOOKING_FOR.map((key) => ({ key, labelKey: LOOKING[key] }))]} />
+        {notice ? <InlineNotice testID="date-notice" tone={notice === 'date.matched' || notice === 'date.said' ? 'info' : 'warning'} message={t(notice)} /> : null}
+        {notice === 'date.needTerms' ? <Button testID="date-terms" variant="link" label={t('auth.terms')} onPress={() => router.push('/me/legal/terms')} /> : null}
+      </View>}
+      renderItem={(card) => <CardView card={card}>
+        <Button testID={`date-hi-${card.userId}`} fullWidth label={t('date.sayHi')}
+          onPress={() => void act(() => sayHiToDateCard(card.userId), card.userId, (result) => ((result as { matched?: boolean } | null)?.matched ? 'date.matched' : 'date.said'))} />
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: theme.space('space_2') }}>
+          <Button testID={`date-block-${card.userId}`} variant="link" size="small" label={t('me.block.action')} onPress={() => setBlocking(card)} />
+          <Button testID={`date-profile-${card.userId}`} variant="link" size="small" label={t('users.title')} onPress={() => router.push(`/users/${card.userId}` as never)} />
+        </View>
+      </CardView>} />
     <AlertDialog testID="date-block-confirm" visible={blocking !== null} variant="danger" title={t('me.block.confirm.title', { name: blocking?.name ?? '' })}
       body={t('me.block.confirm.body')} confirmLabel={t('me.block.action')} cancelLabel={t('action.cancel')} onCancel={() => setBlocking(null)}
       onConfirm={() => { const target = blocking; setBlocking(null); if (target) void act(() => blockDateUser(target.userId), target.userId, () => null); }} />
-  </ScrollView>;
+  </View>;
+}
+
+function CardGap(): React.ReactElement {
+  const theme = useTheme();
+  return <View style={{ height: theme.space('space_3') }} />;
 }
 
 function Matches(): React.ReactElement {
   const { t } = useI18n();
   const theme = useTheme();
-  const list = useCanteenResource<{ cards: readonly DateCard[] }>(() => listDateMatches(), readCards, []);
+  const [cards, setCards] = React.useState<readonly DateCard[]>([]);
   const [copied, setCopied] = React.useState<number | null>(null);
-  if (!list.data) return list.loading ? <LoadingState testID="date-matches-loading" /> : <ErrorState testID="date-matches-error" error={list.error ?? { kind: 'unknown' }} onAction={list.reload} />;
-  if (list.data.cards.length === 0) return <EmptyState testID="date-no-match" kind="firstRun" icon={Contact} title={t('date.noMatch')} />;
-  return <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
-    {list.data.cards.map((card) => <CardView key={card.userId} card={card}>
+  const { pagination, dispatch } = useListPagination({ scope: { primaryTab: 'date', secondaryTab: 'matches' } });
+  const load = React.useCallback(async () => {
+    dispatch({ type: 'refresh:start' });
+    try {
+      const data = readCards(await listDateMatches());
+      if (!data) throw new Error('Invalid cards');
+      setCards(data.cards);
+      dispatch({ type: 'refresh:success', hasMore: false });
+    } catch (failure) {
+      dispatch({ type: 'refresh:failure', error: toToolsError(failure) });
+    }
+  }, [dispatch]);
+  React.useEffect(() => { void load(); }, [load]);
+  return <ListScreen testID="date-matches-list" data={cards} keyExtractor={(card) => String(card.userId)} pagination={pagination}
+    onRefresh={() => void load()} onRetryRefresh={() => void load()} onEndReached={() => {}}
+    contentStyle={{ padding: theme.space('space_4') }} itemSeparator={CardGap}
+    labels={{
+      empty: { kind: 'firstRun', icon: Contact, title: t('date.noMatch') },
+      errorActionLabel: t('action.retry'), retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
+    }}
+    renderItem={(card) => <CardView card={card}>
       <Text testID={`date-contact-${card.userId}`} role="title">{card.contact}</Text>
       <Button testID={`date-copy-${card.userId}`} fullWidth label={t(copied === card.userId ? 'date.copied' : 'date.copy')}
         onPress={() => void Clipboard.setStringAsync(card.contact).then(() => setCopied(card.userId))} />
-    </CardView>)}
-  </ScrollView>;
+    </CardView>} />;
 }
 
 function MyCardForm(): React.ReactElement {

@@ -15,6 +15,10 @@ function walk(dir: string): string[] {
   );
 }
 
+function appendsIntoScrollView(source: string): boolean {
+  return /<ScrollView\b/.test(source) && /\[\s*\.\.\.\w+(\.\w+)*,\s*\.\.\.\w+\.\w+\b(?!\s*\()/.test(source) && !/<ListScreen\b/.test(source);
+}
+
 describe('R4-17 · 列表统一入口', () => {
   it('features 里没有绕过 ListScreen 的原生列表', () => {
     const offenders = walk(FEATURES)
@@ -22,6 +26,21 @@ describe('R4-17 · 列表统一入口', () => {
       .map((f) => path.relative(FEATURES, f).split(path.sep).join('/'))
       .filter((f) => !ALLOWED.has(f));
     expect(offenders).toEqual([]);
+  });
+
+  // #167：分页追加的数据会一直变长，放进 ScrollView 会全部同时挂载。
+  // 判据：同一文件里既有「把新一页拼到旧数组后面」又直接用 ScrollView，且没有用 ListScreen。
+  it('分页追加的数据没有放进 ScrollView', () => {
+    const offenders = walk(FEATURES)
+      .filter((f) => appendsIntoScrollView(fs.readFileSync(f, 'utf8')))
+      .map((f) => path.relative(FEATURES, f).split(path.sep).join('/'));
+    expect(offenders).toEqual([]);
+  });
+
+  it('扫描规则能认出回退写法', () => {
+    expect(appendsIntoScrollView('setCards((c) => [...c, ...data.cards]); <ScrollView>{cards.map(x)}</ScrollView>')).toBe(true);
+    expect(appendsIntoScrollView('setCards((c) => [...c, ...data.cards]); <ListScreen data={cards} />')).toBe(false);
+    expect(appendsIntoScrollView('<ScrollView>{FIXED.map(x)}</ScrollView>')).toBe(false);
   });
 
   it('ListScreen 自带下拉刷新、骨架屏与到底提示', () => {
