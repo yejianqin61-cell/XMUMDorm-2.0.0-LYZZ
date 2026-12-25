@@ -226,3 +226,72 @@ export function readClubPostDetail(value: unknown): ClubPostDetail {
   ) throw new Error('Invalid club content detail');
   return {id, clubId, clubName: row.clubName, title: row.title, content: row.content, images, createdAt: row.createdAt as string | null, ...shared};
 }
+
+/* ── 列表卡片用的宽松解析：缺可选字段就不显示，⛔ 不让一行坏数据拖垮整页 ── */
+
+export type ClubActivityCard = {
+  id: number;
+  title: string;
+  clubName: string;
+  time: string | null;
+  location: string;
+  status: 'upcoming' | 'ongoing' | 'ended' | null;
+  registered: number | null;
+};
+export type ClubPostCard = {
+  id: number;
+  clubId: number | null;
+  clubName: string;
+  clubAvatar: string | null;
+  title: string;
+  content: string;
+  images: readonly string[];
+  createdAt: string | null;
+  likes: number;
+};
+export type ClubFeedItem = ({ type: 'activity'; summary: string; cover: string | null } & ClubActivityCard) | ({ type: 'post' } & ClubPostCard);
+
+const str = (value: unknown): string => (typeof value === 'string' ? value : '');
+const rowsOf = (value: unknown): Row[] => (Array.isArray(value) ? value : [])
+  .filter((row): row is Row => !!row && typeof row === 'object' && requiredPositiveInt((row as Row).id) !== null);
+const likesOf = (row: Row): number => Number((row.stats as Row | undefined)?.likes) || 0;
+
+export function activityCards(value: unknown): ClubActivityCard[] {
+  return rowsOf(value).filter((row) => typeof row.title === 'string').map((row) => ({
+    id: row.id as number,
+    title: row.title as string,
+    clubName: str(row.clubName),
+    time: str(row.time) || null,
+    location: str(row.location),
+    status: row.status === 'upcoming' || row.status === 'ongoing' || row.status === 'ended' ? row.status : null,
+    registered: typeof (row.registration as Row | undefined)?.count === 'number' ? (row.registration as { count: number }).count : null,
+  }));
+}
+
+export function postCards(value: unknown): ClubPostCard[] {
+  return rowsOf(value).map((row) => ({
+    id: row.id as number,
+    clubId: requiredPositiveInt(row.clubId),
+    clubName: str(row.clubName),
+    clubAvatar: str(row.clubAvatar) || null,
+    title: str(row.title),
+    content: str(row.content) || str(row.summary),
+    images: textList(row.images) ?? (str(row.cover) ? [str(row.cover)] : []),
+    createdAt: str(row.createdAt) || null,
+    likes: likesOf(row),
+  }));
+}
+
+/** 分页接口统一形状：`{ list, hasMore }` */
+export function readPage<T>(value: unknown, parse: (list: unknown) => T[]): { rows: T[]; hasMore: boolean } {
+  const page = record(value);
+  if (!Array.isArray(page.list)) throw new Error('Invalid club page');
+  return { rows: parse(page.list), hasMore: page.hasMore === true };
+}
+
+export function feedItems(value: unknown): ClubFeedItem[] {
+  return rowsOf(value).flatMap((row): ClubFeedItem[] => {
+    if (row.type === 'activity') return activityCards([row]).map((card) => ({ type: 'activity' as const, ...card, summary: str(row.summary), cover: str(row.cover) || null }));
+    return row.type === 'post' ? postCards([row]).map((card) => ({ type: 'post' as const, ...card })) : [];
+  });
+}

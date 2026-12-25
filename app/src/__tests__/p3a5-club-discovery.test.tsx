@@ -31,7 +31,7 @@ jest.mock('expo-router', () => {
   };
 });
 
-jest.mock('../../../shared/api/clubs', () => ({ listClubs: jest.fn(), getClubProfile: jest.fn(), listClubActivities: jest.fn(async () => ({ list: [] })) }));
+jest.mock('../../../shared/api/clubs', () => ({ listClubs: jest.fn(), getClubProfile: jest.fn(), listClubActivities: jest.fn(async () => ({ list: [] })), listMyClubs: jest.fn(async () => ({ list: [] })), getClubFeed: jest.fn(async () => ({ list: [], hasMore: false })) }));
 jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: 'signedIn', isSignedIn: true, handleAuthFailure: jest.fn() }) }));
 jest.mock('@/features/clubs/useClubFollow', () => ({ useClubFollow: jest.fn() }));
 
@@ -70,7 +70,7 @@ beforeEach(() => {
 describe('P3A5-02 社团发现与主页', () => {
   it('发现页显示经模型验证的社团，并进入主页', async () => {
     api.listClubs.mockResolvedValue({ list: [CLUB], page: 1, pageSize: 20, hasMore: false });
-    const view = await renderApp(<ClubDiscoveryScreen />);
+    const view = await renderApp(<ClubDiscoveryScreen initialTab="all" />);
 
     await waitFor(() => expect(view.getByTestId('club-list-row-7')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();
@@ -86,6 +86,8 @@ describe('P3A5-02 社团发现与主页', () => {
     const view = await renderApp(<ClubProfileScreen clubId="7" />);
 
     await waitFor(() => expect(view.getByTestId('club-profile-followers')).toBeTruthy());
+    expect(Boolean(view.queryByTestId('club-profile-publish'))).toBe(visible);
+    await fireEvent.press(view.getByTestId('club-profile-tabs-about'));
     if (visible) expect(view.getByTestId('club-profile-manage')).toBeTruthy();
     else expect(view.queryByTestId('club-profile-manage')).toBeNull();
   });
@@ -128,7 +130,7 @@ describe('P3A5-02 社团发现与主页', () => {
 
   it('关键词提交后随列表请求透传', async () => {
     api.listClubs.mockResolvedValue({ list: [CLUB], page: 1, pageSize: 20, hasMore: false });
-    const view = await renderApp(<ClubDiscoveryScreen />);
+    const view = await renderApp(<ClubDiscoveryScreen initialTab="all" />);
 
     await waitFor(() => expect(view.getByTestId('club-list-row-7')).toBeTruthy());
     api.listClubs.mockClear();
@@ -139,7 +141,7 @@ describe('P3A5-02 社团发现与主页', () => {
 
   it('分类筛选与关键词可组合，清除后回到未过滤', async () => {
     api.listClubs.mockResolvedValue({ list: [CLUB], page: 1, pageSize: 20, hasMore: false });
-    const view = await renderApp(<ClubDiscoveryScreen />);
+    const view = await renderApp(<ClubDiscoveryScreen initialTab="all" />);
 
     await waitFor(() => expect(view.getByTestId('club-filter-music')).toBeTruthy());
     api.listClubs.mockClear();
@@ -158,7 +160,7 @@ describe('P3A5-02 社团发现与主页', () => {
 
   it('分类筛选后翻页仍带该分类，并从第 2 页起', async () => {
     api.listClubs.mockResolvedValue({ list: [CLUB], page: 1, pageSize: 20, hasMore: true });
-    const view = await renderApp(<ClubDiscoveryScreen />);
+    const view = await renderApp(<ClubDiscoveryScreen initialTab="all" />);
 
     await waitFor(() => expect(view.getByTestId('club-list-row-7')).toBeTruthy());
     await fireEvent.press(view.getByTestId('club-filter-music'));
@@ -174,7 +176,8 @@ describe('P3A5-02 社团发现与主页', () => {
     api.getClubProfile.mockResolvedValue({ ...PROFILE, posts: [{ id: 12, content: LONG }] });
     const view = await renderApp(<ClubProfileScreen clubId="7" />);
 
-    await waitFor(() => expect(view.getByTestId('club-profile-post-12')).toBeTruthy());
+    await waitFor(() => expect(view.getByTestId('club-profile-tabs-posts')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('club-profile-tabs-posts'));
     // 行不再是 Button：全文不再作为按钮 label prop 存在（ListItem 的读屏名是行内容，不是动作词）
     expect(view.getByTestId('club-profile-post-12').props.label).toBeUndefined();
     await fireEvent.press(view.getByTestId('club-profile-post-12'));
@@ -184,7 +187,7 @@ describe('P3A5-02 社团发现与主页', () => {
   it('迟到的未筛选响应不覆盖已筛选列表', async () => {
     let resolveFirst: (value: unknown) => void = () => undefined;
     api.listClubs.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
-    const view = await renderApp(<ClubDiscoveryScreen />);
+    const view = await renderApp(<ClubDiscoveryScreen initialTab="all" />);
 
     await waitFor(() => expect(api.listClubs).toHaveBeenCalledTimes(1));
     const ORCHESTRA = { ...CLUB, id: 8, name: 'Orchestra' };
@@ -195,5 +198,23 @@ describe('P3A5-02 社团发现与主页', () => {
     await act(async () => { resolveFirst({ list: [{ ...CLUB, id: 9, name: 'Stale' }], page: 1, pageSize: 20, hasMore: false }); });
     expect(view.queryByTestId('club-list-row-9')).toBeNull();
     expect(view.getByTestId('club-list-row-8')).toBeTruthy();
+  });
+
+  it('主页右下角发布：带着当前社团进发布页', async () => {
+    api.getClubProfile.mockResolvedValue(PROFILE);
+    const view = await renderApp(<ClubProfileScreen clubId="7" />);
+    await waitFor(() => expect(view.getByTestId('club-profile-publish')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('club-profile-publish'));
+    await fireEvent.press(view.getByTestId('club-publish-sheet-clubPost'));
+    expect(routerState.pushed).toEqual([{ pathname: '/publish/[type]', params: { type: 'clubPost', clubId: '7' } }]);
+  });
+
+  it('关于页列出联系方式和社交账号', async () => {
+    api.getClubProfile.mockResolvedValue({ ...PROFILE, joinInfo: { contactText: 'wx photo', signupLink: 'https://example.com/join', ig: '@photo', xhs: '摄影社' } });
+    const view = await renderApp(<ClubProfileScreen clubId="7" />);
+    await waitFor(() => expect(view.getByTestId('club-profile-tabs-about')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('club-profile-tabs-about'));
+    for (const id of ['contact', 'signup', 'ig', 'xhs']) expect(view.getByTestId(`club-about-${id}`)).toBeTruthy();
+    expect(view.getByTestId('club-about-admin-1')).toBeTruthy();
   });
 });

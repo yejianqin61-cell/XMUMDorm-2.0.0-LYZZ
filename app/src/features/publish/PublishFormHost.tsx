@@ -36,17 +36,19 @@ import {useSession} from '@/features/auth/session';
 
 export type PublishFormHostProps = {
   descriptor: PublishFormDescriptor;
+  /** 从社团主页点进来时带的社团 id */
+  preferredClubId?: string;
 };
 
 /** 发布表单宿主：门禁优先，其次才是表单本身 */
-export function PublishFormHost({ descriptor }: PublishFormHostProps): React.ReactElement {
+export function PublishFormHost({ descriptor, preferredClubId }: PublishFormHostProps): React.ReactElement {
   const session=useSession();
   const identity=`${session.status}:${session.identifier??''}`;
   if (PUBLISH_DESCRIPTORS?.[descriptor.id] !== descriptor) return <ResolvedPublishFormHost key={identity} descriptor={descriptor} />;
-  return <RegisteredPublishFormHost key={identity} descriptor={descriptor} />;
+  return <RegisteredPublishFormHost key={identity} descriptor={descriptor} preferredClubId={preferredClubId} />;
 }
-function RegisteredPublishFormHost({descriptor}: PublishFormHostProps): React.ReactElement {
-  const resolved = useResolvedDescriptor(descriptor, true);
+function RegisteredPublishFormHost({descriptor, preferredClubId}: PublishFormHostProps): React.ReactElement {
+  const resolved = useResolvedDescriptor(descriptor, true, preferredClubId);
   const router = useRouter();
   const { t } = useI18n();
   if (resolved.loading || resolved.error) return <Screen titleKey="publish.title" showMailbox={false}>

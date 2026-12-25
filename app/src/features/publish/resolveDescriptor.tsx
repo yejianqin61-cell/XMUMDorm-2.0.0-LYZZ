@@ -76,7 +76,7 @@ function mergePostTags(previous: readonly RemoteOption[], next: readonly RemoteO
   return [...merged.values()];
 }
 
-export function useResolvedDescriptor(descriptor: PublishFormDescriptor, registered: boolean) {
+export function useResolvedDescriptor(descriptor: PublishFormDescriptor, registered: boolean, preferredClubId?: string) {
   const { t, locale } = useI18n();
   const isClubPublish = descriptor.id === 'clubActivity' || descriptor.id === 'clubPost';
   const isPostPublish = descriptor.id === 'confession';
@@ -126,11 +126,12 @@ export function useResolvedDescriptor(descriptor: PublishFormDescriptor, registe
   const resolved = React.useMemo(() => {
     if (!registered) return descriptor;
     const rows = isPostPublish ? allPostTags : (query.data ?? []);
-    const options = rows.filter(row => descriptor.id !== 'marketplace' || row.slug !== 'all').map(row => ({
+    const ordered = isClubPublish && preferredClubId ? [...rows].sort((a, b) => Number(String(b.id) === preferredClubId) - Number(String(a.id) === preferredClubId)) : rows;
+    const options = ordered.filter(row => descriptor.id !== 'marketplace' || row.slug !== 'all').map(row => ({
       value: isPostPublish || isClubPublish ? String(row.id) : String(row.key ?? row.code ?? row.slug ?? ''),
       label: locale === 'en' ? row.name_en || row.name_zh || '' : row.name_zh || row.name_en || '',
     }));
     return buildDescriptor(descriptor.id, t, options, isPostPublish ? renderTags : undefined) ?? descriptor;
-  }, [allPostTags, descriptor, isPostPublish, isClubPublish, locale, query.data, registered, renderTags, t]);
+  }, [allPostTags, descriptor, isPostPublish, isClubPublish, locale, preferredClubId, query.data, registered, renderTags, t]);
   return { descriptor: resolved, loading: remote && query.isPending, error: remote ? query.error : null, retry: query.refetch };
 }

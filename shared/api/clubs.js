@@ -128,8 +128,8 @@ export function toggleClubFollow(clubId) {
   return post(`/api/clubs/${clubId}/follow`, {});
 }
 
-export function listMyClubs() {
-  return get('/api/clubs/me/clubs');
+export function listMyClubs(params = {}) {
+  return get(`/api/clubs/me/clubs${params.include ? `?include=${encodeURIComponent(params.include)}` : ''}`);
 }
 
 export function searchUsersByEmailForClub(clubId, email) {

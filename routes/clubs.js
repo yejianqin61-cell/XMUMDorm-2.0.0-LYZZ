@@ -1128,6 +1128,21 @@ router.get('/me/clubs', authenticateToken, async (req, res, next) => {
       isSiteAdmin ? [] : [userId]
     );
 
+    // include=followed：App 社团首页要把「只关注、没加入」的也排出来；单独一个字段，list 的含义不变
+    let followed;
+    if (req.query.include === 'followed') {
+      const followedRows = await query(
+        `SELECT c.id, c.name, c.avatar
+           FROM club_follows f
+           JOIN clubs c ON c.id = f.club_id
+          WHERE f.user_id = ?
+          ORDER BY c.id DESC
+          LIMIT 100`,
+        [userId]
+      );
+      followed = (followedRows || []).map((r) => ({ id: r.id, name: r.name, avatar: r.avatar ? assetUrl(r.avatar) : null }));
+    }
+
     res.json({
       status: 0,
       data: {
@@ -1139,6 +1154,7 @@ router.get('/me/clubs', authenticateToken, async (req, res, next) => {
           followers: Number(r.followers || 0),
           role: r.member_role,
         })),
+        ...(followed ? { followed } : {}),
       },
     });
   } catch (e) {
@@ -1172,7 +1188,7 @@ router.get('/feed', async (req, res, next) => {
     const [actRows, postRows] = await Promise.all([
       query(
         `
-      SELECT a.*, c.name AS club_name, c.category AS club_category
+      SELECT a.*, c.name AS club_name, c.category AS club_category, c.avatar AS club_avatar
       FROM club_activities a
       JOIN clubs c ON c.id = a.club_id
       ${clubFilter('a')}
@@ -1185,7 +1201,7 @@ router.get('/feed', async (req, res, next) => {
         `
       SELECT p.id, p.title,
              SUBSTRING(COALESCE(p.content, ''), 1, 800) AS content,
-             p.images, p.created_at, p.club_id, c.name AS club_name, c.category AS club_category
+             p.images, p.created_at, p.club_id, c.name AS club_name, c.category AS club_category, c.avatar AS club_avatar
       FROM club_posts p
       JOIN clubs c ON c.id = p.club_id
       ${clubFilter('p')}
@@ -1230,6 +1246,9 @@ router.get('/feed', async (req, res, next) => {
           clubId: row.club_id,
           clubName: row.club_name,
           clubCategory: row.club_category || null,
+          clubAvatar: row.club_avatar ? assetUrl(row.club_avatar) : null,
+          time: row.start_time || null,
+          location: row.location || null,
           tag: row.tag || null,
           status: computeActivityStatus2(row),
           createdAt: row.created_at,
@@ -1247,6 +1266,8 @@ router.get('/feed', async (req, res, next) => {
         })(),
         title: row.title || cleanText(row.content, 40),
         summary: cleanText(row.content, 90),
+        images: parseJsonImageArray(row.images, 4).map((k) => assetUrl(String(k))).filter(Boolean),
+        clubAvatar: row.club_avatar ? assetUrl(row.club_avatar) : null,
         clubId: row.club_id,
         clubName: row.club_name,
         clubCategory: row.club_category || null,

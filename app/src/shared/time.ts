@@ -52,6 +52,13 @@ export function formatWhen(value: string | number | Date | null | undefined, loc
 }
 
 /** `2026-12` → 2026年12月 / Dec 2026（只知道到月的信息，如加入时间） */
+/** 日期块用的「日 + 月份」两行；解析不了返回 null */
+export function dayAndMonth(value: string | null, locale: TimeLocale): { day: string; month: string } | null {
+  const date = value ? parse(value) : null;
+  if (!date) return null;
+  return { day: pad(date.getDate()), month: locale === 'zh' ? `${date.getMonth() + 1}月` : MONTHS[date.getMonth()] };
+}
+
 export function formatMonth(value: string, locale: TimeLocale): string {
   const match = /^(\d{4})-(\d{2})/.exec(value);
   if (!match) return value;
