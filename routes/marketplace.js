@@ -950,6 +950,7 @@ router.get('/me/wants', authenticateToken, async (req, res) => {
       SELECT
         i.id,
         i.title,
+        i.description,
         i.price,
         i.status,
         i.delivery_method,
@@ -976,6 +977,7 @@ router.get('/me/wants', authenticateToken, async (req, res) => {
     const list = (rows || []).slice(0, pageSize).map((r) => ({
       id: r.id,
       title: r.title,
+      description: r.description || '',
       price: Number(r.price),
       status: r.status,
       delivery_method: r.delivery_method || 'pickup',
