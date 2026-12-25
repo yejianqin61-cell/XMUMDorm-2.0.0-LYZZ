@@ -2,7 +2,7 @@
  * TranslateToggle —— 帖子 / 评论 / 点评的 AI 翻译（推特式）
  *
  * 规则与 Web 同一份（`shared/utils/translation.js`）：
- *   内容语言 ≠ 界面语言才出现「翻译」；点了才请求（控制成本）；译文在原文下方，可收起。
+ *   内容语言 ≠ 界面语言才出现「翻译」（界面语言跟随系统，所以译成哪种语言不用用户选）；点了才请求（控制成本）；译文在原文下方，可收起。
  * 未登录（页面传 isSignedIn）、服务端没配置翻译服务时整个组件不渲染。
  * 后端只按 kind + id 取原文（`POST /api/translate`），这里不上传任何文本。
  */
@@ -18,17 +18,20 @@ import { useI18n } from '@/i18n';
 import { getTranslateConfig, translateContent } from '../../../../shared/api/translate';
 import { needsTranslation, translationTarget } from '../../../../shared/utils/translation';
 
-export type TranslateKind = 'post' | 'comment' | 'review';
+export type TranslateKind = 'post' | 'comment' | 'review' | 'confession' | 'confession_comment' | 'market_item' | 'errand';
+/** 旧后端不报 `kinds`，只认这三种 */
+const LEGACY_KINDS: readonly string[] = ['post', 'comment', 'review'];
 
 /** 配置每个进程只问一次；失败了清掉，下次再问。 */
-let configPromise: Promise<boolean> | null = null;
-function loadEnabled(): Promise<boolean> {
+let configPromise: Promise<readonly string[]> | null = null;
+function loadKinds(): Promise<readonly string[]> {
   if (configPromise === null) {
     configPromise = Promise.resolve(getTranslateConfig())
-      .then((data: { enabled?: boolean } | null) => Boolean(data?.enabled))
+      .then((data: { enabled?: boolean; kinds?: unknown } | null) => (!data?.enabled ? []
+        : Array.isArray(data.kinds) ? (data.kinds as string[]) : LEGACY_KINDS))
       .catch(() => {
         configPromise = null;
-        return false;
+        return [];
       });
   }
   return configPromise;
@@ -70,13 +73,13 @@ export function TranslateToggle({
   React.useEffect(() => {
     if (!relevant) return undefined;
     let alive = true;
-    void loadEnabled().then((value) => {
-      if (alive) setEnabled(value);
+    void loadKinds().then((kinds) => {
+      if (alive) setEnabled(kinds.includes(kind));
     });
     return () => {
       alive = false;
     };
-  }, [relevant]);
+  }, [relevant, kind]);
 
   if (!relevant || !enabled) return null;
 

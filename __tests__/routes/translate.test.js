@@ -25,9 +25,9 @@ const send = (target, body) => request(target).post('/api/translate').auth(token
 beforeEach(() => { query.mockReset(); query.mockResolvedValue([{ status: 'active' }]); });
 
 test('config reports whether translation is configured, without login', async () => {
-  expect((await request(app().value).get('/api/translate/config')).body).toEqual({ status: 0, data: { enabled: true } });
+  expect((await request(app().value).get('/api/translate/config')).body).toEqual({ status: 0, data: { enabled: true, kinds: ['post', 'comment', 'review', 'confession', 'confession_comment', 'market_item', 'errand'] } });
   const off = app({ translatorOptions: { ...config, apiKey: '' } });
-  expect((await request(off.value).get('/api/translate/config')).body).toEqual({ status: 0, data: { enabled: false } });
+  expect((await request(off.value).get('/api/translate/config')).body.data.enabled).toBe(false);
 });
 
 test('requires login before translating', async () => {
@@ -104,4 +104,20 @@ test('loads content only through the fixed per-kind queries', async () => {
   const postQuery = query.mock.calls.find(([sql]) => sql.includes('FROM posts') && !sql.includes('JOIN'));
   expect(postQuery[0]).toMatch(/deleted_at IS NULL AND hidden_by_admin = 0/);
   expect(postQuery[1]).toEqual([3]);
+});
+
+test('wall translation skips deleted or hidden posts, including their comments', async () => {
+  const translator = createTranslator({ ...config, fetchImpl: jest.fn().mockResolvedValue(completion('嗨')) });
+  const value = express();
+  value.use(express.json());
+  value.use('/api/translate', createTranslateRouter({ translator }));
+  query.mockImplementation(async sql => (sql.includes('confession') ? [{ content: 'Hi there' }] : [{ status: 'active' }]));
+  for (const kind of ['confession', 'confession_comment']) {
+    query.mockClear();
+    expect((await send(value, { kind, id: 5, target: 'zh' })).status).toBe(200);
+    const [sql, params] = query.mock.calls.find(([text]) => text.includes('confession'));
+    expect(sql).toMatch(/deleted_at IS NULL/);
+    expect(sql).toMatch(/hidden_by_admin = 0/);
+    expect(params).toEqual([5]);
+  }
 });
