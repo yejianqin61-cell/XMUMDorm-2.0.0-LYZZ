@@ -190,6 +190,22 @@ export const EXTRACT_MOODLE_DETAIL_SOURCE = `function extractMoodleDetail(reques
       .filter(function (item) { return item !== null; });
     return Object.assign({}, common, { kind: 'folder', files: folderFiles });
   }
+  if (request.kind === 'choice') {
+    var inputs = Array.from(root.querySelectorAll('.choices input[type="radio"], .choices input[type="checkbox"]')).slice(0, 100);
+    var choiceOptions = [];
+    inputs.forEach(function (input) {
+      var optionText = text(input.closest('.option') || input.parentElement);
+      if (optionText) choiceOptions.push({ text: optionText.slice(0, 500), selected: input.hasAttribute('checked'), disabled: input.hasAttribute('disabled') });
+    });
+    var answered = text(root.querySelector('#yourselection')) || null;
+    if (!choiceOptions.length && !answered && !common.description) return null;
+    return Object.assign({}, common, { kind: 'choice', options: choiceOptions,
+      multiple: inputs.some(function (input) { return input.getAttribute('type') === 'checkbox'; }), answered: answered });
+  }
+  if (request.kind === 'page') {
+    var pageBody = richText(root.querySelector('#region-main .generalbox .no-overflow') || root.querySelector('#region-main .generalbox'));
+    return pageBody ? Object.assign({}, common, { kind: 'page', body: pageBody }) : null;
+  }
   var anchorNode = root.querySelector('.resourceworkaround a[href]')
     || root.querySelector('#region-main a[href*="/pluginfile.php/"]')
     || root.querySelector('[data-region="resource-content"] a[href*="/pluginfile.php/"]');

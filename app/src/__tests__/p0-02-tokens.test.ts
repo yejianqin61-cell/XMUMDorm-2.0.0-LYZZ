@@ -187,7 +187,7 @@ describe('P0-02 令牌接入与主题层', () => {
 
     it('⛔ 角色层不产生绝对字号（本层只有角色名）', () => {
       expect(TEXT_ROLES.every((r) => typeof r === 'string')).toBe(true);
-      expect(TEXT_ROLES.length).toBe(7);
+      expect(TEXT_ROLES.length).toBe(8);
     });
   });
 

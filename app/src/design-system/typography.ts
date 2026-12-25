@@ -101,6 +101,7 @@ export const TEXT_ROLE_INTENT: Record<TextRole, string> = {
   display: '空态/欢迎页的超大标题',
   title: '页面标题（顶栏标题不属于此，顶栏由原生导航栏绘制）',
   headline: '卡片与分区的标题',
+  reading: '要读上一会儿的长文（公告、作业要求）',
   body: '正文',
   label: '按钮 / Tab / 表单标签',
   caption: '次要说明与时间戳',

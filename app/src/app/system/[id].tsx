@@ -45,6 +45,13 @@ import { moodleStatusLabels } from '@/features/tools/moodle/statusLabels';
 import { safeMoodleReadUrl } from '@/features/tools/moodle/detail';
 import { clearMoodleReminders, replaceMoodleReminders } from '@/features/tools/reminders/native';
 
+/** `PDF · 470 KB`：给人看的类型和大小，⛔ 不是 `application/pdf · 481280` */
+export function fileLine(file: { name: string; mimeType: string | null; size: number | null }): string {
+  const extension = /\.([a-z0-9]{2,5})$/i.exec(file.name)?.[1] ?? file.mimeType?.split('/')[1] ?? '';
+  const size = file.size === null ? '' : file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`;
+  return [extension.toUpperCase(), size].filter(Boolean).join(' · ');
+}
+
 export default function SchoolSystemScreen(): React.ReactElement {
   const params = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
@@ -72,25 +79,22 @@ export default function SchoolSystemScreen(): React.ReactElement {
   const moodleLabels = React.useMemo<MoodleWorkspaceHostLabels>(() => {
     const status = moodleStatusLabels(t);
     return {
-      firstLogin: t('tools.moodle.firstLogin'), restoredNative: t('tools.moodle.restoredNative'),
-      nativeWorkspace: t('tools.moodle.nativeWorkspace'), login: t('tools.moodle.login'),
+      firstLogin: t('tools.moodle.firstLogin'), login: t('tools.moodle.login'),
       sync: t('tools.moodle.sync'), cancel: t('tools.moodle.cancel'),
       confirmSelection: t('tools.moodle.confirmSelection'), chooseCourses: t('tools.moodle.chooseCourses'),
-      courses: t('tools.moodle.courses'), allTypes: t('tools.moodle.allTypes'),
-      switchCourse: t('tools.moodle.switchCourse'), empty: t('tools.moodle.empty'),
-      original: t('tools.moodle.original'), details: t('tools.moodle.details'), unknownSection: t('tools.moodle.unknownSection'),
+      empty: t('tools.moodle.empty'),
+      original: t('tools.moodle.original'), unknownSection: t('tools.moodle.unknownSection'),
       maintenance: t('tools.moodle.maintenance'),
       offline: t('tools.moodle.offline'),
       phase: status.phase,
       connection: (value, savedAt) => [
-        t(value === 'updating' ? 'tools.moodle.connection.updating' : value === 'connecting'
+        value === 'online' ? '' : t(value === 'updating' ? 'tools.moodle.connection.updating' : value === 'connecting'
           ? 'tools.moodle.connection.connecting' : 'tools.moodle.connection.signedOut'),
         savedAt === null ? '' : t('tools.moodle.connection.savedAt', { time: formatWhen(savedAt, locale) }),
       ].filter(Boolean).join(' · '),
       failure: status.failure,
       moduleType: status.moduleType, back: t('action.back'),
       clear: t('tools.moodle.clear'), backToNative: t('tools.moodle.backToNative'),
-      deadlines: t('tools.moodle.deadlines'), noDeadlines: t('tools.moodle.noDeadlines'),
       otherEvents: t('tools.moodle.otherEvents'),
       eventType: status.eventType,
       actionableStatus: status.actionableStatus,
@@ -105,7 +109,7 @@ export default function SchoolSystemScreen(): React.ReactElement {
         return t('tools.moodle.reminders.unavailable');
       },
       locked: t('tools.moodle.locked'), fileUnknown: t('tools.moodle.fileUnknown'),
-      fileMetadata: (file) => t('tools.moodle.fileMetadata', { mime: file.mimeType ?? '—', size: file.size ?? '—' }),
+      fileMetadata: (file) => fileLine(file),
       submissionStatus: status.submissionStatus, gradingStatus: status.gradingStatus,
       formatTime: (value) => formatWhen(value, locale, { clock: true }),
     };
@@ -175,6 +179,7 @@ export default function SchoolSystemScreen(): React.ReactElement {
       {system.id === 'moodle' ? (
         <View testID="webview-moodle" style={{ flex: 1 }}>
           <MoodleWorkspaceHost labels={moodleLabels} onOpenOriginal={openMoodleOriginal}
+            onOpenLink={(url) => { if (/^https:\/\//.test(url)) void Linking.openURL(url); }}
             onReminderPlan={async (plan) => replaceMoodleReminders(plan, {
               title: t('tools.reminders.moodle.title'), body: t('tools.reminders.moodle.body'),
             })}

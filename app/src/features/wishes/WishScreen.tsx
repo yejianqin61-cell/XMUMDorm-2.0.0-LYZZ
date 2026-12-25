@@ -33,7 +33,7 @@ export function WishScreen(): React.ReactElement {
     { name: 'kind', kind: 'custom', labelKey: 'wish.kind', render: ({ value, onChange, disabled }) => (
       <SegmentedControl testID="wish-kind" value={String(value)} onChange={onChange} disabled={disabled}
         options={[{ value: 'bug', label: t('wish.kind.bug') }, { value: 'idea', label: t('wish.kind.idea') }]} />) },
-    { name: 'content', kind: 'textarea', labelKey: 'wish.content', placeholderKey: 'wish.content.placeholder', required: true, maxLength: MAX_CONTENT,
+    { name: 'content', kind: 'textarea', labelKey: 'wish.content', placeholderKey: 'wish.content.placeholder', tall: true, required: true, maxLength: MAX_CONTENT,
       validate: (value) => (typeof value === 'string' && value.trim() ? undefined : 'form.error.required') },
     { name: 'images', kind: 'custom', labelKey: 'wish.images', neverDraft: true,
       render: ({ value, onChange, disabled }) => <PublishMedia value={value} onChange={onChange as (next: unknown) => void} disabled={disabled ?? false} max={MAX_IMAGES} allowGif={false}

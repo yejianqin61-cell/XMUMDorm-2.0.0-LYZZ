@@ -16,7 +16,7 @@ jest.mock('@/features/tools/moodle/WorkspaceHost', () => ({
   MoodleWorkspaceHost: (props: any) => {
     moodleProps.current = props;
     const { View, Text } = require('react-native');
-    return <View testID="moodle-host-integration"><Text>{props.labels.nativeWorkspace}</Text></View>;
+    return <View testID="moodle-host-integration"><Text>{props.labels.login}</Text></View>;
   },
 }));
 jest.mock('@/features/tools/SchoolSystemWebView', () => ({
@@ -41,7 +41,7 @@ describe('P3A-Y public integration', () => {
     const view = await renderApp(<Screen />);
     expect(view.getByTestId('moodle-host-integration')).toBeTruthy();
     expect(view.queryByTestId('plain-school-webview')).toBeNull();
-    expect(typeof moodleProps.current.labels.nativeWorkspace).toBe('string');
+    expect(typeof moodleProps.current.labels.login).toBe('string');
     expect(typeof moodleProps.current.onOpenOriginal).toBe('function');
     expect(typeof moodleProps.current.onReminderPlan).toBe('function');
     expect(typeof moodleProps.current.onClearReminders).toBe('function');

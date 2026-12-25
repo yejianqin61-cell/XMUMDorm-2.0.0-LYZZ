@@ -63,6 +63,18 @@ describe('p3y3 official-derived synthetic detail DOM and generated page command'
       'See the quiz page.'].join('\n') }] } });
     expect(raw).not.toContain('privateValue');
   });
+  it('reads poll options without forwarding the form token', async () => {
+    const { result, raw } = await run('choice');
+    expect(result).toMatchObject({ status: 'success', data: { kind: 'choice', description: 'Pick one slot.', multiple: false, answered: null, options: [
+      { text: 'Tuesday 14:00', selected: false, disabled: false },
+      { text: 'Wednesday 10:00', selected: true, disabled: false },
+      { text: 'Thursday 16:00 (Full)', selected: false, disabled: true }] } });
+    expect(raw).not.toContain('never-forward');
+  });
+  it('reads a page resource with its layout', async () => {
+    const { result } = await run('page');
+    expect(result).toMatchObject({ status: 'success', data: { kind: 'page', body: 'Read this first.\n\n• Bring a laptop' } });
+  });
   it('reads machine assignment status without guessing localized dates', async () => {
     const { result } = await run('assign');
     expect(result).toMatchObject({ status: 'success', data: { description: 'Submit a written report.',
@@ -152,7 +164,7 @@ describe('injected literal sources match the native reference implementations', 
   });
 
   it('extracts identical details from the four synthetic fixture kinds', () => {
-    for (const kind of ['forum', 'discussion', 'assign', 'folder', 'resource'] as const) {
+    for (const kind of ['forum', 'discussion', 'assign', 'folder', 'resource', 'choice', 'page'] as const) {
       const dom = new JSDOM(`<body>${fixture(kind)}</body>`);
       const root = dom.window.document;
       expect(literalExtract(request(kind), root)).toEqual(extractMoodleDetail(request(kind), root));

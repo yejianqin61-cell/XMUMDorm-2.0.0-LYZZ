@@ -397,6 +397,7 @@
   --font-role-display:  display;
   --font-role-title:    title;
   --font-role-headline: headline;
+  --font-role-reading:  reading;      /* 要读上一会儿的长文（公告、作业要求） */
   --font-role-body:     body;
   --font-role-label:    label;
   --font-role-caption:  caption;
@@ -426,6 +427,7 @@
   --font-metric-display:  displayLarge;
   --font-metric-title:    headlineLarge;
   --font-metric-headline: headlineSmall;
+  --font-metric-reading:  bodyLarge;
   --font-metric-body:     bodyMedium;
   --font-metric-label:    titleMedium;
   --font-metric-caption:  bodySmall;

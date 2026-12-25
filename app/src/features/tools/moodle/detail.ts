@@ -3,10 +3,12 @@ import { IDENTITY_INSPECT_SOURCE } from './identity';
 import { EXTRACT_MOODLE_DETAIL_SOURCE, PROJECT_MOODLE_FILE_HEADERS_SOURCE,
   SAFE_MOODLE_URL_SOURCE } from './injected-sources';
 
-export type MoodleDetailKind = 'forum' | 'discussion' | 'assign' | 'folder' | 'resource';
+export const MOODLE_DETAIL_KINDS = ['forum', 'discussion', 'assign', 'folder', 'resource', 'choice', 'page'] as const;
+export type MoodleDetailKind = (typeof MOODLE_DETAIL_KINDS)[number];
 export type MoodleDetailRequest = { kind: MoodleDetailKind; courseId: number; moduleId: number; url: string };
 export type MoodleFile = { name: string; url: string; mimeType: string | null; size: number | null;
   modifiedAt: string | null };
+export type MoodleChoiceOption = { text: string; selected: boolean; disabled: boolean };
 export type MoodleAnnouncement = { id: number; title: string; author: string | null; pinned: boolean; url: string };
 export type MoodlePost = { id: number; title: string; author: string | null; createdAt: string | null;
   body: string; url: string; attachments: MoodleFile[] };
@@ -19,6 +21,9 @@ export type MoodleDetail = MoodleDetailRequest & { description: string } & (
       activityDates: string | null; attachments: MoodleFile[] }
   | { kind: 'folder'; files: MoodleFile[] }
   | { kind: 'resource'; file: MoodleFile | null }
+  /** 投票：只读选项，投票动作在学校页面里做 */
+  | { kind: 'choice'; options: MoodleChoiceOption[]; multiple: boolean; answered: string | null }
+  | { kind: 'page'; body: string }
 );
 export type MoodleDetailFailure = 'expired' | 'denied' | 'unavailable' | 'invalid-data' | 'timeout'
   | 'wrong-origin' | 'redirect-blocked';
@@ -217,6 +222,20 @@ export function extractMoodleDetail(request: MoodleDetailRequest, root: ParentNo
       .map((node) => file(node, 'mod_folder/content')).filter((item): item is MoodleFile => item !== null);
     return { ...common, kind: 'folder', files };
   }
+  if (request.kind === 'choice') {
+    const inputs = Array.from(root.querySelectorAll('.choices input[type="radio"], .choices input[type="checkbox"]')).slice(0, 100);
+    const options = inputs.flatMap((input) => {
+      const optionText = text(input.closest('.option') ?? input.parentElement);
+      return optionText ? [{ text: optionText.slice(0, 500), selected: input.hasAttribute('checked'), disabled: input.hasAttribute('disabled') }] : [];
+    });
+    const answered = text(root.querySelector('#yourselection')) || null;
+    if (!options.length && !answered && !common.description) return null;
+    return { ...common, kind: 'choice', options, multiple: inputs.some((input) => input.getAttribute('type') === 'checkbox'), answered };
+  }
+  if (request.kind === 'page') {
+    const body = richText(root.querySelector('#region-main .generalbox .no-overflow') ?? root.querySelector('#region-main .generalbox'));
+    return body ? { ...common, kind: 'page', body } : null;
+  }
   return { ...common, kind: 'resource', file: (() => {
     // Campus 4.x no longer renders `.resourceworkaround`; the real entry is a pluginfile link
     // inside `#region-main` (verified on the campus site).
@@ -250,7 +269,7 @@ export function buildMoodleDetailReadScript(id: string, request: MoodleDetailReq
   if (!/^[a-zA-Z0-9:_-]{1,80}$/.test(id) || !url || !Number.isSafeInteger(userId) || userId <= 0
     || !Number.isSafeInteger(request.courseId) || request.courseId <= 0
     || !Number.isSafeInteger(request.moduleId) || request.moduleId <= 0
-    || !['forum', 'discussion', 'assign', 'folder', 'resource'].includes(request.kind)) return null;
+    || !(MOODLE_DETAIL_KINDS as readonly string[]).includes(request.kind)) return null;
   const path = new URL(url).pathname;
   if (request.kind === 'discussion' ? path !== '/mod/forum/discuss.php'
     : path !== `/mod/${request.kind}/view.php` || Number(new URL(url).searchParams.get('id')) !== request.moduleId) return null;
@@ -363,5 +382,9 @@ export function projectMoodleDetail(raw: unknown): MoodleDetail | null {
   }
   if (value.kind === 'folder') return { ...common, kind: 'folder', files: list(value.files).map(file).filter((item): item is MoodleFile => item !== null) };
   if (value.kind === 'resource') return { ...common, kind: 'resource', file: file(value.file) };
+  if (value.kind === 'choice') return { ...common, kind: 'choice', multiple: value.multiple === true, answered: text(value.answered, 1000) || null,
+    options: list(value.options).flatMap((row) => { const option = row ? text(row.text, 500) : '';
+      return option ? [{ text: option, selected: row.selected === true, disabled: row.disabled === true }] : []; }) };
+  if (value.kind === 'page') return { ...common, kind: 'page', body: text(value.body) };
   return null;
 }
