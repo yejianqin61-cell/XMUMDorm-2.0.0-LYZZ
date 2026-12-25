@@ -19,7 +19,7 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import PagerView from 'react-native-pager-view';
-import Pencil from 'lucide-react-native/icons/pencil';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import Settings from 'lucide-react-native/icons/settings';
 
 import { Avatar } from '@/components/ui/Avatar';
@@ -29,7 +29,9 @@ import { ListItem } from '@/components/ui/ListItem';
 import { useSession } from '@/features/auth/session';
 import { ExpBar } from '@/components/ui/ExpBar';
 import { InlineNotice } from '@/components/ui/InlineNotice';
+import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
+import { SnapHeader } from '@/components/ui/SnapHeader';
 import { LevelBadge } from '@/components/ui/LevelBadge';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
@@ -126,89 +128,62 @@ function MemberMeScreen(): React.ReactElement {
     [tabs]
   );
 
+  const header = (
+    <View style={{ padding: theme.space('space_4'), paddingBottom: theme.space('space_2'), gap: theme.space('space_3') }}>
+      {/* 整张资料卡 = 编辑资料入口 */}
+      <Card testID="me-edit-entry" variant="interactive" padding="space_3" accessibilityLabel={t('me.edit.entry')} onPress={() => router.push('/me/edit')}>
+        <View testID="me-profile" style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+          <Avatar size="space_12" uri={profile.avatarUri ?? undefined} fallbackText={profile.displayName ?? undefined} />
+          <View style={{ flex: 1, gap: theme.space('space_1') }}>
+            <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1}>
+              {profile.displayName ?? t('auth.signedOut')}
+            </Text>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <LevelBadge testID="me-level" level={profile.level} name={t(levelNameKey(profile.level))} variant="iconWithName" />
+            </View>
+            <ExpBar testID="me-exp" progress={profile.progress} text={profile.progressText ?? undefined} variant="full" />
+          </View>
+          <Icon source={ChevronRight} size="body" tint="secondary" />
+        </View>
+      </Card>
+      {me.failed ? (
+        <InlineNotice testID="me-profile-failed" tone="warning" message={t('me.section.failed')}
+          actionLabel={t('action.retry')} onAction={() => void me.refresh()} />
+      ) : null}
+      <Card variant="outlined" padding="none">
+        <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} />
+        <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
+      </Card>
+      <SectionHeader title={t('me.entries.title')} />
+    </View>
+  );
+
   return (
     <Screen
       testID="screen-me"
       titleKey="screen.me"
       bottomMode="tabbar"
       tabBarHeight={0}
-      topBarActions={<>
-        <IconButton testID="me-edit-entry" Icon={Pencil} accessibilityLabel={t('me.edit.entry')} onPress={() => router.push('/me/edit')} />
+      topBarActions={
         <IconButton testID="me-settings-entry" Icon={Settings} accessibilityLabel={t('me.entry.settings')} onPress={() => router.push('/me/settings')} />
-      </>}
+      }
     >
-      <View style={{ flex: 1, gap: theme.space('space_2') }}>
-        {/* ── 资料卡：头像 + 昵称 + 等级 + 经验（固定区，不随 Tab 滚动） ── */}
-        <View style={{ padding: theme.space('space_4') }}>
-          <Card testID="me-profile" variant="outlined" padding="space_4">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
-              <Avatar size="space_12" uri={profile.avatarUri ?? undefined} />
-              <View style={{ flex: 1, gap: theme.space('space_1') }}>
-                <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1}>
-                  {profile.displayName ?? t('auth.signedOut')}
-                </Text>
-                <LevelBadge
-                  testID="me-level"
-                  level={profile.level}
-                  name={t(levelNameKey(profile.level))}
-                  variant="iconWithName"
-                />
-              </View>
-            </View>
-            <View style={{ marginTop: theme.space('space_3') }}>
-              <ExpBar
-                testID="me-exp"
-                progress={profile.progress}
-                text={profile.progressText ?? undefined}
-                variant="full"
-              />
-            </View>
-            {me.failed ? (
-              <InlineNotice
-                testID="me-profile-failed"
-                tone="warning"
-                message={t('me.section.failed')}
-                actionLabel={t('action.retry')}
-                onAction={() => void me.refresh()}
-              />
-            ) : null}
-          </Card>
-        </View>
-
-        <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} />
-        <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
-
-        {/* ── 「更多」= 四个内容 Tab（C-05 拍板；集合在 secondaryTabs.ts） ── */}
-        {tabs.length > 0 ? (
+      {/* 整页一起滚：页头收起后四个标签吸顶（C-05 的四个内容 Tab） */}
+      <SnapHeader testID="me-snap" header={header} activeKey={selectedKey}>
+        {(renderPane) => (
           <>
-            <View style={{ paddingHorizontal: theme.space('space_4') }}>
-              <SectionHeader title={t('me.entries.title')} />
-            </View>
-            <TopTabStrip
-              testID="me-content-tabs"
-              tabs={tabs}
-              selectedKey={selectedKey}
-              onSelect={selectTab}
-            />
+            <TopTabStrip testID="me-content-tabs" tabs={tabs} selectedKey={selectedKey} onSelect={selectTab} />
             {/* 四页常驻（pager 的行为），取数由 pane 自己的 `active` 门控制 */}
-            <PagerView
-              ref={pagerRef}
-              style={{ flex: 1 }}
-              initialPage={0}
-              onPageSelected={onPageSelected}
-            >
+            <PagerView ref={pagerRef} style={{ flex: 1 }} initialPage={0} onPageSelected={onPageSelected}>
               {tabs.map((tab) => (
                 <View key={tab.key} testID={`me-content-page-${tab.key}`} style={{ flex: 1 }}>
-                  <MeContentPane
-                    kind={tab.key as MeContentKey}
-                    active={selectedKey === tab.key}
-                  />
+                  {renderPane(tab.key, <MeContentPane kind={tab.key as MeContentKey} active={selectedKey === tab.key} />)}
                 </View>
               ))}
             </PagerView>
           </>
-        ) : null}
-      </View>
+        )}
+      </SnapHeader>
     </Screen>
   );
 }

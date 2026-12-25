@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatWhen } from '@/shared/time';
 import { View } from 'react-native';
 import { groupComments, visibleReplies, canReplyTo, type CommentNode } from '@/components/ui/CommentThread';
 import { CommentItem } from '@/components/ui/CommentItem';
@@ -9,7 +10,6 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { getUploadUrl } from '../../../../shared/api/config';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { ratingTierLabelKey, type CanteenComment } from './canteen';
 import { TranslateToggle } from '../translate/TranslateToggle';
@@ -41,7 +41,7 @@ export function DishCommentThread({ comments, onReply, isSignedIn = false }: { c
   const byId = new Map(comments.map((comment) => [String(comment.id), comment]));
   const nodes: readonly CommentNode[] = comments.map((comment) => ({ id: String(comment.id), parentId: comment.parentId === null ? null : String(comment.parentId), depth: comment.parentId === null ? 0 : 1,
     author: comment.isMerchantReply ? { kind: 'named', name: comment.authorNickname ?? t('canteen.merchant'), avatarUri: comment.authorAvatar, levelLabel: t('canteen.merchant') } : { kind: 'anonymous' },
-    content: comment.content, createdAtLabel: comment.createdAt ? formatPostTime(comment.createdAt, { locale }) : '' }));
+    content: comment.content, createdAtLabel: comment.createdAt ? formatWhen(comment.createdAt, locale) : '' }));
   const labels = { anonymous: t('canteen.anonymous'), deleteLabel: t('screen.campus.read.delete'), replyLabel: t('screen.campus.read.reply'), likeLabel: t('screen.campus.read.like') };
   const render = (node: CommentNode): React.ReactElement => {
     const comment = byId.get(node.id)!;

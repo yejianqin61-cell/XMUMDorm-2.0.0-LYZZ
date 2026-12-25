@@ -1,4 +1,5 @@
 /** 已屏蔽用户（issue 211，BL-02）。游标分页；解除失败保留该行。 */
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { useRouter } from 'expo-router';
 
@@ -10,14 +11,13 @@ import { useToast } from '@/components/ui/Toast';
 import { useI18n } from '@/i18n';
 import type { AppError } from '@/i18n/errors';
 import { useSession } from '@/features/auth/session';
-import { formatDay } from '@/features/me/formatDay';
 import { getQueryClient } from '@/shared/queryClient';
 import { getBlockedUsers, unblockUser } from '../../../../shared/api/users';
 
 type Row = { id: number; nickname: string | null; username: string | null; blocked_at: string };
 
 export function BlockedUsersScreen(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const toast = useToast();
   const { isSignedIn, handleAuthFailure } = useSession();
@@ -98,7 +98,7 @@ export function BlockedUsersScreen(): React.ReactElement {
           <ListItem
             testID={`block-row-${row.id}`}
             title={row.nickname || row.username || String(row.id)}
-            subtitle={t('me.block.list.since', { date: formatDay(row.blocked_at) })}
+            subtitle={t('me.block.list.since', { date: formatWhen(row.blocked_at, locale, { dateOnly: true }) })}
             trailing={<Button testID={`unblock-${row.id}`} label={t('me.block.unblock')} variant="secondary" size="small" onPress={() => void unblock(row.id)} />}
           />
         )}

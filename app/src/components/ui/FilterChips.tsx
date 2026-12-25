@@ -29,6 +29,8 @@ export type FilterChipsProps = {
   onClear?: () => void;
   /** 可选的子项测试标识前缀，用于同一页面的多组筛选。 */
   itemTestIDPrefix?: string;
+  /** `text`：小字标签、无边框胶囊（树洞话题）；默认胶囊 */
+  appearance?: 'chip' | 'text';
   testID?: string;
 };
 
@@ -38,6 +40,7 @@ export function FilterChips({
   onToggle,
   onClear,
   itemTestIDPrefix,
+  appearance = 'chip',
   testID,
 }: FilterChipsProps): React.ReactElement | null {
   const theme = useTheme();
@@ -47,7 +50,8 @@ export function FilterChips({
 
   return (
     <View testID={testID} style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: theme.space('space_4') }}>
+      {/* nestedScrollEnabled：外层是横向翻页时，标签条自己能滑（安卓） */}
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: theme.space('space_4') }}>
         {options.map((option) => {
           const isSelected = selected.includes(option.key);
           const label = option.label ?? t(option.labelKey!);
@@ -60,7 +64,11 @@ export function FilterChips({
               accessibilityRole="button"
               accessibilityState={{ selected: isSelected }}
               accessibilityLabel={label}
-              style={{
+              style={appearance === 'text' ? {
+                minHeight: theme.touchTarget,
+                justifyContent: 'center',
+                marginRight: theme.space('space_4'),
+              } : {
                 minHeight: theme.touchTarget,
                 justifyContent: 'center',
                 marginRight: theme.space('space_2'),
@@ -76,9 +84,9 @@ export function FilterChips({
               }}
             >
               <Text
-                role="label"
+                role={appearance === 'text' ? 'caption' : 'label'}
                 emphasis={isSelected ? 'strong' : 'regular'}
-                colorToken={isSelected ? 'text-brand' : 'text-secondary'}
+                colorToken={isSelected ? (appearance === 'text' ? 'text-primary' : 'text-brand') : 'text-secondary'}
               >
                 {label}
               </Text>

@@ -30,9 +30,9 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n, type Translate } from '@/i18n';
 import { formatClockTime } from '@/features/me/dashboard';
 import type { TimetableMeeting } from '@/features/tools/timetable';
+import { useSquarePaneScroll } from './SquarePaneScroll';
 import { SquareModuleEntries } from './SquareModuleEntries';
-import { AgentEntry } from './AgentEntry';
-import { NewsEntry } from '@/features/campus-news/NewsEntry';
+import { NewsCard } from '@/features/campus-news/NewsCard';
 import { HotPostCard } from './HotPostCard';
 import { agendaCourses, deadlineWhen } from './todayAgenda';
 import { useMoodleAgenda } from './useMoodleAgenda';
@@ -69,6 +69,7 @@ const CHECKIN_WINDOW_MIN = 15;
 export function TodayPane(): React.ReactElement {
   const theme = useTheme();
   const tabBar = useTabBarScroll();
+  const paneScroll = useSquarePaneScroll();
   const { t } = useI18n();
   const router = useRouter();
   const [now, setNow] = React.useState(() => new Date());
@@ -123,24 +124,28 @@ export function TodayPane(): React.ReactElement {
   return (
     <ScrollView
       testID="today-pane"
-      onScroll={(event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y)}
+      onScroll={(event) => {
+        paneScroll?.reportOffset(event.nativeEvent.contentOffset.y);
+        tabBar.onScrollOffset(event.nativeEvent.contentOffset.y);
+      }}
+      onScrollBeginDrag={() => paneScroll?.beginDrag()}
+      onScrollEndDrag={(event) => paneScroll?.endDrag(event.nativeEvent.contentOffset.y)}
       scrollEventThrottle={16}
       nestedScrollEnabled
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{
         padding: theme.space('space_4'),
-        paddingBottom: theme.space('space_8') + tabBar.clearance,
+        paddingBottom: theme.space('space_8') + tabBar.clearance + (paneScroll?.bottomInset ?? 0),
         gap: theme.space('space_6'),
       }}
     >
       <Surface testID="today-timeline" rounded="radius_large" style={{ gap: theme.space('space_3'), paddingVertical: theme.space('space_3') }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: theme.space('space_4') }}>
-        <Badge text={t('square.today.title')} tone="neutral" />
+        <Text role="headline" emphasis="strong" colorToken="text-primary">{t('square.today.title')}</Text>
         <Button testID="today-full-timetable" label={t('square.today.fullTimetable')} variant="link" size="small" onPress={() => router.push('/tools/timetable')} />
       </View>
       <View testID="today-courses" style={{ gap: theme.space('space_2') }}>
-        <SectionHeader title={t('square.today.courses')} />
         {/* 游客：一行入口，下面仍排本机已有的截止（issue 171） */}
         {!loadingCourses && needsSignin ? (
           <ListItem
@@ -212,25 +217,21 @@ export function TodayPane(): React.ReactElement {
         )}
       </View>
 
-      {agenda.synced && dueLater.length === 0 && dueToday.length > 0 ? null : (
-      <View testID="today-deadlines" style={{ gap: theme.space('space_2') }}>
-        <SectionHeader title={t('square.today.deadlines')} />
-        {!agenda.synced ? (
-          <ListItem
-            testID="today-moodle-sync"
-            title={t('square.today.moodleUnsynced')}
-            subtitle={t('square.today.moodleSync')}
-            onPress={() => router.push('/system/moodle')}
-          />
-        ) : dueLater.length === 0 ? (
-          <Text role="body" colorToken="text-secondary" style={{ paddingHorizontal: theme.space('space_4') }}>
-            {t('square.today.noDeadlines')}
-          </Text>
-        ) : (
-          dueLater.map(deadlineRow)
-        )}
-      </View>
-      )}
+      {/* 待交：没同步只占一行；同步了且没有更多就不画 */}
+      {!agenda.synced ? (
+        <View testID="today-deadlines">
+          <ListItem testID="today-moodle-sync" title={t('square.today.moodleUnsynced')} meta={t('square.today.moodleGo')} variant="nav" onPress={() => router.push('/system/moodle')} />
+        </View>
+      ) : dueLater.length > 0 ? (
+        <View testID="today-deadlines" style={{ gap: theme.space('space_2') }}>
+          <SectionHeader title={t('square.today.deadlines')} />
+          {dueLater.map(deadlineRow)}
+        </View>
+      ) : dueToday.length === 0 ? (
+        <View testID="today-deadlines" style={{ paddingHorizontal: theme.space('space_4') }}>
+          <Text role="caption" colorToken="text-secondary">{t('square.today.noDeadlines')}</Text>
+        </View>
+      ) : null}
       {todos.data && todos.data.top.length > 0 ? (
         <View testID="today-todos" style={{ gap: theme.space('space_2') }}>
           <SectionHeader title={t('tools.dashboard.todos')} />
@@ -243,8 +244,7 @@ export function TodayPane(): React.ReactElement {
       </Surface>
       {/* 常用入口（原型：时间轴之下的一排小卡，不再常驻在所有 Tab 上方） */}
       <SquareModuleEntries />
-      <NewsEntry />
-      <AgentEntry />
+      <NewsCard />
       <HotPostCard />
     </ScrollView>
   );

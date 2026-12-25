@@ -1,5 +1,6 @@
 import * as React from 'react';
 
+import { formatWhen } from '@/shared/time';
 import type { CommentNode } from '@/components/ui/CommentThread';
 import { useListPagination } from '@/components/ui/ListScreen';
 import type { CommentReplyContext } from '@/components/ui/CommentComposer';
@@ -24,7 +25,6 @@ import {
   toggleConfessionCommentLike,
   featureConfessionComment,
 } from '../../../../shared/api/confessions';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { useCampusReport, type CampusReportReason, type CampusReportState } from './useCampusReport';
 
 /**
@@ -133,7 +133,7 @@ function comment(
     liked: row.liked === true,
     likeCount: likeCount ?? undefined,
     // 投影层就格式化：界面不再出现 `2026-10-15T10:42:00.000Z` 这种后端原文
-    createdAtLabel: typeof row.created_at === 'string' ? formatPostTime(row.created_at, { locale }) : '',
+    createdAtLabel: typeof row.created_at === 'string' ? formatWhen(row.created_at, locale) : '',
     author:
       kind === 'wall'
         ? { kind: 'anonymous' }

@@ -30,8 +30,8 @@ it('puts holidays directly under courses and opens all upcoming dates from the s
   const view = await renderApp(<ToolsDashboardContent />);
   await waitFor(() => expect(view.getByTestId('tools-today-todos')).toBeTruthy());
   const children = view.getByTestId('tools-dashboard-content').props.children;
-  expect(children.slice(1, 4).map((child: React.ReactElement<{ testID?: string }>) => child.props.testID))
-    .toEqual(['tools-courses', 'tools-holidays', 'tools-today-todos']);
+  expect(children.slice(0, 4).map((child: React.ReactElement<{ testID?: string }>) => child.props.testID))
+    .toEqual(['tools-courses', 'tools-holidays', 'tools-school', 'tools-today-todos']);
   await fireEvent.press(view.getByTestId('tools-holiday-open'));
   expect(view.getByTestId('tools-holidays-content')).toBeTruthy();
   expect(view.getByTestId('holiday-deepavali-2026')).toBeTruthy();
@@ -54,6 +54,6 @@ it('shows existing empty copy when the local calendar has no later dates', async
 
 it('renders English holiday names using the shared calendar data', async () => {
   const view = await renderApp(<HolidaysContent now={new Date('2026-10-11T00:00:00Z')} onBack={jest.fn()} />, { locale: 'en', scheme: 'light' });
-  expect(view.getByText('Deepavali · 2026-11-08 to 2026-11-09')).toBeTruthy();
+  expect(view.getByText('Deepavali · 8 Nov to 9 Nov')).toBeTruthy();
   expect(view.getByText('Back')).toBeTruthy();
 });

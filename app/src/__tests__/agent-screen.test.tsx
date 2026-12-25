@@ -3,7 +3,7 @@ import { AppState, FlatList, type AppStateStatus } from 'react-native';
 import { act, fireEvent, waitFor } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
 import { AgentScreen } from '@/features/agent/AgentScreen';
-import { AgentEntry } from '@/features/square/AgentEntry';
+import { SquareModuleEntries } from '@/features/square/SquareModuleEntries';
 import { agentApi, type AgentDetail } from '@/features/agent/api';
 
 const mockPush = jest.fn();
@@ -60,7 +60,7 @@ beforeEach(() => {
 });
 
 test('square entry opens the standalone assistant route', async () => {
-  const view = await renderApp(<AgentEntry />);
+  const view = await renderApp(<SquareModuleEntries />);
   await fireEvent.press(view.getByTestId('square-agent-entry'));
   expect(mockPush).toHaveBeenCalledWith('/agent');
 });

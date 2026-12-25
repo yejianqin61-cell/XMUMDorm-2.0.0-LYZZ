@@ -30,7 +30,7 @@ it('renders all three real-data blocks and preserves tool entry points', async (
   expect(view.getByTestId('tools-school-actions')).toBeTruthy();
   expect(view.getByTestId('tools-holidays')).toBeTruthy();
   expect(view.getByTestId('tools-timetable')).toBeTruthy();
-  expect(view.getByTestId('tools-schedule-import')).toBeTruthy();
+  expect(view.queryByTestId('tools-schedule-import')).toBeNull();
   await fireEvent.press(view.getByTestId('tools-todos'));
   expect(jest.requireMock('expo-router').__state.targets).toContain('/tools/todos');
 });
@@ -47,7 +47,7 @@ it('renders useful empty sections with routes to import and add todos', async ()
   const view = await renderApp(<ToolsDashboardContent />);
   await waitFor(() => expect(view.getByText('今天没有课程')).toBeTruthy());
   await waitFor(() => expect(view.getByText('今天没有未完成的待办')).toBeTruthy());
-  expect(view.getByTestId('tools-schedule-import')).toBeTruthy();
+  expect(view.queryByTestId('tools-schedule-import')).toBeNull();
 });
 it('renders the same dashboard in English', async () => {
   const view = await renderApp(<ToolsDashboardContent />, { locale: 'en' });

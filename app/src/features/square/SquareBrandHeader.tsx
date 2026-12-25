@@ -10,6 +10,7 @@
  *   ⚠️ 具体色值与来源见 `app/assets/brand/SOURCE.md`（⛔ 本文件不写颜色字面量）。
  */
 
+import { requestTreeholeSearch } from '@/features/campus/treeholeSearchRequest';
 import * as React from 'react';
 import { View } from 'react-native';
 import { Image } from 'expo-image';
@@ -67,7 +68,7 @@ export function SquareBrandHeader(): React.ReactElement {
       </View>
       {/* 原型 Main 的两个顶栏动作（第四轮，所有者确认）：搜索走树洞搜索，铃铛进消息格 */}
       <IconButton testID="square-header-search" Icon={Search} accessibilityLabel={t('square.header.search')}
-        onPress={() => router.setParams({ tab: 'confession' })} />
+        onPress={() => { requestTreeholeSearch(); router.setParams({ tab: 'confession' }); }} />
       <IconButton testID="square-header-bell" Icon={Bell} accessibilityLabel={t('topbar.mailbox')} badgeCount={total ?? 0}
         onPress={() => router.navigate('/(tabs)/mailbox' as never)} />
     </View>

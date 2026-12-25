@@ -25,7 +25,7 @@ beforeEach(() => { getQueryClient().clear(); jest.clearAllMocks(); });
 
 it('卖家摘要、点赞、留言', async () => {
   const view = await renderApp(<MarketDetailScreen itemId="1" />);
-  await waitFor(() => expect(view.getByText('在售 3 件 · 已卖出 12 件 · 2025-09 加入')).toBeTruthy());
+  await waitFor(() => expect(view.getByText('在售 3 件 · 已卖出 12 件 · 2025年9月 加入')).toBeTruthy());
   await fireEvent.press(view.getByTestId('market-like'));
   await waitFor(() => expect(view.getByTestId('market-like-count').props.children).toBe('5'));
   await waitFor(() => expect(view.getByText('450 可以吗')).toBeTruthy());

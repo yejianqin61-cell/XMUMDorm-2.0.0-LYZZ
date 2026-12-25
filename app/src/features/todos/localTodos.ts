@@ -3,6 +3,7 @@
  * 存储形状与后端行一致（snake_case），这样 `normalizeTodos` / `normalizeToolsTodayTodos` 不用分叉。
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { kualaLumpurCalendarParts } from '../../../../shared/config/semesters';
 
 const KEY = '@dorm:guest-todos';
 
@@ -31,7 +32,7 @@ async function write(store: Store): Promise<void> {
 }
 
 function todayKey(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(now);
+  return kualaLumpurCalendarParts(now).ymd;
 }
 
 export async function localGetTodos(): Promise<{ list: Row[]; hasMore: boolean }> {

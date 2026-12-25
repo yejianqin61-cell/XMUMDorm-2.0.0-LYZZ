@@ -134,7 +134,12 @@ export function markdownStyles(theme: Theme): MarkdownStyleMap {
     },
     bullet_list: { ...body, marginBottom: theme.space('space_2') },
     ordered_list: { ...body, marginBottom: theme.space('space_2') },
-    list_item: { ...body, marginBottom: theme.space('space_1') },
+    // 项目符号与正文同一行：`mergeStyle={false}` 下不给就没有库的默认排版
+    list_item: { flexDirection: 'row', marginBottom: theme.space('space_1') },
+    bullet_list_icon: { ...body, marginRight: theme.space('space_2') },
+    bullet_list_content: { flex: 1 },
+    ordered_list_icon: { ...body, marginRight: theme.space('space_2') },
+    ordered_list_content: { flex: 1 },
     code_inline: {
       ...body,
       color: textColor,

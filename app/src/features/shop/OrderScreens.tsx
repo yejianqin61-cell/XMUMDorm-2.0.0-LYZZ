@@ -13,6 +13,7 @@ import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { offlineRead, useOfflineStale } from '@/shared/offline';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useSession } from '@/features/auth/session';
@@ -51,6 +52,7 @@ export function ShopOrdersScreen({ slug }: { slug: string }): React.ReactElement
 
 function OrderList({ slug }: { slug: string }): React.ReactElement {
   const { t } = useI18n();
+  const theme = useTheme();
   const cached = useOfflineStale(`orders:${slug}`);
   const router = useRouter();
   const { pagination, dispatch } = useListPagination({ initial: { hasMore: true } });
@@ -84,10 +86,15 @@ function OrderList({ slug }: { slug: string }): React.ReactElement {
     onEndReached={() => void load('append')} onRetryAppend={() => void load('append')}
     labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
       empty: { kind: 'noResult', title: t('shop.noOrders'), actionLabel: t('shop.browse'), onAction: () => router.replace(`/shop/${slug}` as never) } }}
-    renderItem={(order) => <ListItem testID={`shop-order-${order.id}`} variant="nav"
-      title={`#${order.id} · ${t(statusKey(order.status, order.hasProof))}`}
-      subtitle={`${order.date} · ${money(order.totalCents)}`}
-      onPress={() => router.push(`/shop/${slug}/orders/${order.id}` as never)} />} />;
+    renderItem={(order) => <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
+      <Card testID={`shop-order-${order.id}`} variant="interactive" padding="space_4" accessibilityLabel={`#${order.id}`}
+        onPress={() => router.push(`/shop/${slug}/orders/${order.id}` as never)}>
+        <View style={{ gap: theme.space('space_1') }}>
+          <Text role="body" emphasis="strong">{`#${order.id} · ${t(statusKey(order.status, order.hasProof))}`}</Text>
+          <Text role="caption" colorToken="text-secondary">{`${order.date} · ${money(order.totalCents)}`}</Text>
+        </View>
+      </Card>
+    </View>} />;
 }
 
 export function ShopOrderScreen({ slug, orderId }: { slug: string; orderId: string }): React.ReactElement {

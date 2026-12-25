@@ -1,10 +1,10 @@
 /**
  * Input（C04）—— 单行文本字段（组件定义 §2.2 / §3.3.2）
  *
- * 解剖（§3.3.2）：默认标签外置；登录草图可选同行常驻标签（⛔ 不靠 placeholder 当标签）+ `Surface sunken` 底 +
+ * 解剖（§3.3.2）：标签外置（⛔ 不靠 placeholder 当标签）+ 输入底色 +
  * `border.subtle` + 前缀/后缀 + 清除 + **错误就近显示**。
- * 外观变体 `underline`（＝口语里的"带下边框的文本输入框"）是**本组件的一个 prop**，
- * ⛔ 不是独立组件（§3.3.1）。
+ * ⛔ 整个框都要点得进去：真实的 `TextInput` 铺满框内（内边距长在它身上，不长在外壳上），
+ * 框里不放看起来像预填字、却点不动的文字。
  *
  * ⛔ 键盘映射只有一处（`keyboardTypeFor`）：`email→email-address`、`number→numeric`、
  *    `tel→phone-pad`、`password` 走 `secureTextEntry`。
@@ -29,7 +29,6 @@ import { Pressable } from './Pressable';
 import { Text } from './Text';
 
 export type InputKind = 'text' | 'number' | 'email' | 'password' | 'tel';
-export type InputAppearance = 'boxed' | 'underline';
 export type InputAccessibilityCopy = { required: string; separator: string };
 
 /** 唯一的键盘映射点（§3.3.2） */
@@ -69,9 +68,7 @@ export type InputProps = {
   label: string;
   placeholder?: string;
   kind?: InputKind;
-  appearance?: InputAppearance;
-  /** 默认外置；登录草图用同行常驻标签，不依赖会随输入消失的 placeholder。 */
-  labelPlacement?: 'outside' | 'inline';
+  autoCapitalize?: 'none' | 'sentences';
   /** 前缀 / 后缀（如货币符号、单位）；⛔ 不做成图标库依赖 */
   prefix?: React.ReactNode;
   suffix?: React.ReactNode;
@@ -98,8 +95,7 @@ export function Input({
   label,
   placeholder,
   kind = 'text',
-  appearance = 'boxed',
-  labelPlacement = 'outside',
+  autoCapitalize,
   prefix,
   suffix,
   errorText,
@@ -121,50 +117,29 @@ export function Input({
   const borderWidthKey: BorderWidthKey = hasError
     ? 'border_width_brutal'
     : 'border_width_hairline';
-  const borderColorToken = hasError
-    ? 'state-danger'
-    : labelPlacement === 'inline'
-    ? 'border-strong'
-    : 'border-input';
-
-  const fieldLabel = (
-    <Text
-      role="label"
-      colorToken={disabled ? 'text-disabled' : 'text-secondary'}
-      style={labelPlacement === 'inline' ? { flexShrink: 0 } : undefined}
-    >
-      {required ? `${label} *` : label}
-    </Text>
-  );
+  const hasClear = clearable && isEditable && value.length > 0;
+  const gutter = theme.space('space_3');
 
   return (
     <View style={[{ gap: theme.space('space_1') }, style]}>
-      {labelPlacement === 'outside' ? fieldLabel : null}
+      <Text role="label" colorToken={disabled ? 'text-disabled' : 'text-secondary'}>
+        {required ? `${label} *` : label}
+      </Text>
       <View
-        style={[
-          {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.space('space_2'),
-            paddingHorizontal: theme.space('space_3'),
-            minHeight: theme.touchTarget,
-          },
-          appearance === 'boxed'
-            ? {
-                backgroundColor: theme.color['bg-input'].value,
-                borderRadius: theme.radius('radius_medium'),
-                borderWidth: theme.borderWidth(borderWidthKey),
-                borderColor: theme.color[borderColorToken].value,
-              }
-            : {
-                // underline：只保留底边
-                borderBottomWidth: theme.borderWidth(borderWidthKey),
-                borderBottomColor: theme.color[borderColorToken].value,
-              },
-        ]}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space('space_2'),
+          paddingLeft: prefix ? gutter : 0,
+          paddingRight: suffix || hasClear ? gutter : 0,
+          minHeight: theme.touchTarget,
+          backgroundColor: theme.color['bg-input'].value,
+          borderRadius: theme.radius('radius_medium'),
+          borderWidth: theme.borderWidth(borderWidthKey),
+          borderColor: theme.color[hasError ? 'state-danger' : 'border-input'].value,
+        }}
       >
         {prefix}
-        {labelPlacement === 'inline' ? fieldLabel : null}
         <TextInput
           testID={testID}
           value={value}
@@ -173,6 +148,7 @@ export function Input({
           placeholder={placeholder}
           placeholderTextColor={theme.color['text-muted'].value}
           keyboardType={keyboardTypeFor(kind)}
+          autoCapitalize={autoCapitalize ?? (kind === 'email' || kind === 'password' ? 'none' : undefined)}
           secureTextEntry={kind === 'password'}
           maxLength={maxLength}
           onBlur={onBlur}
@@ -187,14 +163,16 @@ export function Input({
           style={{
             fontFamily: FONT_FAMILY,
             flex: 1,
-            // Web 的 input 默认最小宽度不能反过来挤断同行标签；原生也允许值区收缩。
-            ...(labelPlacement === 'inline' ? { minWidth: 0 } : null),
+            alignSelf: 'stretch',
+            minWidth: 0,
+            paddingLeft: prefix ? 0 : gutter,
+            paddingRight: suffix || hasClear ? 0 : gutter,
             color:
               theme.color[isEditable ? 'text-primary' : 'text-disabled'].value,
           }}
         />
         {suffix}
-        {clearable && isEditable && value.length > 0 ? (
+        {hasClear ? (
           <Pressable
             onPress={() => onChangeText?.('')}
             accessibilityLabel={clearLabel}

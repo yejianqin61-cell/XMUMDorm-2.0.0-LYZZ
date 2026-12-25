@@ -8,7 +8,6 @@ import { useRouter } from 'expo-router';
 
 import { Button } from '@/components/ui/Button';
 import { Pressable } from '@/components/ui/Pressable';
-import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Surface } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
@@ -45,8 +44,8 @@ export function HotPostCard(): React.ReactElement | null {
   if (post === null) return null;
   return (
     <View testID="today-hot" style={{ gap: theme.space('space_2') }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <SectionHeader title={t('square.today.hot')} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: theme.space('space_4') }}>
+        <Text role="headline" emphasis="strong" colorToken="text-primary">{t('square.today.hot')}</Text>
         <Button label={t('square.today.hotMore')} variant="link" size="small" onPress={() => router.setParams({ tab: 'confession' })} />
       </View>
       <Pressable testID="today-hot-post" accessibilityLabel={post.title || post.content} contentAlign="stretch" onPress={() => router.push(`/campus/${post.id}` as never)}>

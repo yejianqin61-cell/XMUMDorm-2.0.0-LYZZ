@@ -15,6 +15,7 @@
  */
 
 import * as React from 'react';
+import { useRouter } from 'expo-router';
 import {
   Keyboard,
   ScrollView,
@@ -79,6 +80,7 @@ function useKeyboardHeight(): number {
 export type ScreenProps = {
   /** 顶栏标题（一级 Tab 用格名） */
   titleKey?: MessageKey;
+  titleText?: string;
   topMode?: TopMode;
   bottomMode?: BottomMode;
   /** 顶栏是否显示旧信箱动作（默认不显示；消息格是唯一一级入口） */
@@ -123,8 +125,14 @@ export function resolveFooterBottomPadding(keyboardHeight: number, bottomInset: 
   return Number.isFinite(bottomInset) && bottomInset > 0 ? bottomInset : 0;
 }
 
+/** 测试环境或导航未就绪时没有路由可问，按"回不去"处理 */
+function canGoBack(router: ReturnType<typeof useRouter> | undefined): boolean {
+  try { return router?.canGoBack?.() === true; } catch { return false; }
+}
+
 export function Screen({
   titleKey,
+  titleText,
   topMode,
   bottomMode = 'none',
   showMailbox = false,
@@ -145,6 +153,8 @@ export function Screen({
   const keyboardHeight = useKeyboardHeight();
   const theme = useTheme();
   const tabBar = useTabBarScroll();
+  // 不少用例只部分替身 expo-router；取不到就当没有上一页
+  const router = typeof useRouter === 'function' ? useRouter() : undefined;
   const underTabBar = bottomMode === 'tabbar';
   const hasFooter = footer !== undefined && footer !== null;
   const hasHeader = header !== undefined && header !== null;
@@ -203,11 +213,14 @@ export function Screen({
       ) : resolvedTopMode === 'topbar' && titleKey ? (
         <TopBar
           titleKey={titleKey}
+          titleText={titleText}
           headerPaddingTop={resolved.headerPaddingTop}
           showMailbox={showMailbox}
           unreadCount={unreadCount}
           onMailboxPress={onMailboxPress}
           rightActions={topBarActions}
+          // 二级页统一给返回；一级 Tab（底栏页）没有上一页
+          onBack={bottomMode !== 'tabbar' && canGoBack(router) ? () => router?.back() : undefined}
         />
       ) : resolvedTopMode === 'topbar' ? (
         // 要顶栏却没给标题/自定义头：仍然要让出状态栏（否则内容直接画进状态栏）

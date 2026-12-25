@@ -105,7 +105,8 @@ describe('二手编辑屏装配（阶段2）', () => {
     const view = await renderApp(withQuery(<MarketEditScreen itemId="12" />));
 
     await waitFor(() => expect(view.getByTestId('market-edit-forbidden')).toBeTruthy());
-    fireEvent.press(view.getByLabelText(zh['action.back']));
+    // 顶栏也有返回图标；这里点的是权限说明里的文字按钮
+    fireEvent.press(view.getByText(zh['action.back']));
     expect(router.back).toHaveBeenCalledTimes(1);
   });
 

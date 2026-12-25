@@ -1,4 +1,5 @@
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
+import { formatWhen } from '@/shared/time';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import { toAppError } from '@/i18n/toAppError';
@@ -35,7 +36,6 @@ import { exportClubActivityRegistrationsToDevice } from './exportRegistrations';
 import { useClubFollow, type ClubFollowState } from './useClubFollow';
 import { useClubLike, type ClubLikeState } from './useClubLike';
 import { useSession } from '@/features/auth/session';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { RecentClubActivities } from './RecentClubActivities';
 import { ActivityReminderSwitch } from './ActivityReminderSwitch';
 import { classifyAuthFailure, isSessionInvalid } from '@/features/auth/authFailure';
@@ -214,7 +214,7 @@ export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean }
             subtitle={club.description.trim() || undefined}
             meta={[
               t('clubs.followers', { n: club.followers }),
-              club.lastActiveAt ? t('clubs.lastActive', { time: formatPostTime(club.lastActiveAt, { locale }) }) : null,
+              club.lastActiveAt ? t('clubs.lastActive', { time: formatWhen(club.lastActiveAt, locale) }) : null,
             ].filter(Boolean).join(' · ')}
             leading={<Avatar size="space_8" uri={club.avatar ?? undefined} />}
             variant="nav"
@@ -556,7 +556,7 @@ export function ClubActivityDetailScreen({ activityId }: { activityId: string })
       testID="club-activity-detail"
       title={detail.title}
       author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.time ? formatPostTime(detail.time, { absolute: true, locale }) : undefined}
+      metaLabel={detail.time ? formatWhen(detail.time, locale, { clock: true }) : undefined}
       onBack={back}
       onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}
@@ -611,7 +611,7 @@ export function ClubPostDetailScreen({ postId }: { postId: string }): React.Reac
       testID="club-post-detail"
       title={detail.title}
       author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.createdAt ? formatPostTime(detail.createdAt, { locale }) : undefined}
+      metaLabel={detail.createdAt ? formatWhen(detail.createdAt, locale) : undefined}
       onBack={back}
       onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}

@@ -11,35 +11,32 @@
  * `secondaryTabStore` 里，由 `ListScreen` 恢复，不需要靠重新取数来"刷新观感"）。
  *
  * ## 两处如实登记（从 `PostsScreen` 原样带来）
- *   1. 行**不可点**：帖子详情（`C-02`）是丙的页面，App 里还没有这个路由 —— ⛔ 不跳到 404；
- *   2. 删帖成功后**本地先移除**：服务端 profile 有 10s 缓存，等它过期会让用户以为没删掉。
+ *   1. 帖子整卡点进详情；删除在详情页做，列表收到通知后立刻拿掉那一行；
+ *   2. 不在列表行上放删除按钮（所有者 2026-12-24）。
  */
 
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import Trash from 'lucide-react-native/icons/trash';
 
-import { AlertDialog } from '@/components/ui/AlertDialog';
 import { EntityCard } from '@/components/ui/EntityCard';
-import { IconButton } from '@/components/ui/IconButton';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { getMe, getProfile } from '../../../../shared/api/users';
-import { deletePost } from '../../../../shared/api/posts';
 import { getMyProductReviews } from '../../../../shared/api/canteen';
 import { listMarketplaceMyItems, listMarketplaceMyWants } from '../../../../shared/api/marketplace';
 import { listMyErrands } from '../../../../shared/api/errands';
 import { toMailboxError } from '@/features/mailbox/conversations';
 import { readMarketPage, type MarketItem } from '@/features/marketplace/model';
 import { readErrandPage, type ErrandItem } from '@/features/errand/model';
+import { onPostRemoved } from '@/features/campus/postRemoved';
+import { MyPostCard } from './MyPostCard';
 import { readMyReviewPage, type MyReviewRow } from './content';
 import {
   mergePostRows,
   normalizeProfilePosts,
-  postExcerpt,
   removePostRow,
   type MyPostRow,
 } from './posts';
@@ -66,7 +63,6 @@ function MePostsPane({ active }: { active: boolean }): React.ReactElement {
   const router = useRouter();
 
   const [rows, setRows] = React.useState<readonly MyPostRow[]>([]);
-  const [pendingDelete, setPendingDelete] = React.useState<MyPostRow | null>(null);
   const myIdRef = React.useRef<number | null>(null);
   const pageRef = React.useRef(1);
   const loadedRef = React.useRef(false);
@@ -112,19 +108,8 @@ function MePostsPane({ active }: { active: boolean }): React.ReactElement {
     void load('refresh');
   }, [active, load]);
 
-  const confirmDelete = React.useCallback(async () => {
-    const target = pendingDelete;
-    setPendingDelete(null);
-    if (target === null) return;
-    // 本地先移除：服务端 profile 有 10s 缓存，等它过期会让用户以为"没删掉"
-    setRows((previous) => removePostRow(previous, target.id));
-    try {
-      await deletePost(target.id);
-    } catch {
-      // 删失败就把列表拉回来（⛔ 不静默吞掉）
-      await load('refresh');
-    }
-  }, [load, pendingDelete]);
+  // 删除在详情页做；这里立刻拿掉那一行（服务端 profile 有 10s 缓存）
+  React.useEffect(() => onPostRemoved(id => setRows(previous => removePostRow(previous, id))), []);
 
   return (
     <View style={{ flex: 1 }} testID="me-content-pane-posts">
@@ -152,38 +137,10 @@ function MePostsPane({ active }: { active: boolean }): React.ReactElement {
           endLabel: t('screen.list.end'),
         }}
         renderItem={(item) => (
-          <View
-            testID={`me-post-${item.id}`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}
-          >
-            <View style={{ flex: 1 }}>
-              {/* ⛔ 行不可点：帖子详情（C-02）是丙的页面，App 里还没有这个路由 */}
-              <EntityCard
-                domain="post"
-                title={postExcerpt(item.excerpt, t('me.posts.noText'))}
-                subtitle={t('me.posts.meta', { likes: item.likeCount, comments: item.commentCount })}
-                mediaUri={item.imageUri ?? undefined}
-              />
-            </View>
-            <IconButton
-              testID={`me-post-delete-${item.id}`}
-              Icon={Trash}
-              accessibilityLabel={t('me.posts.delete')}
-              onPress={() => setPendingDelete(item)}
-            />
+          <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
+            <MyPostCard post={item} onPress={() => router.push(`/campus/${item.id}` as never)} />
           </View>
         )}
-      />
-      <AlertDialog
-        testID="me-posts-delete-dialog"
-        visible={pendingDelete !== null}
-        variant="danger"
-        title={t('me.posts.delete.title')}
-        body={t('me.posts.delete.body')}
-        confirmLabel={t('me.posts.delete.confirm')}
-        cancelLabel={t('action.cancel')}
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={() => void confirmDelete()}
       />
     </View>
   );
@@ -196,6 +153,7 @@ function MeOwnedPane({
   kind: Exclude<MeContentKey, 'posts'>;
   active: boolean;
 }): React.ReactElement {
+  const theme = useTheme();
   const { t } = useI18n();
   const router = useRouter();
   const [rows, setRows] = React.useState<readonly ContentRow[]>([]);
@@ -280,7 +238,8 @@ function MeOwnedPane({
   return (
     <View style={{ flex: 1 }} testID={`me-content-pane-${kind}`}>
       {kind === 'marketplace' ? (
-        <SegmentedControl
+        <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+          <SegmentedControl
           testID="me-market-mode"
           value={marketMode}
           onChange={switchMarketMode}
@@ -289,6 +248,7 @@ function MeOwnedPane({
             { value: 'wants', label: t('me.content.marketplace.tabWants') },
           ]}
         />
+        </View>
       ) : null}
       <ListScreen
         testID={`me-content-${kind}`}
@@ -313,7 +273,11 @@ function MeOwnedPane({
           retryLabel: t('action.retry'),
           endLabel: t('screen.list.end'),
         }}
-        renderItem={(row) => renderOwnedContentCard(row, kind, t, router)}
+        renderItem={(row) => (
+          <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
+            {renderOwnedContentCard(row, kind, t, router)}
+          </View>
+        )}
       />
     </View>
   );

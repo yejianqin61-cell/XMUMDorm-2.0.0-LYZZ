@@ -11,6 +11,9 @@
  * 滚动位置/筛选仍写 `SecondaryTabStore`（切模块回来位置还在）。
  */
 
+import { formatWhen } from '@/shared/time';
+import { onTreeholeSearch } from './treeholeSearchRequest';
+import { onPostRemoved } from './postRemoved';
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -25,7 +28,6 @@ import { useSession } from '@/features/auth/session';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
 import { getPostList, getPostTagsList, getHotPostTags } from '../../../../shared/api/posts';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { useCampusLike } from './useCampusActions';
 import { getPostDetail, toggleLike } from '../../../../shared/api/posts';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
@@ -130,6 +132,9 @@ function TreeholeFeedSession({ testID, identity }: { testID: string; identity: s
     client.setQueryData(searchKey, { expanded, draft, query, history });
   }, [client, searchKey, expanded, draft, query, history]);
 
+  // 右上角搜索图标：这里没挂载时也记着，挂载后照样展开
+  React.useEffect(() => onTreeholeSearch(() => setExpanded(true)), []);
+
   // 打字期间不发请求：300ms 防抖后才替换结果流
   React.useEffect(() => {
     if (!expanded) return;
@@ -159,7 +164,6 @@ function TreeholeFeedSession({ testID, identity }: { testID: string; identity: s
         value={draft}
         onChangeText={setDraft}
         expanded={expanded}
-        onExpand={() => setExpanded(true)}
         onCancel={cancel}
         onSubmit={() => submit(draft)}
         placeholder={t('screen.campus.search.placeholder')}
@@ -266,6 +270,11 @@ function TreeholeFeedData({
     () => client.getQueryData<Snapshot>(key)?.scrollOffset ?? 0
   );
   const [scrollToTopSignal, setScrollToTopSignal] = React.useState(0);
+  React.useEffect(() => onPostRemoved(id => {
+    snapshot.current = { ...snapshot.current, rows: snapshot.current.rows.filter(row => Number(row.id) !== id) };
+    client.setQueryData(key, snapshot.current);
+    setRows(snapshot.current.rows);
+  }), [client, key]);
   const {
     pagination,
     dispatch,
@@ -432,7 +441,7 @@ function TreeholeFeedData({
               row={row}
               query={query || undefined}
               onOpen={() => router.push(`/campus/${row.id}` as never)}
-              timeLabel={row.created_at ? formatPostTime(row.created_at, { locale }) : ''}
+              timeLabel={row.created_at ? formatWhen(row.created_at, locale) : ''}
             />
           </Surface>
         </View>

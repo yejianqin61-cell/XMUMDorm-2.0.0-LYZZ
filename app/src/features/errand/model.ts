@@ -1,10 +1,9 @@
+import { formatWhen } from '@/shared/time';
 type Row=Record<string,unknown>;
 function record(value:unknown):Row {if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid errand data');return value as Row;}
 export type ErrandItem={id:number;title:string;reward:number;type:string;status:string;location:string;deadline:string|null;ownerId:number;ownerName:string};
 export function formatErrandDeadline(value:string|null,locale:'zh'|'en'='zh'):string|null {
- if(!value)return null;
- const date=new Date(value);if(!Number.isFinite(date.getTime()))return null;
- return new Intl.DateTimeFormat(locale==='en'?'en-GB':'zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
+ return formatWhen(value,locale,{clock:true})||null;
 }
 /** 距截止还有多久（只给待接单用）：过期 / 剩几天 / 剩几小时 / 剩几分钟；没有或无法解析时 `null` */
 export function errandTimeLeft(value:string|null,now:number):{unit:'overdue'|'days'|'hours'|'minutes';n:number}|null {

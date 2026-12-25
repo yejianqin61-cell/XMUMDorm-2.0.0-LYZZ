@@ -1,5 +1,6 @@
 import * as React from 'react';
 
+import { formatWhen } from '@/shared/time';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { Button } from '@/components/ui/Button';
 import { CommentComposer } from '@/components/ui/CommentComposer';
@@ -32,7 +33,7 @@ function positiveId(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-function readNode(value: unknown, parentId: number | null): CommentNode {
+function readNode(value: unknown, parentId: number | null, locale: 'zh' | 'en'): CommentNode {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Invalid club comment');
   }
@@ -52,24 +53,24 @@ function readNode(value: unknown, parentId: number | null): CommentNode {
     depth: parentId === null ? 0 : 1,
     author: { kind: 'named', name },
     content: row.content,
-    createdAtLabel: typeof row.created_at === 'string' ? row.created_at : '',
+    createdAtLabel: typeof row.created_at === 'string' ? formatWhen(row.created_at, locale) : '',
   };
 }
 
-function readNodes(value: unknown): CommentNode[] {
+function readNodes(value: unknown, locale: 'zh' | 'en'): CommentNode[] {
   if (!Array.isArray(value)) {
     throw new Error('Invalid club comments');
   }
   const nodes: CommentNode[] = [];
   for (const rowValue of value) {
-    const root = readNode(rowValue, null);
+    const root = readNode(rowValue, null, locale);
     nodes.push(root);
     const replies = (rowValue as RawComment).replies;
     if (replies !== undefined && !Array.isArray(replies)) {
       throw new Error('Invalid club comment replies');
     }
     for (const reply of replies ?? []) {
-      nodes.push(readNode(reply, Number(root.id)));
+      nodes.push(readNode(reply, Number(root.id), locale));
     }
   }
   return nodes;
@@ -80,7 +81,7 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
   body: React.ReactNode;
   comments: DetailComments;
 } {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const router = useRouter();
   const session = useSession();
   const login = useLoginSheet();
@@ -109,7 +110,7 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
         ? getClubActivityComments(targetId)
         : getClubPostComments(targetId));
       if (request !== epoch.current) return;
-      setNodes(readNodes(value));
+      setNodes(readNodes(value, locale));
       dispatch({ type: 'append:success', hasMore: false });
     } catch {
       if (request === epoch.current) {
@@ -118,7 +119,7 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
     } finally {
       if (request === epoch.current) locked.current.read = false;
     }
-  }, [dispatch, target, targetId]);
+  }, [dispatch, target, targetId, locale]);
 
   React.useEffect(() => {
     epoch.current += 1;
@@ -153,7 +154,7 @@ export function useClubComments(target: ClubCommentTarget, targetId: number): {
         ? createClubActivityComment(targetId, payload)
         : createClubPostComment(targetId, payload));
       if (request !== epoch.current) return;
-      const node = readNode(value, parent ? Number(parent.id) : null);
+      const node = readNode(value, parent ? Number(parent.id) : null, locale);
       setNodes((current) => current.some((item) => item.id === node.id) ? current : [...current, node]);
       if (draftRef.current === originalDraft && replyRef.current?.id === parent?.id) {
         setDraft('');

@@ -21,6 +21,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { Form, useForm, type FormLabels } from '@/components/ui/Form';
 import type { FormFieldDescriptor } from '@/components/ui/FormField';
 import { MediaPicker } from '@/components/ui/MediaPicker';
+import { Select } from '@/components/ui/Select';
+import { AcademicPicker, type AcademicOption, type AcademicValue } from './AcademicPicker';
+import { getAcademicColleges } from '../../../../shared/api/users';
 import { Screen } from '@/components/ui/Screen';
 import { useI18n } from '@/i18n';
 import { updateAvatar, updateProfileInfo } from '../../../../shared/api/users';
@@ -83,6 +86,30 @@ export function avatarUploadFile(value: unknown): AvatarUploadFile | null {
   return { uri: image.uri, name: `avatar.${extension}`, type: image.mimeType };
 }
 
+/** 资料里带学院目录身份才启用选择器；老后端返回 null。 */
+export function readAcademic(payload: unknown): AcademicValue | null {
+  const raw = payload as { academicIdentity?: { available?: unknown }; collegeId?: unknown; programmeId?: unknown } | null;
+  if (raw?.academicIdentity?.available !== true) return null;
+  return {
+    collegeId: typeof raw.collegeId === 'string' ? raw.collegeId : '',
+    programmeId: typeof raw.programmeId === 'string' ? raw.programmeId : '',
+  };
+}
+
+/** 用选择器时改交标识；⛔ 不再带旧的学院 / 专业文字（服务端按目录写名称）。 */
+export function withAcademic(body: Record<string, unknown>, value: AcademicValue | null): Record<string, unknown> {
+  if (value === null) return body;
+  const { college: _college, major: _major, ...rest } = body;
+  return value.collegeId ? { ...rest, collegeId: value.collegeId, programmeId: value.programmeId || null } : rest;
+}
+
+export function gradeOptions(current: string, now = new Date()): { value: string; label: string }[] {
+  const years = Array.from({ length: 8 }, (_, index) => String(now.getFullYear() + 1 - index));
+  // 老资料里的自由文本照常可选
+  if (current && !years.includes(current)) years.unshift(current);
+  return years.map(year => ({ value: year, label: year }));
+}
+
 export function EditProfileScreen(): React.ReactElement {
   /**
    * 资料取数复用「我的」的**同一个** query（阶段2-03）：
@@ -90,6 +117,18 @@ export function EditProfileScreen(): React.ReactElement {
    * 取数失败仍允许进空表单（原兜底），否则弱网时用户连资料都改不了。
    */
   const me = useMeProfile();
+  // 学院目录：拿得到才用选择器，否则保留文本框
+  const [colleges, setColleges] = React.useState<readonly AcademicOption[] | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const rows = (await getAcademicColleges()) as AcademicOption[];
+        if (alive) setColleges(Array.isArray(rows) ? rows : []);
+      } catch { if (alive) setColleges([]); }
+    })();
+    return () => { alive = false; };
+  }, []);
   const initial = React.useMemo(() => {
     if (me.raw !== null) return profileToFormValues(me.raw);
     return me.failed ? profileToFormValues(null) : null;
@@ -97,12 +136,14 @@ export function EditProfileScreen(): React.ReactElement {
 
   // 资料没回来就**不挂表单**：`useForm` 的初始值只在首次渲染取（`Form.tsx:292-293`），
   // 早挂会把空值当初始值 —— 用户一提交就把昵称清空。
-  if (initial === null) {
+  if (initial === null || colleges === null) {
     return <Screen testID="screen-me-edit" titleKey="me.edit.title" bottomMode="none" />;
   }
 
   return (
     <EditProfileForm
+      colleges={colleges}
+      academic={readAcademic(me.raw)}
       initial={initial}
       initialAvatarUri={me.profile?.avatarUri ?? null}
       invalidate={me.invalidate}
@@ -112,10 +153,14 @@ export function EditProfileScreen(): React.ReactElement {
 
 /** 表单本体：**只在资料就绪后挂载一次**，初始值因此是真实的（阶段2-03） */
 function EditProfileForm({
+  colleges,
+  academic,
   initial,
   initialAvatarUri,
   invalidate,
 }: {
+  colleges: readonly AcademicOption[];
+  academic: AcademicValue | null;
   initial: Record<string, unknown>;
   initialAvatarUri: string | null;
   invalidate: () => Promise<void>;
@@ -124,11 +169,12 @@ function EditProfileForm({
   const router = useRouter();
   const [avatarUri, setAvatarUri] = React.useState<string | null>(initialAvatarUri);
 
+  const usePicker = colleges.length > 0 && academic !== null;
+
   /** 头像走 `kind:'custom'`（DSL 没有媒体 kind；`render` 就是为这种字段准备的） */
   const fields = React.useMemo<readonly FormFieldDescriptor[]>(
     () => [
-      ...TEXT_FIELDS,
-      ...VISIBILITY_FIELDS,
+      // 头像放最上面
       {
         kind: 'custom',
         name: 'avatar',
@@ -147,7 +193,8 @@ function EditProfileForm({
             }}
             maxBytes={8 * 1024 * 1024}
             allowGif
-            pickLabel={t('me.edit.avatar')}
+            pickLabel={t('me.edit.changeAvatar')}
+            avatarFallback={String(initial.nickname ?? '')}
             removeLabel={t('action.clear')}
             onPick={async () => {
               const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.8 });
@@ -159,8 +206,30 @@ function EditProfileForm({
           />
         ),
       },
+      TEXT_FIELDS[0],
+      ...(usePicker
+        ? [{
+            kind: 'custom' as const,
+            name: 'academic',
+            labelKey: 'me.edit.college' as const,
+            initialValue: academic,
+            render: (api: { value: unknown; onChange: (next: unknown) => void }) => (
+              <AcademicPicker colleges={colleges} value={(api.value ?? academic) as AcademicValue} onChange={api.onChange} />
+            ),
+          }]
+        : [TEXT_FIELDS[1], TEXT_FIELDS[3]]),
+      {
+        kind: 'custom',
+        name: 'grade',
+        labelKey: 'me.edit.grade',
+        render: (api) => (
+          <Select testID="me-edit-grade" label={t('me.edit.grade')} placeholder={t('me.edit.pick')}
+            options={gradeOptions(String(initial.grade ?? ''))} value={String(api.value ?? '') || null} onChange={api.onChange} />
+        ),
+      },
+      ...VISIBILITY_FIELDS,
     ],
-    [avatarUri, t]
+    [avatarUri, t, usePicker, academic, colleges, initial.grade, initial.nickname]
   );
 
   const invalidateRef = React.useRef(invalidate);
@@ -169,9 +238,9 @@ function EditProfileForm({
   const form = useForm({
     formId: 'me:edit',
     fields,
-    initialValues: initial,
+    initialValues: usePicker ? { ...initial, academic } : initial,
     onSubmit: async (values) => {
-      await updateProfileInfo(formValuesToProfileBody(values));
+      await updateProfileInfo(withAcademic(formValuesToProfileBody(values), usePicker ? values.academic as AcademicValue : null));
       const avatar = avatarUploadFile(values.avatar);
       if (avatar) await updateAvatar(avatar);
       // 保存成功 → 显式失效资料 query（返回「我的」立即是新值，⛔ 不靠"下一页碰巧重拉"）
@@ -195,6 +264,9 @@ function EditProfileForm({
   return (
     <Form
       testID="me-edit-form"
+      titleKey="me.edit.title"
+      submitInTopBar
+      guardNavigation
       form={form}
       sections={[{ title: 'me.edit.section', fields }]}
       labels={labels}

@@ -9,6 +9,7 @@
  * ⛔ 不在这里拼 HeroUI 原语、不自己画返回按钮、不自己算 insets。
  */
 
+import { formatWhen } from '@/shared/time';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import * as React from 'react';
@@ -34,11 +35,11 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { useSession } from '@/features/auth/session';
 import type { AppError } from '@/i18n/errors';
-import { toggleLike, getPostDetail } from '../../../../shared/api/posts';
+import { emitPostRemoved } from './postRemoved';
+import { toggleLike, getPostDetail, deletePost } from '../../../../shared/api/posts';
 import { toggleConfessionFavorite, toggleConfessionLike, deleteConfession, getConfession } from '../../../../shared/api/confessions';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { asPost, asWall, errorFor, type Post } from './campusModel';
 import { useBlockUser } from '@/features/blocks/useBlockUser';
 import { useViewerId } from '@/features/blocks/useViewerId';
@@ -362,6 +363,23 @@ export function CampusDetailScreen({
     else router.replace((kind === 'wall' ? '/?tab=wall' : '/') as never);
   }, [kind, published, router]);
 
+  // 树洞自己的帖子：删除入口在详情页菜单里
+  const ownTreehole = kind !== 'wall' && Boolean(authorId && viewerId && authorId === viewerId);
+  const removeTreeholePost = React.useCallback(async (): Promise<void> => {
+    if (deleteLocked.current || !ownTreehole) return;
+    deleteLocked.current = true;
+    setDeleteOpen(false);
+    try {
+      await deletePost(Number(postId));
+      emitPostRemoved(Number(postId));
+      backToFeed();
+    } catch {
+      toast.show({ message: t('me.posts.delete.failed'), tone: 'danger' });
+    } finally {
+      deleteLocked.current = false;
+    }
+  }, [ownTreehole, postId, backToFeed, toast, t]);
+
   const block = useBlockUser(authorId, post?.author?.nickname || post?.author?.username || '', backToFeed);
 
   const removeWallPost = React.useCallback(async (): Promise<void> => {
@@ -485,7 +503,7 @@ export function CampusDetailScreen({
 
   const vm = post ? toTreeholePostViewModel(post) : null;
   const timeLabel =
-    post && post.created_at ? formatPostTime(post.created_at, { locale, absolute: true }) : '';
+    post && post.created_at ? formatWhen(post.created_at, locale, { clock: true }) : '';
 
   const likeNotice =
     actions.likeNotice === null ? null : actions.likeNotice === 'login' ? (
@@ -777,7 +795,9 @@ export function CampusDetailScreen({
                   : undefined
               }
               deleteAction={
-                kind === 'wall' && isSignedIn && postIdentity === identity && post?.is_mine
+                ownTreehole
+                  ? { label: t('screen.campus.read.delete'), onPress: () => { setMenuOpen(false); setDeleteOpen(true); } }
+                  : kind === 'wall' && isSignedIn && postIdentity === identity && post?.is_mine
                   ? {
                       label: t('screen.campus.read.delete'),
                       disabled: deleteOperation !== null || deleteError === 'login' || deleteError === 'denied',
@@ -835,7 +855,7 @@ export function CampusDetailScreen({
               confirmLabel={t('screen.campus.read.delete')}
               cancelLabel={t('action.cancel')}
               onCancel={() => setDeleteOpen(false)}
-              onConfirm={() => { void removeWallPost(); }}
+              onConfirm={() => { void (ownTreehole ? removeTreeholePost() : removeWallPost()); }}
             />
             <ReportSheet
               visible={actions.comments.report.targetId !== null}

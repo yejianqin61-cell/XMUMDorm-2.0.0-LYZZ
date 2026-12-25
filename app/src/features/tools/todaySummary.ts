@@ -1,4 +1,4 @@
-import { KL_TIME_ZONE } from '../../../../shared/config/semesters';
+import { klWallClock } from '../../../../shared/config/semesters';
 import { ALL_HOLIDAYS } from '../../../../shared/config/holidays';
 import type { TimetableMeeting } from './timetable';
 
@@ -9,9 +9,8 @@ function clockMinutes(value: string | null): number | null {
   return hour < 24 && minute < 60 && second < 60 ? hour * 60 + minute + second / 60 : null;
 }
 export function schoolClockMinutes(now: Date): number {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: KL_TIME_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(now);
-  return Number(parts.find((part) => part.type === 'hour')?.value) * 60 + Number(parts.find((part) => part.type === 'minute')?.value)
-    + Number(parts.find((part) => part.type === 'second')?.value) / 60;
+  const at = klWallClock(now);
+  return at.getUTCHours() * 60 + at.getUTCMinutes() + at.getUTCSeconds() / 60;
 }
 export function remainingTodayCourses(courses: readonly TimetableMeeting[], minutes: number): readonly TimetableMeeting[] {
   return courses.filter((course) => {

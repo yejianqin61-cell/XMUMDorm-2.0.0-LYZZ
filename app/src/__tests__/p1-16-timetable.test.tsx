@@ -325,7 +325,7 @@ describe('TC-P1-16-7A · T-02 页面', () => {
     expect(view.getByTestId('timetable-grid-hour-21')).toBeTruthy();
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('timetable-import'));
-    expect(routerState.pushed).toContain('/tools/schedule-import');
+    expect(routerState.pushed).toContainEqual({ pathname: '/system/[id]', params: { id: 'ac' } });
   });
 
   it('⛔ 课程卡点击**不假跳一个不存在的路由**（用回执说明时间与地点）', async () => {

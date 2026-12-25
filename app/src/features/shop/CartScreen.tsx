@@ -11,7 +11,8 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { IconButton } from '@/components/ui/IconButton';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { LoadingState } from '@/components/ui/LoadingState';
-import { Screen } from '@/components/ui/Screen';
+import { Card } from '@/components/ui/Card';
+import { Screen, useScreenInsets } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useSession } from '@/features/auth/session';
 import { useTheme } from '@/design-system/theme';
@@ -34,6 +35,7 @@ export function ShopCartScreen({ slug }: { slug: string }): React.ReactElement {
 function CartBody({ slug }: { slug: string }): React.ReactElement {
   const { t, locale } = useI18n();
   const theme = useTheme();
+  const { insets } = useScreenInsets();
   const router = useRouter();
   const cart = useCanteenResource<Cart>(() => createShopApi(slug).cart(), readCart, [slug]);
   const [busy, setBusy] = React.useState(false);
@@ -69,12 +71,13 @@ function CartBody({ slug }: { slug: string }): React.ReactElement {
   // 有下架或超库存的行时先处理，否则服务端会拒单
   const blocked = cart.data.lines.some((line) => line.unavailable || line.quantity > line.stock);
 
-  return <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
+  return <View style={{ flex: 1 }}>
+    <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
     {failed ? <InlineNotice testID="shop-cart-failed" tone="warning" message={t(failed === 'stock' ? 'shop.noStock' : 'shop.failed')} /> : null}
     {cart.data.lines.map((line) => {
       const name = pick(locale, line.nameZh, line.nameEn);
-      return <View key={line.id} testID={`shop-cart-line-${line.id}`} style={{ flexDirection: 'row', gap: theme.space('space_3') }}>
-        <CanteenMedia uri={line.image} name={name} />
+      return <Card key={line.id} testID={`shop-cart-line-${line.id}`} variant="outlined" padding="space_3"><View style={{ flexDirection: 'row', gap: theme.space('space_3') }}>
+        <CanteenMedia uri={line.image} name={name} style={{ width: theme.space('space_12'), height: theme.space('space_12') }} />
         <View style={{ flex: 1, minWidth: 0, gap: theme.space('space_1') }}>
           <Text role="body">{name}</Text>
           <Text role="label" colorToken="text-secondary">{money(line.priceCents)}</Text>
@@ -87,9 +90,13 @@ function CartBody({ slug }: { slug: string }): React.ReactElement {
             <Button testID={`shop-cart-remove-${line.id}`} variant="link" size="small" label={t('shop.remove')} disabled={busy} onPress={() => void change(line, 0)} />
           </View>
         </View>
-      </View>;
+      </View></Card>;
     })}
-    <Text testID="shop-cart-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(cart.data.totalCents) })}</Text>
-    <Button testID="shop-cart-checkout" label={t('shop.checkout')} fullWidth disabled={blocked || busy} onPress={() => router.push(`/shop/${slug}/checkout` as never)} />
-  </ScrollView>;
+    </ScrollView>
+    {/* 合计与结算固定在底部 */}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3'), padding: theme.space('space_4'), paddingBottom: theme.space('space_4') + insets.bottom, backgroundColor: theme.color['bg-surface'].value }}>
+      <View style={{ flex: 1 }}><Text testID="shop-cart-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(cart.data.totalCents) })}</Text></View>
+      <Button testID="shop-cart-checkout" label={t('shop.checkout')} disabled={blocked || busy} onPress={() => router.push(`/shop/${slug}/checkout` as never)} />
+    </View>
+  </View>;
 }

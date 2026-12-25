@@ -362,13 +362,11 @@ describe('TC-P1-15-4A · T-03 页面：粘贴 → 预览 → 覆盖确认', () =
 });
 
 describe('TC-P1-15-5A · 入口与接线', () => {
-  it('`T-01` 有课表导入入口（T-02 未建时也要可达）', async () => {
+  it('`T-01` 不放课表导入入口：导入只从教务 AC 读取后进（入口唯一）', async () => {
     const ToolsScreen = require('../app/(tabs)/tools').default as () => React.ReactElement;
     const view = await renderApp(withProviders(<ToolsScreen />));
-    await waitFor(() => expect(view.getByTestId('tools-schedule-import')).toBeTruthy());
-    const user = require('@testing-library/react-native').userEvent.setup();
-    await user.press(view.getByTestId('tools-schedule-import'));
-    expect(routerState.pushed[0]).toBe('/tools/schedule-import');
+    await waitFor(() => expect(view.getByTestId('tools-school-actions')).toBeTruthy());
+    expect(view.queryByTestId('tools-schedule-import')).toBeNull();
   });
 
   it('`T-05` 的读表结果带"去确认"动作（页面清单说 T-03 的父页含 T-05）', () => {

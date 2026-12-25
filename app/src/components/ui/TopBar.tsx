@@ -8,6 +8,7 @@
 import * as React from 'react';
 import { View } from 'react-native';
 import Mail from 'lucide-react-native/icons/mail';
+import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 
 import { useI18n } from '@/i18n';
 import type { MessageKey } from '@/i18n';
@@ -18,6 +19,8 @@ import { IconButton } from './IconButton';
 export type TopBarProps = {
   /** 一级 Tab 显示**格名**；进入二级后标题保持格名（骨架规范 §5） */
   titleKey: MessageKey;
+  /** 用数据当标题时（聊天对象的名字）覆盖词条 */
+  titleText?: string;
   /** 顶栏内容相对屏幕顶边的偏移（= 真实顶部 inset，由 Screen 计算） */
   headerPaddingTop: number;
   /** 是否显示旧信箱动作；仅保留给尚未迁移的显式调用。 */
@@ -25,17 +28,21 @@ export type TopBarProps = {
   /** 未读角标数（单一未读真源，客户端不本地递减） */
   unreadCount?: number;
   onMailboxPress?: () => void;
+  /** 二级页的返回动作；一级 Tab 不给 */
+  onBack?: () => void;
   /** 页面已登记的少量顶栏动作；不用于承载二级导航。 */
   rightActions?: React.ReactNode;
 };
 
 export function TopBar({
   titleKey,
+  titleText,
   headerPaddingTop,
   showMailbox = false,
   unreadCount = 0,
   onMailboxPress,
   rightActions,
+  onBack,
 }: TopBarProps): React.ReactElement {
   const theme = useTheme();
   const { t } = useI18n();
@@ -56,12 +63,15 @@ export function TopBar({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingLeft: theme.space('space_4'),
+          paddingLeft: theme.space(onBack ? 'space_1' : 'space_4'),
         }}
       >
-        <Text role="headline" emphasis="strong" colorToken="text-primary">
-          {t(titleKey)}
-        </Text>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}>
+          {onBack ? <IconButton testID="topbar-back" Icon={ArrowLeft} accessibilityLabel={t('action.back')} onPress={onBack} /> : null}
+          <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {titleText ?? t(titleKey)}
+          </Text>
+        </View>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {rightActions}
           {showMailbox ? (

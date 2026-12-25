@@ -16,6 +16,7 @@
  *   `external` 系统浏览器（**仅当该系统走 Google SSO**；当前无系统命中，为防御性分支）
  * 未知 id → 重定向回工具 Tab（⛔ 不留死路由、⛔ 不显示技术性文案）
  */
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { Linking, View } from 'react-native';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -47,7 +48,7 @@ import { clearMoodleReminders, replaceMoodleReminders } from '@/features/tools/r
 export default function SchoolSystemScreen(): React.ReactElement {
   const params = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const badge = useMailboxBadge();
 
@@ -101,7 +102,7 @@ export default function SchoolSystemScreen(): React.ReactElement {
       locked: t('tools.moodle.locked'), fileUnknown: t('tools.moodle.fileUnknown'),
       fileMetadata: (file) => t('tools.moodle.fileMetadata', { mime: file.mimeType ?? '—', size: file.size ?? '—' }),
       submissionStatus: status.submissionStatus, gradingStatus: status.gradingStatus,
-      formatTime: (value) => new Date(value).toLocaleString(),
+      formatTime: (value) => formatWhen(value, locale, { clock: true }),
     };
   }, [t]);
 

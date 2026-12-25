@@ -4,6 +4,7 @@
  * ⛔ 带业务码的 401/403（密码错误、角色不可注销）不能走会话失效逻辑，否则输错密码就被登出。
  * 能否注销查不到时不放行提交。
  */
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -19,7 +20,6 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { useSession } from '@/features/auth/session';
-import { formatDay } from './formatDay';
 import { getDeletionStatus, requestAccountDeletion } from '../../../../shared/api/users';
 
 type Blocker = { code: string; message: string };
@@ -27,7 +27,7 @@ type Check = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; elig
 type ApiError = { status?: number; body?: { code?: string; message?: string } | null };
 
 export function AccountDeletionScreen(): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const theme = useTheme();
   const router = useRouter();
   const session = useSession();
@@ -98,7 +98,7 @@ export function AccountDeletionScreen(): React.ReactElement {
     content = (
       <>
         <Text testID="deletion-done" role="headline" emphasis="strong" colorToken="text-primary">
-          {scheduledAt ? t('me.deletion.done', { date: formatDay(scheduledAt) }) : t('me.deletion.doneNoDate')}
+          {scheduledAt ? t('me.deletion.done', { date: formatWhen(scheduledAt, locale, { dateOnly: true }) }) : t('me.deletion.doneNoDate')}
         </Text>
         {paragraph(t('me.deletion.done.signedOut'))}
         <Button testID="deletion-home" label={t('me.deletion.home')} variant="primary" fullWidth onPress={() => router.replace('/(tabs)' as never)} />

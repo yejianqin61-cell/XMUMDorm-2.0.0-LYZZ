@@ -4,7 +4,7 @@ import {loadNotificationClient, type NotificationClient} from './client';
 
 export type NotificationPermission = 'granted' | 'denied' | 'undetermined' | 'unavailable';
 
-const CHANNEL_ID = 'reminders';
+export const REMINDER_CHANNEL_ID = 'reminders';
 const CHANNEL_NAME = 'Reminders';
 
 function readStatus(status: Notifications.NotificationPermissionsStatus, client: NotificationClient): NotificationPermission {
@@ -20,7 +20,7 @@ function readStatus(status: Notifications.NotificationPermissionsStatus, client:
 
 async function ensureAndroidChannel(client: NotificationClient): Promise<void> {
   if (Platform.OS !== 'android') return;
-  await client.setNotificationChannelAsync(CHANNEL_ID, {
+  await client.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
     name: CHANNEL_NAME,
     importance: client.AndroidImportance.DEFAULT,
   });

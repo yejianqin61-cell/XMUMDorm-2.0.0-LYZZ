@@ -13,9 +13,12 @@
  * ⚠️ 读会话时把 `marketplace_chat` 通知一并标已读，否则**读完了角标还在**。
  */
 
+import { ActionSheet } from '@/components/ui/ActionSheet';
+import { ChatItemStrip } from './ChatItemStrip';
+import { showsTime } from './chatTime';
+import { formatWhen } from '@/shared/time';
 import { toAppError } from '@/i18n/toAppError';
 import * as React from 'react';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { isReadByPeer } from '../../../../shared/utils/marketplaceChat';
 import { AppState, View } from 'react-native';
 import { useLocalSearchParams, useFocusEffect, router } from 'expo-router';
@@ -28,7 +31,7 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import type { AppError } from '@/i18n/errors';
 import { useI18n } from '@/i18n';
-import UserX from 'lucide-react-native/icons/user-x';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
 import { IconButton } from '@/components/ui/IconButton';
 import { useBlockUser } from '@/features/blocks/useBlockUser';
 import {
@@ -210,6 +213,9 @@ export function ChatScreen(): React.ReactElement {
   }, [dispatch, draft, threadAccessGranted, threadId]);
 
   const canSubmit = canSend(draft);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  // 「已读」只挂在最后一条对方读过的消息下面
+  const lastReadId = [...messages].reverse().find((message) => message.mine && isReadByPeer({ created_at: message.createdAt }, thread?.peerLastReadAt))?.id;
   // 屏蔽后本会话从双方列表消失 → 回到消息列表
   const block = useBlockUser(thread?.peer?.id, thread?.peer?.name ?? '', () => router.replace('/mailbox' as never));
 
@@ -217,20 +223,20 @@ export function ChatScreen(): React.ReactElement {
     <Screen
       testID="screen-chat"
       titleKey="mailbox.conversations.title"
+      titleText={thread?.peer?.name || messages.find((message) => !message.mine)?.senderName || undefined}
       bottomMode="own"
       topBarActions={
         thread?.peer ? (
-          <IconButton testID="chat-block" Icon={UserX} accessibilityLabel={t('me.block.action')} onPress={block.ask} />
+          <IconButton testID="chat-more" Icon={Ellipsis} accessibilityLabel={t('screen.campus.read.moreActions')} onPress={() => setMenuOpen(true)} />
         ) : undefined
       }
     >
       {block.dialog}
+      <ActionSheet testID="chat-menu" visible={menuOpen} actions={[{ key: 'block', label: t('me.block.action') }]} cancelLabel={t('action.cancel')}
+        onCancel={() => setMenuOpen(false)} onSelect={() => { setMenuOpen(false); block.ask(); }} />
       <View style={{ flex: 1 }}>
-        <View style={{ paddingHorizontal: theme.space('space_4'), paddingBottom: theme.space('space_2') }}>
-          <Text role="label" colorToken="text-secondary" numberOfLines={1}>
-            {thread?.itemTitle ?? t('mailbox.conversations.untitled')}
-          </Text>
-        </View>
+        {/* 在聊的商品常驻在顶部，点了回商品页 */}
+        <ChatItemStrip itemId={thread?.itemId ?? 0} title={thread?.itemTitle ?? t('mailbox.conversations.untitled')} />
 
         <ListScreen
           testID="chat-messages"
@@ -252,14 +258,13 @@ export function ChatScreen(): React.ReactElement {
             retryLabel: t('action.retry'),
             endLabel: t('screen.list.end'),
           }}
-          renderItem={(message) => (
+          renderItem={(message, index) => (
             <ChatBubble
               testID={`chat-message-${message.id}`}
               mine={message.mine}
               content={message.content}
-              senderLabel={message.mine ? undefined : message.senderName ?? undefined}
-              timeLabel={message.createdAt ? formatPostTime(message.createdAt, { locale }) : undefined}
-              read={message.mine && isReadByPeer({ created_at: message.createdAt }, thread?.peerLastReadAt)}
+              timeLabel={showsTime(messages[index - 1]?.createdAt, message.createdAt) ? formatWhen(message.createdAt, locale) : undefined}
+              read={message.id === lastReadId}
               readLabel={t('mailbox.chat.read')}
             />
           )}

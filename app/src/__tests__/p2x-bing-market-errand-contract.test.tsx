@@ -26,7 +26,7 @@ it('跑腿列表保留类型地点和截止时间用于任务卡',()=>{
  expect(row.deadline).toBe('2026-10-16T12:00:00.000Z');
 });
 it('跑腿截止时间格式化为本地可读时间，空值保持为空',()=>{
- expect(formatErrandDeadline('2026-10-16T12:00:00.000Z','zh')).toContain('2026');
+ expect(formatErrandDeadline('2026-10-16T12:00:00.000Z','zh')).toContain('10月16日');
  expect(formatErrandDeadline(null,'zh')).toBeNull();
 });
 it('跑腿列表响应包含联系方式判为契约违例，不能靠隐藏掩盖',()=>{

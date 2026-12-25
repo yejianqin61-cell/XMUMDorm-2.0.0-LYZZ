@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatWhen } from '@/shared/time';
 import { View } from 'react-native';
 import Trash2 from 'lucide-react-native/icons/trash';
 import { BottomSheet } from '@/components/ui/BottomSheet';
@@ -26,9 +27,7 @@ export function AgentHistory({ agent }: { agent: ReturnType<typeof useAgent> }):
       : agent.history.length === 0 && !agent.historyError ? <Text role="body" colorToken="text-secondary">{t('screen.agent.noHistory')}</Text>
         : agent.history.map(entry => {
           const title = entry.id === 'main' ? t('screen.agent.legacy') : entry.title === '新会话' ? t('screen.agent.new') : entry.title;
-          const date = entry.created_at > 0 ? new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-GB', {
-            timeZone: 'Asia/Kuala_Lumpur', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-          }).format(new Date(entry.created_at * 1000)) : t('screen.agent.earlier');
+          const date = entry.created_at > 0 ? formatWhen(entry.created_at * 1000, locale) : t('screen.agent.earlier');
           return <View key={entry.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Pressable testID={`agent-open-${entry.id}`} accessibilityLabel={title} disabled={agent.historyBusy} onPress={() => agent.openConversation(entry)}
               contentAlign="stretch" style={{ flex: 1, minWidth: 0, paddingVertical: theme.space('space_3'), gap: theme.space('space_1') }}>

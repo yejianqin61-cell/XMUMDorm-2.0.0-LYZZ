@@ -45,6 +45,8 @@
 | `react-native-svg` | 15.15.4 | MIT | **有** | 有 | 2026-03-18 | 否（`lucide-react-native` 的 peer） |
 | `react-native-webview` | **13.16.1** | MIT | **有**（android/ ios/ podspec） | **有** | 2026-02-27 | 否（R3 内嵌校方系统的载体；**版本由 Expo SDK 57 的 `bundledNativeModules.json` 钉死**） |
 
+另：`app/src/components/ui/BrandIcons.tsx` 内嵌了 9 个 Phosphor Icons（duotone，MIT）路径，只用于功能入口，**不是依赖**（所有者 2026-12-25 选定）。
+
 **Phase 1 第二批（P1-02：依赖准入与数据层，采集于 2026-10-02）**
 
 | 包 | 版本 | 许可证 | 含原生代码 | OTA 影响 | 该版本发布时间 | 是否强加视觉身份 |

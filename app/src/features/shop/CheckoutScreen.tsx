@@ -13,7 +13,8 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Input } from '@/components/ui/Input';
 import { LoadingState } from '@/components/ui/LoadingState';
-import { Screen } from '@/components/ui/Screen';
+import { Card } from '@/components/ui/Card';
+import { Screen, useScreenInsets } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useSession } from '@/features/auth/session';
 import { useTheme } from '@/design-system/theme';
@@ -43,6 +44,7 @@ const FIELDS: readonly { key: keyof Address; label: MessageKey; max: number }[] 
 function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   const { t, locale } = useI18n();
   const theme = useTheme();
+  const { insets } = useScreenInsets();
   const router = useRouter();
   const api = React.useMemo(() => createShopApi(slug), [slug]);
   const cart = useCanteenResource<Cart>(() => api.cart(), readCart, [slug]);
@@ -151,27 +153,36 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   const ready = (!coupon || quote !== null) && slots.some((slot) => slot.id === slotId) && methods.some((method) => method.id === methodId)
     && FIELDS.every((field) => address[field.key].trim());
 
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
+  const block = (children: React.ReactNode) => <Card variant="outlined" padding="space_4"><View style={{ gap: theme.space('space_3') }}>{children}</View></Card>;
+
+  return <View style={{ flex: 1 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
     {notice ? <InlineNotice testID="shop-checkout-notice" tone="warning" message={t(notice)} /> : null}
     {open && slots.length > 0 ? null : <InlineNotice testID="shop-checkout-closed" tone="warning" message={t('shop.closed')} />}
-    {slots.length > 0 ? <Checkbox testID="shop-slot" label={t('shop.slot')} groupLabel={t('shop.slot')}
-      options={slots.map((slot) => ({ value: String(slot.id), label: `${slot.date} ${pick(locale, slot.labelZh, slot.labelEn)}`, state: slot.id === slotId ? 'checked' : 'unchecked' }))}
-      onToggleOption={(value) => setSlotId(Number(value))} /> : null}
-    {FIELDS.map((field) => <Input key={field.key} testID={`shop-address-${field.key}`} label={t(field.label)} maxLength={field.max} required
-      value={address[field.key]} editable={!pending && !submitting}
-      onChangeText={(next) => { touched.current = true; setAddress((current) => ({ ...current, [field.key]: next })); }} />)}
-    {methods.length > 0 ? <Checkbox testID="shop-method" label={t('shop.method')} groupLabel={t('shop.method')}
-      options={methods.map((method) => ({ value: method.id, label: pick(locale, method.nameZh, method.nameEn), state: method.id === methodId ? 'checked' : 'unchecked' }))}
-      onToggleOption={setMethodId} /> : <InlineNotice testID="shop-no-method" tone="warning" message={t('shop.noMethod')} />}
-    <View style={{ gap: theme.space('space_2') }}>
-      {coupons ? <>
-        <Input testID="shop-coupon" label={t('shop.coupon')} value={code} maxLength={24} editable={!pending && !submitting} onChangeText={setCode} />
-        <Button testID="shop-coupon-apply" variant="secondary" loading={quoting} disabled={!coupon || slotId === null || Boolean(pending)} label={t('shop.couponApply')} onPress={() => void apply()} />
-      </> : null}
+    {/* 配送 */}
+    {block(<>
+      {slots.length > 0 ? <Checkbox testID="shop-slot" label={t('shop.slot')} groupLabel={t('shop.slot')}
+        options={slots.map((slot) => ({ value: String(slot.id), label: `${slot.date} ${pick(locale, slot.labelZh, slot.labelEn)}`, state: slot.id === slotId ? 'checked' : 'unchecked' }))}
+        onToggleOption={(value) => setSlotId(Number(value))} /> : null}
+      {FIELDS.map((field) => <Input key={field.key} testID={`shop-address-${field.key}`} label={t(field.label)} maxLength={field.max} required
+        value={address[field.key]} editable={!pending && !submitting}
+        onChangeText={(next) => { touched.current = true; setAddress((current) => ({ ...current, [field.key]: next })); }} />)}
+    </>)}
+    {/* 优惠 */}
+    {coupons ? block(<>
+      <Input testID="shop-coupon" label={t('shop.coupon')} value={code} maxLength={24} editable={!pending && !submitting} onChangeText={setCode} />
+      <Button testID="shop-coupon-apply" variant="secondary" loading={quoting} disabled={!coupon || slotId === null || Boolean(pending)} label={t('shop.couponApply')} onPress={() => void apply()} />
       {quote ? <Text testID="shop-discount" role="label" colorToken="text-secondary">{t('shop.discount', { subtotal: money(quote.subtotalCents), discount: money(quote.discountCents) })}</Text> : null}
-      <Text testID="shop-checkout-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(quote?.totalCents ?? cart.data.totalCents) })}</Text>
-      <Button testID="shop-submit" fullWidth loading={submitting} disabled={!pending && !ready}
+    </>) : null}
+    {/* 付款（截图在下单后的订单详情页上传） */}
+    {block(methods.length > 0 ? <Checkbox testID="shop-method" label={t('shop.method')} groupLabel={t('shop.method')}
+      options={methods.map((method) => ({ value: method.id, label: pick(locale, method.nameZh, method.nameEn), state: method.id === methodId ? 'checked' : 'unchecked' }))}
+      onToggleOption={setMethodId} /> : <InlineNotice testID="shop-no-method" tone="warning" message={t('shop.noMethod')} />)}
+    </ScrollView>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3'), padding: theme.space('space_4'), paddingBottom: theme.space('space_4') + insets.bottom, backgroundColor: theme.color['bg-surface'].value }}>
+      <View style={{ flex: 1 }}><Text testID="shop-checkout-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(quote?.totalCents ?? cart.data.totalCents) })}</Text></View>
+      <Button testID="shop-submit" loading={submitting} disabled={!pending && !ready}
         label={t(pending ? 'action.retry' : 'shop.submit')} onPress={() => void submit()} />
     </View>
-  </ScrollView>;
+  </View>;
 }

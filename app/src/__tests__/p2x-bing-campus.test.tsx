@@ -8,6 +8,7 @@
  * 这里只测**用户可见行为**。
  */
 
+import { requestTreeholeSearch } from '@/features/campus/treeholeSearchRequest';
 import * as React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 
@@ -362,7 +363,7 @@ describe('树洞搜索（就地展开）', () => {
     list.mockResolvedValue({ list: [{ id: 7, title: '自习', content: '组队自习' }], hasMore: false });
     const view = await renderApp(<TreeholeFeed />);
     expect(view.queryByTestId('campus-search-field')).toBeNull();
-    await fireEvent.press(view.getByTestId('campus-search-toggle'));
+    await act(async () => requestTreeholeSearch());
     expect(view.getByTestId('campus-search-field')).toBeTruthy();
     await fireEvent.changeText(view.getByTestId('campus-search-field-input'), '自习');
     await waitFor(
@@ -376,7 +377,7 @@ describe('树洞搜索（就地展开）', () => {
   it('取消展开会清空关键词并回到普通流（缓存优先）', async () => {
     list.mockResolvedValue({ list: [{ id: 7, content: '普通正文' }], hasMore: false });
     const view = await renderApp(<TreeholeFeed />);
-    await fireEvent.press(view.getByTestId('campus-search-toggle'));
+    await act(async () => requestTreeholeSearch());
     await fireEvent.changeText(view.getByTestId('campus-search-field-input'), '自习');
     await waitFor(
       () => expect(list).toHaveBeenLastCalledWith({ page: 1, pageSize: 10, q: '自习' }),
@@ -397,7 +398,7 @@ describe('树洞搜索（就地展开）', () => {
       )
     );
     const view = await renderApp(<TreeholeFeed />);
-    await fireEvent.press(view.getByTestId('campus-search-toggle'));
+    await act(async () => requestTreeholeSearch());
     await fireEvent.changeText(view.getByTestId('campus-search-field-input'), '不存在');
     await waitFor(() => expect(view.getByText('无匹配帖子，试试其他词')).toBeTruthy(), {
       timeout: 3000,
@@ -1531,7 +1532,7 @@ describe('列表状态闭环 L-2 返回与分页', () => {
     const view = await renderApp(<RoundTrip><TreeholeFeed /></RoundTrip>);
     await waitFor(() => expect(view.getByText('普通流')).toBeTruthy());
     await act(async () => mockListProps.onScrollOffset?.(180));
-    await fireEvent.press(view.getByTestId('campus-search-toggle'));
+    await act(async () => requestTreeholeSearch());
     await fireEvent.changeText(view.getByTestId('campus-search-field-input'), '自习');
     await waitFor(() => expect(view.getByText('搜索第1篇')).toBeTruthy(), { timeout: 3000 });
     await act(async () => mockListProps.onEndReached());
@@ -1569,7 +1570,7 @@ describe('列表状态闭环 L-2 返回与分页', () => {
     }
     const view = await renderApp(<ReadingFlow />);
     await waitFor(() => expect(view.getByText('普通流')).toBeTruthy());
-    await fireEvent.press(view.getByTestId('campus-search-toggle'));
+    await act(async () => requestTreeholeSearch());
     await fireEvent.changeText(view.getByTestId('campus-search-field-input'), '自习');
     await waitFor(() => expect(view.getByTestId('treehole-content-8')).toBeTruthy(), { timeout: 3000 });
     await act(async () => mockListProps.onEndReached());

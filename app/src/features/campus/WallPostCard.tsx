@@ -9,10 +9,10 @@
  * ⛔ 示例帖不绑定 `onPress`，避免跳到并不存在的详情。
  */
 
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 
 import { useI18n } from '@/i18n';
-import { formatPostTime } from '../../../../shared/utils/formatTime';
 import { WallCardShell } from './WallCardShell';
 import { WallFreePostBody } from './WallFreePostBody';
 import { WallRecruitPostBody } from './WallRecruitPostBody';
@@ -36,7 +36,7 @@ export function WallPostCard({
   full?: boolean;
 }): React.ReactElement {
   const { t, locale } = useI18n();
-  const timeLabel = post.createdAt ? formatPostTime(post.createdAt, { locale }) : '';
+  const timeLabel = post.createdAt ? formatWhen(post.createdAt, locale) : '';
   const posterStyle = wallPosterStyle(post.id, post.posterStyle, post.posterTemplateId);
   const palette = wallPaletteTokens(post.kind === 'recruit' ? 'oat' : posterStyle.colorId);
   const summary =

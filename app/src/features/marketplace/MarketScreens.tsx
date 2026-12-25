@@ -1,3 +1,7 @@
+import { formatWhen } from '@/shared/time';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
+import { IconButton } from '@/components/ui/IconButton';
+import { ActionSheet } from '@/components/ui/ActionSheet';
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import { resumeIfOff } from '@/features/auth/resumeIfOff';
@@ -113,7 +117,7 @@ function MarketFeed({filters,header,onClear}:{filters:Filters;header:React.React
 type Detail=ReturnType<typeof readMarketDetail>;
 function safeCount(value:unknown):number|null{return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;}
 export function MarketDetailScreen({published=false,itemId}:{published?:boolean;itemId:string}):React.ReactElement {
- const {t}=useI18n();const theme=useTheme();const router=useRouter();const session=useSession();const toast=useToast();const [item,setItem]=React.useState<Detail|null>(null),[count,setCount]=React.useState<number|null>(null);
+ const {t,locale}=useI18n();const theme=useTheme();const router=useRouter();const session=useSession();const toast=useToast();const [item,setItem]=React.useState<Detail|null>(null),[count,setCount]=React.useState<number|null>(null);
  const [social,setSocial]=React.useState<MarketSocial>(()=>readMarketSocial(null));
  const [loading,setLoading]=React.useState(true),[error,setError]=React.useState<AppError|null>(null),[busy,setBusy]=React.useState(false),[notice,setNotice]=React.useState<'login'|'denied'|'failed'|null>(null);
  const [reportOpen,setReportOpen]=React.useState(false),[reportReason,setReportReason]=React.useState<string|null>(null),[reportDetail,setReportDetail]=React.useState('');
@@ -134,6 +138,7 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
   }catch(failure){if(request!==epoch.current)return;uncertain.current=true;const auth=classifyAuthFailure(failure);if(isSessionInvalid(auth))await session.handleAuthFailure(failure);if(request===epoch.current)setNotice(isSessionInvalid(auth)?'login':auth==='sanctioned'?'denied':'failed');}
   finally{if(request===epoch.current){lock.current=false;setBusy(false);}}
  };
+ const [menuOpen,setMenuOpen]=React.useState(false);
  const viewerId=useViewerId(session.isSignedIn);
  const canBlock=!!(item?.sellerId&&viewerId&&item.sellerId!==viewerId);
  const block=useBlockUser(item?.sellerId,item?.sellerName??'',()=>router.replace('/market' as never));
@@ -153,18 +158,41 @@ export function MarketDetailScreen({published=false,itemId}:{published?:boolean;
   action={report.state==='login'?{label:t('screen.market.login'),onPress:()=>{setReportOpen(false);router.push('/login');}}:undefined}
   labels={{title:t('screen.campus.read.report'),reason:t('screen.campus.report.reason'),detail:t('screen.campus.report.detail'),submit:t('screen.campus.read.report'),cancel:t('action.cancel')}}/>;
  const opened=sharedFor(`market-${itemId}`),heroImages=item?item.images:loading?opened.uris:[];
- return <DetailScreen testID="market-detail" title={item?.title??t('screen.market.detail')} author={{kind:'named',name:item?.sellerName??t('screen.market.seller')}} onReport={item&&report.state!=='success'?()=>setReportOpen(true):undefined} onBlock={canBlock?{label:t('me.block.action'),onPress:block.ask}:undefined} interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
+ const menuActions=[...(item&&report.state!=='success'?[{key:'report',label:t('screen.campus.read.report')}]:[]),...(canBlock?[{key:'block',label:t('me.block.action')}]:[])];
+ return <DetailScreen testID="market-detail" title={item?.title??t('screen.market.detail')} author={{kind:'named',name:item?.sellerName??t('screen.market.seller')}} headingHidden={Boolean(item)} hideActions interactions={{}} onBack={back} onRetry={()=>void load()} state={loading?'loading':error?.kind==='content'?'empty':error?'error':item?'content':'empty'} error={error}
+  topBar={menuActions.length&&!item?.canEdit?<IconButton testID="market-more" Icon={Ellipsis} accessibilityLabel={t('screen.campus.read.moreActions')} onPress={()=>setMenuOpen(true)}/>:undefined}
   empty={{kind:'noResult',title:t('screen.market.unavailable'),actionLabel:t('screen.market.back'),onAction:back}}
   hero={heroImages.length?<MediaCarousel zoomable sharedTag={`market-${itemId}`} testID="market-media" uris={heroImages} alt={heroImages.map(()=>item?.title??opened.name)} pageLabel={(i,n)=>`${i} / ${n}`}/>:undefined}
-  body={item?<><View testID="market-detail-summary"><Text role="headline" emphasis="strong">{`RM ${item.price.toFixed(2)}`}</Text><Text role="label" colorToken="text-secondary">{t(item.status==='sold'?'screen.market.sold':'screen.market.on_sale')}</Text></View><Text role="body">{item.description}</Text>
-   <SellerCard name={item.sellerName??'—'} social={social}/>
-   <MarketComments key={`comments-${item.id}`} itemId={item.id}/>{block.dialog}{reportPanel}{login.sheet}</>:null}
+  body={item?<>
+   <View testID="market-detail-summary" style={{gap:theme.space('space_2')}}>
+    <View style={{flexDirection:'row',alignItems:'center',gap:theme.space('space_2')}}>
+     <Text role="title" emphasis="strong" colorToken="text-brand">{`RM ${item.price.toFixed(2)}`}</Text>
+     <Badge text={t(item.status==='sold'?'screen.market.sold':'screen.market.on_sale')} tone={item.status==='sold'?'neutral':'accent'}/>
+    </View>
+    <Text role="headline" emphasis="strong">{item.title}</Text>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:theme.space('space_2')}}>
+     {[item.deliveryMethod==='pickup'?t('publish.bing.pickup'):item.deliveryMethod==='deliver'?t('publish.bing.deliver'):'',item.dormArea??'',...item.tags].filter(Boolean).map((chip,index)=><Badge key={`${chip}:${index}`} text={chip} tone="neutral"/>)}
+    </View>
+    <Text role="body">{item.description}</Text>
+    {item.createdAt?<Text role="caption" colorToken="text-muted">{t('screen.market.postedAt',{time:formatWhen(item.createdAt,locale)})}</Text>:null}
+   </View>
+   <SellerCard name={item.sellerName??'—'} social={social} onPress={item.sellerId?()=>router.push(`/users/${item.sellerId}` as never):undefined}/>
+   <MarketComments key={`comments-${item.id}`} itemId={item.id}/>{block.dialog}{reportPanel}{login.sheet}
+   <ActionSheet testID="market-menu" visible={menuOpen} actions={menuActions} cancelLabel={t('action.cancel')} onCancel={()=>setMenuOpen(false)}
+    onSelect={key=>{setMenuOpen(false);if(key==='report')setReportOpen(true);else block.ask();}}/>
+  </>:null}
   footer={item?<View testID="market-transaction-actions" style={{gap:theme.space('space_2'),paddingVertical:theme.space('space_2'),paddingHorizontal:theme.space('space_4')}}>
    {notice==='login'?<Button variant="link" label={t('screen.market.login')} onPress={()=>router.push('/login')}/>:notice?<Text role="body">{t(notice==='denied'?'screen.market.denied':'screen.market.failed')}</Text>:null}
    {item.canEdit?null:contact.composer}
-   <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:theme.space('space_2')}}><MarketLike key={item.id} itemId={item.id} social={social}/>{item.canEdit?null:contact.button}<View style={{flex:1}}/>
-   {item.canEdit?<Button testID="market-edit" variant="secondary" disabled={busy} label={t('screen.market.edit')} onPress={()=>router.push(`/market/${item.id}/edit` as never)}/>:null}
-   {item.canMarkSold?<Button testID="market-mark-sold" disabled={busy} label={t('screen.market.markSold')} onPress={()=>void markSold()}/>:null}
-   <Button testID="market-want" variant={item.canEdit?'secondary':'primary'} disabled={busy} label={`${t(item.want?'screen.market.wanted':'screen.market.want')} · ${count??'—'}`} onPress={()=>void toggle()}/></View></View>:undefined}
+   <View style={{flexDirection:'row',alignItems:'center',gap:theme.space('space_2')}}>
+    {item.canEdit?<>
+     <View style={{flex:1}}><Button testID="market-edit" variant="secondary" fullWidth disabled={busy} label={t('screen.market.edit')} onPress={()=>router.push(`/market/${item.id}/edit` as never)}/></View>
+     {item.canMarkSold?<View style={{flex:1}}><Button testID="market-mark-sold" fullWidth disabled={busy} label={t('screen.market.markSold')} onPress={()=>void markSold()}/></View>:null}
+    </>:<>
+     <MarketLike key={item.id} itemId={item.id} social={social}/>
+     <View style={{flex:1}}><Button testID="market-want" variant="secondary" fullWidth disabled={busy} label={`${t(item.want?'screen.market.wanted':'screen.market.want')} · ${count??'—'}`} onPress={()=>void toggle()}/></View>
+     <View style={{flex:1}}>{contact.button}</View>
+    </>}
+   </View></View>:undefined}
   labels={{back:t('action.back'),like:t('screen.campus.read.like'),favorite:t('action.save'),comment:t('screen.campus.read.comments'),report:t('screen.campus.read.report'),countPlaceholder:'—',anonymous:t('screen.campus.read.anonymous'),comments:{anonymous:t('screen.campus.read.anonymous'),deleteLabel:t('screen.campus.read.delete'),replyLabel:t('screen.campus.read.reply'),likeLabel:t('screen.campus.read.like'),moreReplies:n=>String(n),collapse:t('screen.campus.read.collapse')},commentsEnd:t('screen.campus.read.end'),commentsRetry:t('action.retry')}}/>;
 }

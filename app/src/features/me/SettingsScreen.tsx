@@ -13,14 +13,17 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
+import { Card } from '@/components/ui/Card';
 import { ListItem } from '@/components/ui/ListItem';
 import { Screen } from '@/components/ui/Screen';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { useTheme } from '@/design-system/theme';
-import { useI18n, type Locale } from '@/i18n';
+import { useI18n, type Locale, type MessageKey } from '@/i18n';
+import { SchoolLoginRows } from '@/features/tools/SchoolLoginRows';
 import { PushSettingRow } from '@/features/push/PushSetting';
 import { PushMuteRows } from '@/features/push/PushMuteRows';
+import { pushSupported } from '@/features/push/registration';
 import { NotificationSettingsSection } from '@/features/notifications/NotificationSettingsSection';
 import { useSession } from '@/features/auth/session';
 import { ME_ENTRIES, visibleEntries } from './profile';
@@ -38,11 +41,16 @@ export function SettingsScreen(): React.ReactElement {
    * 前者由顶栏齿轮承担，后者提升为主页 Tab）—— 所以这里不再需要过滤。
    */
   const entries = visibleEntries(ME_ENTRIES);
+  const group = (title: MessageKey, rows: React.ReactNode) => (
+    <View style={{ gap: theme.space('space_2') }}>
+      <SectionHeader title={t(title)} />
+      <Card variant="outlined" padding="none">{rows}</Card>
+    </View>
+  );
   return (
-    <Screen testID="screen-me-settings" titleKey="me.settings.title" bottomMode="none">
-      <View style={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
-        <SectionHeader title={t('me.settings.language')} />
-        <SegmentedControl
+    <Screen testID="screen-me-settings" titleKey="me.settings.title" bottomMode="none" scroll>
+      <View style={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
+        {group('me.settings.language', <SegmentedControl
           testID="settings-locale"
           options={LOCALES.map((value) => ({
             value,
@@ -50,33 +58,29 @@ export function SettingsScreen(): React.ReactElement {
           }))}
           value={locale}
           onChange={(next) => setLocale(next as Locale)}
-        />
+        />)}
 
-        <NotificationSettingsSection />
-        <PushSettingRow />
-        <PushMuteRows />
+        {/* 通知只有一个总开关；游客或系统不支持推送时，保留本机提醒的授权入口 */}
+        {session.isSignedIn && pushSupported()
+          ? group('me.settings.notifications', <PushSettingRow>
+              <View style={{ paddingHorizontal: theme.space('space_4') }}><PushMuteRows /></View>
+            </PushSettingRow>)
+          : <NotificationSettingsSection />}
 
-        {session.isSignedIn ? <>
-        <SectionHeader title={t('me.settings.account')} />
-        <ListItem testID="settings-blocks" title={t('me.block.list.title')} variant="nav" onPress={() => router.push('/me/blocks' as never)} />
-        <ListItem testID="settings-delete-account" title={t('me.deletion.title')} variant="nav" onPress={() => router.push('/me/delete-account' as never)} />
-        <ListItem testID="settings-logout" title={t('auth.logout')} variant="action" onPress={() => void session.logout()} />
-        </> : null}
+        {group('me.settings.schoolLogins', <SchoolLoginRows />)}
 
-        {entries.length > 0 ? (
-          <>
-            <SectionHeader title={t('me.settings.more')} />
-            {entries.map((entry) => (
-              <ListItem
-                key={entry.key}
-                testID={`settings-entry-${entry.key}`}
-                title={t(entry.labelKey)}
-                variant="nav"
-                onPress={() => router.push(entry.route as never)}
-              />
-            ))}
-          </>
-        ) : null}
+        {session.isSignedIn ? group('me.settings.account', <>
+          <ListItem testID="settings-blocks" title={t('me.block.list.title')} variant="nav" onPress={() => router.push('/me/blocks' as never)} />
+          <ListItem testID="settings-delete-account" title={t('me.deletion.title')} variant="nav" onPress={() => router.push('/me/delete-account' as never)} />
+        </>) : null}
+
+        {entries.length > 0 ? group('me.settings.more', <>
+          {entries.map((entry) => (
+            <ListItem key={entry.key} testID={`settings-entry-${entry.key}`} title={t(entry.labelKey)}
+              variant="nav" onPress={() => router.push(entry.route as never)} />
+          ))}
+          {session.isSignedIn ? <ListItem testID="settings-logout" title={t('auth.logout')} variant="action" onPress={() => void session.logout()} /> : null}
+        </>) : null}
       </View>
     </Screen>
   );

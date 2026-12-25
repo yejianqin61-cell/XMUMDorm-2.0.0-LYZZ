@@ -56,6 +56,7 @@ export function TreeholeTagFilter({
   return (
     <FilterChips
       testID={testID}
+      appearance="text"
       itemTestIDPrefix={`${testID}-chip`}
       options={options}
       selected={[selectedTagId === null ? TREEHOLE_TAG_ALL : String(selectedTagId)]}

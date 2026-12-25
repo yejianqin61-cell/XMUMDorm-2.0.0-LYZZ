@@ -26,7 +26,7 @@ it('列表顶部横滑未结束的活动，社团行带最近动态时间', asyn
 
   await waitFor(() => expect(view.getByTestId('club-recent-1')).toBeTruthy());
   expect(view.queryByTestId('club-recent-2')).toBeNull();
-  expect(view.getByText(/2 天前有动态/)).toBeTruthy();
+  expect(view.getByText(/日有动态/)).toBeTruthy();
   await userEvent.setup().press(view.getByTestId('club-recent-1'));
   expect(routerState.pushed).toEqual(['/clubs/activity/1']);
 });

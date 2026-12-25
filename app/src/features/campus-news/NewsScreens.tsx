@@ -7,10 +7,12 @@ import { Image } from 'expo-image';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
+import { Card } from '@/components/ui/Card';
+import { MarkdownReader } from '@/components/ui/MarkdownReader';
+import { Surface } from '@/components/ui/Surface';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FeatureScreen } from '@/components/ui/FeatureScreen';
-import { ListItem } from '@/components/ui/ListItem';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Text } from '@/components/ui/Text';
@@ -18,6 +20,7 @@ import { TopTabStrip } from '@/components/ui/TopTabStrip';
 import { useTheme } from '@/design-system/theme';
 import type { SecondaryTabDefinition } from '@/features/navigation/secondaryTabs';
 import { useI18n, type MessageKey } from '@/i18n';
+import { formatWhen } from '@/shared/time';
 import type { AppError } from '@/i18n/errors';
 import { toAppError } from '@/i18n/toAppError';
 import { getCampusNews, listCampusNews } from '../../../../shared/api/campusNews';
@@ -35,11 +38,19 @@ const TABS: SecondaryTabDefinition[] = [
   ...Object.entries(CATEGORY_KEYS).map(([key, labelKey]) => ({ key, labelKey })),
 ];
 
-const dateOf = (news: News) => (news.publishedAt || news.createdAt || '').slice(0, 10);
+const whenOf = (news: News, locale: 'zh' | 'en') => formatWhen(news.publishedAt || news.createdAt, locale);
 
-/** 正文里的网址单独做成按钮（正文文字本身不可点）。 */
-export function linksIn(content: string): string[] {
-  return Array.from(new Set(content.match(/https?:\/\/[^\s<>()[\]"']+/g) ?? [])).slice(0, 10);
+/** 邮件原文当纯文字排版：转义 Markdown 记号，只把网址变成可点链接。 */
+export function newsMarkdown(content: string): string {
+  return content
+    .split(/(https?:\/\/[^\s<>()[\]"']+)/g)
+    .map((part, index) => (index % 2 ? `[${part}](${part})` : part.replace(/([\\`*_#>+\-|~[\]])/g, '\\$1')))
+    .join('');
+}
+
+function Tag({ category }: { category: string }): React.ReactElement | null {
+  const { t } = useI18n();
+  return CATEGORY_KEYS[category] ? <Badge text={t(CATEGORY_KEYS[category])} tone="neutral" /> : null;
 }
 
 export function NewsListScreen(): React.ReactElement {
@@ -53,7 +64,8 @@ export function NewsListScreen(): React.ReactElement {
 }
 
 function NewsList({ category }: { category: string }): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const theme = useTheme();
   const router = useRouter();
   const [rows, setRows] = React.useState<readonly News[]>([]);
   const { pagination, dispatch } = useListPagination({ scope: { primaryTab: 'square', secondaryTab: `news-${category}` }, initial: { hasMore: true } });
@@ -89,15 +101,24 @@ function NewsList({ category }: { category: string }): React.ReactElement {
       labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
         empty: { kind: 'noResult', title: t('news.empty'), actionLabel: t('action.retry'), onAction: refresh } }}
       renderItem={row => (
-        <ListItem testID={`news-row-${row.id}`} title={row.title}
-          subtitle={[CATEGORY_KEYS[row.category] ? t(CATEGORY_KEYS[row.category]) : '', dateOf(row)].filter(Boolean).join(' · ')}
-          onPress={() => router.push(`/news/${row.id}` as never)} />
+        <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
+          <Card testID={`news-row-${row.id}`} variant="interactive" padding="space_4" accessibilityLabel={row.title} onPress={() => router.push(`/news/${row.id}` as never)}>
+            <View style={{ gap: theme.space('space_2') }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
+                <Tag category={row.category} />
+                <Text role="caption" colorToken="text-muted">{whenOf(row, locale)}</Text>
+              </View>
+              <Text role="body" emphasis="strong" colorToken="text-primary" numberOfLines={2}>{row.title}</Text>
+              <Text role="caption" colorToken="text-secondary" numberOfLines={2}>{row.content.replace(/\s+/g, ' ')}</Text>
+            </View>
+          </Card>
+        </View>
       )} />
   );
 }
 
 export function NewsDetailScreen({ newsId }: { newsId: string }): React.ReactElement {
-  const { t } = useI18n();
+  const { locale } = useI18n();
   const router = useRouter();
   const theme = useTheme();
   const [news, setNews] = React.useState<News | null>(null);
@@ -126,21 +147,19 @@ export function NewsDetailScreen({ newsId }: { newsId: string }): React.ReactEle
         : !news ? <LoadingState testID="news-detail-loading" />
           : (
             <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
-              <Text role="headline">{news.title}</Text>
-              <Text role="caption" colorToken="text-secondary">
-                {[CATEGORY_KEYS[news.category] ? t(CATEGORY_KEYS[news.category]) : '', dateOf(news)].filter(Boolean).join(' · ')}
-              </Text>
-              {(news.images ?? []).map(image => (
-                <Image key={image.id} source={{ uri: getUploadUrl(image.url) }} contentFit="contain" accessibilityLabel={news.title}
-                  style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius('radius_large') }} />
-              ))}
-              <Text role="body">{news.content}</Text>
-              <View style={{ gap: theme.space('space_2'), alignItems: 'flex-start' }}>
-                {linksIn(news.content).map((url, index) => (
-                  <Button key={url} testID={`news-link-${index}`} variant="link" size="small" label={new URL(url).hostname}
-                    onPress={() => void WebBrowser.openBrowserAsync(url)} />
+              <Surface testID="news-paper" rounded="radius_large" padding="space_4" style={{ gap: theme.space('space_3') }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
+                  <Tag category={news.category} />
+                  <Text role="caption" colorToken="text-muted">{whenOf(news, locale)}</Text>
+                </View>
+                <Text role="headline" emphasis="strong">{news.title}</Text>
+                {(news.images ?? []).map(image => (
+                  <Image key={image.id} source={{ uri: getUploadUrl(image.url) }} contentFit="contain" accessibilityLabel={news.title}
+                    style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: theme.radius('radius_large') }} />
                 ))}
-              </View>
+                <MarkdownReader testID="news-body" content={newsMarkdown(news.content)}
+                  onLinkPress={(url: string) => { void WebBrowser.openBrowserAsync(url); return false; }} />
+              </Surface>
             </ScrollView>
           )}
     </FeatureScreen>

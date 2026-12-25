@@ -3,11 +3,10 @@
  * 布局见 docs/archive/app/task/login-curve-ui/00-实施计划.md。
  */
 
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import Mail from 'lucide-react-native/icons/mail';
-import Lock from 'lucide-react-native/icons/lock';
 import Eye from 'lucide-react-native/icons/eye';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 
@@ -18,12 +17,10 @@ import { Button } from '@/components/ui/Button';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Input } from '@/components/ui/Input';
-import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { useSession } from '@/features/auth/session';
 import { takeAfterLogin } from '@/features/auth/afterLogin';
 import { LoginLayout } from '@/features/auth/LoginLayout';
-import { formatDay } from '@/features/me/formatDay';
 import { restoreAccount } from '../../../shared/api/auth';
 
 export default function LoginScreen(): React.ReactElement {
@@ -37,7 +34,7 @@ export default function LoginScreen(): React.ReactElement {
 
 function LoginContent(): React.ReactElement {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const inputAccessibilityCopy = {
     required: t('form.required'),
     separator: t('form.labelSeparator'),
@@ -118,7 +115,7 @@ function LoginContent(): React.ReactElement {
         <InlineNotice
           testID="login-pending-deletion"
           tone="warning"
-          message={t('auth.pendingDeletion', { date: formatDay(pendingDeletionAt) })}
+          message={t('auth.pendingDeletion', { date: formatWhen(pendingDeletionAt, locale, { dateOnly: true }) })}
           actionLabel={t('auth.restore')}
           onAction={() => void restore()}
         />
@@ -133,7 +130,7 @@ function LoginContent(): React.ReactElement {
         />
       ) : null}
 
-      <View style={{ gap: theme.space('space_8') }}>
+      <View style={{ gap: theme.space('space_4') }}>
         <Input
           testID="login-identifier"
           label={t('auth.identifier')}
@@ -141,9 +138,6 @@ function LoginContent(): React.ReactElement {
           value={identifier}
           onChangeText={setIdentifier}
           kind="email"
-          appearance="underline"
-          labelPlacement="inline"
-          prefix={<Icon source={Mail} size="body" tint="secondary" />}
           errorText={identifierError}
           required
         />
@@ -154,9 +148,7 @@ function LoginContent(): React.ReactElement {
           value={password}
           onChangeText={setPassword}
           kind={showPassword ? 'text' : 'password'}
-          appearance="underline"
-          labelPlacement="inline"
-          prefix={<Icon source={Lock} size="body" tint="secondary" />}
+          autoCapitalize="none"
           suffix={
             <IconButton
               testID="login-toggle-password"
