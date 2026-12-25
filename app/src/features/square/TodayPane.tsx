@@ -13,7 +13,7 @@
 
 import { useTabBarScroll } from '@/features/navigation/tabBarState';
 import * as React from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -30,7 +30,7 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n, type Translate } from '@/i18n';
 import { formatClockTime } from '@/features/me/dashboard';
 import type { TimetableMeeting } from '@/features/tools/timetable';
-import { useSquarePaneScroll } from './SquarePaneScroll';
+import { PaneScrollView, useSquarePaneScroll } from './SquarePaneScroll';
 import { SquareModuleEntries } from './SquareModuleEntries';
 import { NewsCard } from '@/features/campus-news/NewsCard';
 import { HotPostCard } from './HotPostCard';
@@ -122,21 +122,17 @@ export function TodayPane(): React.ReactElement {
   };
 
   return (
-    <ScrollView
+    <PaneScrollView
       testID="today-pane"
-      onScroll={(event) => {
-        paneScroll?.reportOffset(event.nativeEvent.contentOffset.y);
-        tabBar.onScrollOffset(event.nativeEvent.contentOffset.y);
-      }}
-      onScrollBeginDrag={() => paneScroll?.beginDrag()}
-      onScrollEndDrag={(event) => paneScroll?.endDrag(event.nativeEvent.contentOffset.y)}
+      onScroll={(event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y)}
       scrollEventThrottle={16}
       nestedScrollEnabled
       contentInsetAdjustmentBehavior="never"
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{
         padding: theme.space('space_4'),
-        paddingBottom: theme.space('space_8') + tabBar.clearance + (paneScroll?.bottomInset ?? 0),
+        paddingBottom: theme.space('space_8') + tabBar.clearance,
+        paddingTop: theme.space('space_4') + (paneScroll?.topInset ?? 0),
         gap: theme.space('space_6'),
       }}
     >
@@ -246,6 +242,6 @@ export function TodayPane(): React.ReactElement {
       <SquareModuleEntries />
       <NewsCard />
       <HotPostCard />
-    </ScrollView>
+    </PaneScrollView>
   );
 }

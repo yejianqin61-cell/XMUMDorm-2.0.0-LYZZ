@@ -16,7 +16,7 @@
  */
 
 import * as React from 'react';
-import { Animated, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 
 import { useTheme } from '@/design-system/theme';
@@ -27,10 +27,11 @@ import {
   type SecondaryTabKey,
   type SecondaryTabState,
 } from '@/features/navigation/secondaryTabs';
-import { useSquarePaneScroll } from '@/features/square/SquarePaneScroll';
+import { PaneScrollView, useSquarePaneScroll } from '@/features/square/SquarePaneScroll';
 import { useTabBarScroll } from '@/features/navigation/tabBarState';
 import { EmptyState, type EmptyKind } from './EmptyState';
 import { ErrorState } from './ErrorState';
+import type { IconComponent } from './Icon';
 import { ListFooter } from './ListFooter';
 import { LoadingState } from './LoadingState';
 import { PullToRefresh } from './PullToRefresh';
@@ -247,9 +248,11 @@ export type ListScreenLabels = {
     kind: EmptyKind;
     title: string;
     description?: string;
+    icon?: IconComponent;
     illustration?: React.ReactNode;
-    actionLabel: string;
-    onAction: () => void;
+    /** 只放真正的下一步；⛔ 不放「刷新 / 重试」——空页面本身能下拉刷新 */
+    actionLabel?: string;
+    onAction?: () => void;
   };
   /** 出错时的主行动文案（`T02` 的三段文案来自 `i18n/errors.ts`，这里只给动作） */
   errorActionLabel?: string;
@@ -299,8 +302,6 @@ export type ListScreenProps<T> = {
   listFooter?: React.ReactNode;
   /** 覆盖内容区内边距；不给则只留底栏避让 */
   contentStyle?: ViewStyle;
-  /** 让首屏加载、空态和错误态中的长内容保持可滚动。 */
-  scrollFallback?: boolean;
   /**
    * 行间分隔（`A05 Divider` 这类组件）。列表产物**不替使用方决定是否有分隔线**
    * （与 `K06 ListItem` 同口径：组件内部写死下边框会让"最后一行为什么有线"不可控）。
@@ -338,7 +339,6 @@ export function ListScreen<T>({
   listHeader,
   listFooter,
   contentStyle,
-  scrollFallback = false,
   itemSeparator,
   numColumns = 1,
   restoredScrollOffset = 0,
@@ -358,7 +358,6 @@ export function ListScreen<T>({
    */
   const paneScroll = useSquarePaneScroll();
   const tabBar = useTabBarScroll();
-  const bottomInset = paneScroll?.bottomInset ?? 0;
 
   /**
    * 滚动位置恢复：只在**第一次拿到数据后**做一次。
@@ -395,28 +394,35 @@ export function ListScreen<T>({
     listRef.current?.scrollToOffset?.({ offset: 0, animated: true });
   }, [scrollToTopSignal]);
 
-  const fallback = (content: React.ReactNode) => (
-    // 空态 / 错误态在可见区内居中
-    <View testID={testID} style={[{ flex: 1, minHeight: 0, paddingBottom: bottomInset }, style]}>
-      {tabs}
-      {filterChips}
-      {scrollFallback ? (
-        <ScrollView testID={testID ? `${testID}-static-scroll` : undefined}>
-          {listHeader}
-          {content}
-        </ScrollView>
-      ) : (
-        <>
-          {listHeader}
-          {content}
-        </>
-      )}
+  /** 悬浮页头的让位：放进内容里，跟着一起滚 */
+  const topSpacer = paneScroll ? <View style={{ height: paneScroll.topInset }} /> : null;
+  const refreshControl = (
+    <PullToRefresh refreshing={pagination.refresh === 'loading'} onRefresh={onRefresh} offset={paneScroll?.topInset} />
+  );
+
+  /** 加载 / 空 / 错误也能滚、也能下拉刷新：空页面不需要再摆一个「刷新」按钮 */
+  const fallback = (content: React.ReactNode, refreshable = true) => (
+    <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
+      {paneScroll ? null : <>{tabs}{filterChips}</>}
+      <PaneScrollView
+        testID={testID ? `${testID}-static-scroll` : undefined}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar.clearance }}
+        onScroll={(event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
+        refreshControl={refreshable ? refreshControl : undefined}
+      >
+        {topSpacer}
+        {paneScroll ? <>{tabs}{filterChips}</> : null}
+        {listHeader}
+        {content}
+      </PaneScrollView>
     </View>
   );
 
   if (screenState === 'loading') {
     return fallback(
-      <LoadingState variant="skeleton" rows={skeletonRows} testID={testID ? `${testID}-loading` : undefined} />
+      <LoadingState variant="skeleton" rows={skeletonRows} testID={testID ? `${testID}-loading` : undefined} />,
+      false
     );
   }
 
@@ -436,6 +442,7 @@ export function ListScreen<T>({
         kind={labels.empty.kind}
         title={labels.empty.title}
         description={labels.empty.description}
+        icon={labels.empty.icon}
         illustration={labels.empty.illustration}
         actionLabel={labels.empty.actionLabel}
         onAction={labels.empty.onAction}
@@ -446,8 +453,7 @@ export function ListScreen<T>({
 
   return (
     <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
-      {tabs}
-        {filterChips}
+      {paneScroll ? null : <>{tabs}{filterChips}</>}
       <Animated.View style={{ flex: 1, minHeight: 0, opacity: fade }}>
       <FlashList
         style={{ flex: 1, minHeight: 0 }}
@@ -459,13 +465,11 @@ export function ListScreen<T>({
         keyExtractor={keyExtractor}
         numColumns={numColumns}
         ItemSeparatorComponent={(itemSeparator ?? undefined) as never}
-        ListHeaderComponent={listHeader === undefined || listHeader === null ? null : <>{listHeader}</>}
-        refreshControl={
-          // 上部已收起时让出原生下拉刷新：先"下拉展开"，再下拉才是刷新（A2-02c）
-          paneScroll?.collapsed ? undefined : (
-            <PullToRefresh refreshing={pagination.refresh === 'loading'} onRefresh={onRefresh} />
-          )
-        }
+        ListHeaderComponent={paneScroll
+          ? <>{topSpacer}{tabs}{filterChips}{listHeader}</>
+          : listHeader === undefined || listHeader === null ? null : <>{listHeader}</>}
+        renderScrollComponent={(paneScroll ? PaneScrollView : undefined) as never}
+        refreshControl={refreshControl}
         onEndReached={() => {
           // 双保险：reducer 也会挡，但这里挡掉就不必白跑一次滚动分支
           if (canAutoAppend(pagination)) onEndReached();
@@ -474,15 +478,8 @@ export function ListScreen<T>({
         onScroll={(event) => {
           const offset = event.nativeEvent.contentOffset.y;
           onScrollOffset?.(offset);
-          paneScroll?.reportOffset(offset);
           tabBar.onScrollOffset(offset);
         }}
-        onScrollBeginDrag={paneScroll ? () => paneScroll.beginDrag() : undefined}
-        onScrollEndDrag={
-          paneScroll
-            ? (event) => paneScroll.endDrag(event.nativeEvent.contentOffset.y)
-            : undefined
-        }
         scrollEventThrottle={16}
         ListFooterComponent={
           <>
@@ -503,7 +500,7 @@ export function ListScreen<T>({
             )}
           </>
         }
-        contentContainerStyle={contentStyle ?? { paddingBottom: theme.space('space_4') + tabBar.clearance + bottomInset }}
+        contentContainerStyle={contentStyle ?? { paddingBottom: theme.space('space_4') + tabBar.clearance }}
       />
       </Animated.View>
     </View>

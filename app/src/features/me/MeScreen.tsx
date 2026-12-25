@@ -168,20 +168,18 @@ function MemberMeScreen(): React.ReactElement {
         <IconButton testID="me-settings-entry" Icon={Settings} accessibilityLabel={t('me.entry.settings')} onPress={() => router.push('/me/settings')} />
       }
     >
-      {/* 整页一起滚：页头收起后四个标签吸顶（C-05 的四个内容 Tab） */}
-      <SnapHeader testID="me-snap" header={header} activeKey={selectedKey}>
+      {/* 页头跟着列表收起，四个标签吸顶（C-05 的四个内容 Tab） */}
+      <SnapHeader testID="me-snap" header={header} activeKey={selectedKey}
+        tabs={<TopTabStrip testID="me-content-tabs" tabs={tabs} selectedKey={selectedKey} onSelect={selectTab} />}>
         {(renderPane) => (
-          <>
-            <TopTabStrip testID="me-content-tabs" tabs={tabs} selectedKey={selectedKey} onSelect={selectTab} />
-            {/* 四页常驻（pager 的行为），取数由 pane 自己的 `active` 门控制 */}
-            <PagerView ref={pagerRef} style={{ flex: 1 }} initialPage={0} onPageSelected={onPageSelected}>
-              {tabs.map((tab) => (
-                <View key={tab.key} testID={`me-content-page-${tab.key}`} style={{ flex: 1 }}>
-                  {renderPane(tab.key, <MeContentPane kind={tab.key as MeContentKey} active={selectedKey === tab.key} />)}
-                </View>
-              ))}
-            </PagerView>
-          </>
+          // 四页常驻（pager 的行为），取数由 pane 自己的 `active` 门控制
+          <PagerView ref={pagerRef} style={{ flex: 1 }} initialPage={0} onPageSelected={onPageSelected}>
+            {tabs.map((tab) => (
+              <View key={tab.key} testID={`me-content-page-${tab.key}`} style={{ flex: 1 }}>
+                {renderPane(tab.key, <MeContentPane kind={tab.key as MeContentKey} active={selectedKey === tab.key} />)}
+              </View>
+            ))}
+          </PagerView>
         )}
       </SnapHeader>
     </Screen>

@@ -5,7 +5,7 @@
  * ⛔ 没有 Provider 时 ListScreen 行为必须与今天逐字节一致（26 个页面在用）。
  */
 import * as React from 'react';
-import { Text } from 'react-native';
+import { Animated, Text } from 'react-native';
 import { fireEvent } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
 import { INITIAL_PAGINATION, ListScreen } from '@/components/ui/ListScreen';
@@ -23,10 +23,17 @@ const labels = {
 function makeHandle(overrides: Partial<SquarePaneScrollHandle> = {}): SquarePaneScrollHandle {
   return {
     tab: 'errand',
-    collapsed: false,
+    topInset: 120,
+    minContentHeight: 900,
+    scrollY: new Animated.Value(0),
+    translateY: 0,
+    attach: jest.fn(),
+    contentReady: jest.fn(),
     reportOffset: jest.fn(),
     beginDrag: jest.fn(),
     endDrag: jest.fn(),
+    beginMomentum: jest.fn(),
+    endMomentum: jest.fn(),
     ...overrides,
   };
 }
@@ -87,16 +94,9 @@ describe('广场滚动上报接缝', () => {
     expect(endDrag).toHaveBeenCalledWith(0);
   });
 
-  it('未收起时保留下拉刷新', async () => {
-    const view = await renderApp(renderList({ testID: 'expanded', handle: makeHandle() }));
-    expect(view.getByTestId('expanded-scroll').props.refreshControl).toBeTruthy();
-  });
-
-  it('上部已收起时让出下拉刷新（先展开、再下拉才是刷新）', async () => {
-    const view = await renderApp(
-      renderList({ testID: 'collapsed', handle: makeHandle({ collapsed: true }) })
-    );
-    expect(view.getByTestId('collapsed-scroll').props.refreshControl).toBeFalsy();
+  it('下拉刷新的指示器让到页头下面', async () => {
+    const view = await renderApp(renderList({ testID: 'inset', handle: makeHandle() }));
+    expect(view.getByTestId('inset-scroll').props.refreshControl.props.offset).toBe(120);
   });
 
   it('两个 pane 各报各的，不串台', async () => {

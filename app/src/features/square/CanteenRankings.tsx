@@ -1,4 +1,5 @@
 import * as React from 'react';
+import Trophy from 'lucide-react-native/icons/trophy';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { CanteenMedia } from './CanteenMedia';
@@ -36,7 +37,7 @@ export function CanteenRankings({ tabs }: { tabs: readonly RankingTab[] }): Reac
     {result.stale ? <OfflineBanner variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={result.reload} /> : null}
     {result.loading && result.data === null ? <LoadingState testID="canteen-ranking-loading" /> :
       result.error && result.data === null ? <ErrorState testID="canteen-ranking-error" error={result.error} onAction={result.reload} /> :
-      !result.data?.length ? <EmptyState testID="canteen-ranking-empty" kind="noResult" title={t('canteen.ranking.empty')} actionLabel={t('action.refresh')} onAction={result.reload} /> :
+      !result.data?.length ? <EmptyState testID="canteen-ranking-empty" kind="firstRun" icon={Trophy} title={t('canteen.ranking.empty')} /> :
       result.data.map((row) => row.kind === 'user' ?
         <View key={row.id} testID={`canteen-ranking-user-${row.id}`} style={{ minHeight: theme.touchTarget, padding: theme.space('space_3'), gap: theme.space('space_1') }}>
           <Text role="body" emphasis="strong">{row.rank}. {row.name}</Text>

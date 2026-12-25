@@ -4,14 +4,14 @@
  * 依据：A2-02b（上部收起、五 Tab 吸附在顶部安全区下）；
  *       展开规则按所有者 2026-12-24 裁决改为两态吸附：向下滚即收起，回到顶端即展开。
  *
- * 驱动方式：内容域不真滚，而是用 `SquarePaneScroll` 的句柄直接上报数字
- * （这正是阶段4-02 定的接缝）——所以这里断言的是"上报 → 收起"的因果，而不是手势。
+ * 驱动方式：内容域不真滚，用 `SquarePaneScroll` 的句柄上报手势，断言壳要求列表滚到哪。
+ * 页头跟手由原生滚动事件驱动，不在这里测（真机 / 模拟器看）。
  */
 import * as React from 'react';
-import { Animated } from 'react-native';
-import { fireEvent, within, type RenderResult } from '@testing-library/react-native';
+import { fireEvent, waitFor, within, type RenderResult } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
+import { SETTLE_DELAY } from '@/components/ui/SnapHeader';
 import { SquareHome } from '@/features/square/SquareHome';
 
 jest.mock('expo-router', () => ({
@@ -35,7 +35,8 @@ function mockPlainPane(name: string) {
   };
 }
 
-/** 有上报能力的 pane（模拟跑腿：走 ListScreen，自动接上接缝） */
+/** 有滚动容器的 pane：接上壳，把壳要求的滚动记下来 */
+const mockScrolls: Record<string, number[]> = {};
 function mockReportingPane(tab: string) {
   return function ReportingPane() {
     const React = jest.requireActual<typeof import('react')>('react');
@@ -44,36 +45,14 @@ function mockReportingPane(tab: string) {
       typeof import('@/features/square/SquarePaneScroll')
     >('@/features/square/SquarePaneScroll');
     const handle = useSquarePaneScroll();
+    React.useEffect(() => {
+      handle?.attach({ scrollTo: (y: number) => { (mockScrolls[tab] ??= []).push(y); handle.reportOffset(y); } });
+    });
     return (
       <View testID={`pane-${tab}`}>
-        <Pressable
-          testID={`scroll-${tab}`}
-          onPress={() => {
-            handle?.beginDrag();
-            handle?.reportOffset(mockScroll.y);
-            handle?.endDrag(mockScroll.y);
-          }}
-        >
-          <View />
-        </Pressable>
-        <Pressable testID={`drag-${tab}`} onPress={() => handle?.beginDrag()}>
-          <View />
-        </Pressable>
-        <Pressable testID={`release-${tab}`} onPress={() => handle?.endDrag(mockScroll.y)}>
-          <View />
-        </Pressable>
-        <Pressable testID={`offset-${tab}`} onPress={() => handle?.reportOffset(mockScroll.y)}>
-          <View />
-        </Pressable>
-        <Pressable
-          testID={`pull-${tab}`}
-          onPress={() => {
-            handle?.beginDrag();
-            handle?.endDrag(0);
-          }}
-        >
-          <View />
-        </Pressable>
+        <Pressable testID={`drag-${tab}`} onPress={() => { handle?.beginDrag(); handle?.reportOffset(mockScroll.y); }}><View /></Pressable>
+        <Pressable testID={`release-${tab}`} onPress={() => handle?.endDrag(mockScroll.y)}><View /></Pressable>
+        <Pressable testID={`momentum-${tab}`} onPress={() => { handle?.beginMomentum(); handle?.endMomentum(mockScroll.y); }}><View /></Pressable>
       </View>
     );
   };
@@ -84,70 +63,74 @@ jest.mock('@/features/errand/ErrandScreens', () => ({
   ErrandListScreen: mockReportingPane('errand'),
 }));
 jest.mock('@/features/campus/CampusScreens', () => {
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  const panes = { confession: mockReportingPane('confession'), wall: mockReportingPane('wall') };
   return {
-    CampusFeed: ({ kind }: { kind: string }) => <View testID={`pane-${kind}`} />,
+    CampusFeed: ({ kind }: { kind: 'confession' | 'wall' }) => {
+      const Pane = panes[kind];
+      return <Pane />;
+    },
   };
 });
 
 const HEADER_HEIGHT = 200;
 const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 412, height } } });
 
-/** 收起与否看动画目标值：动画本身由原生驱动，不在用例里等 */
-let targets: number[] = [];
-beforeEach(() => {
-  targets = [];
-  jest.spyOn(Animated, 'timing').mockImplementation((_value, config) => {
-    targets.push(config.toValue as number);
-    return { start: jest.fn(), stop: jest.fn(), reset: jest.fn() } as unknown as Animated.CompositeAnimation;
-  });
-});
-afterEach(() => jest.restoreAllMocks());
-const shift = () => targets[targets.length - 1];
+beforeEach(() => { for (const key of Object.keys(mockScrolls)) delete mockScrolls[key]; });
 
 async function renderMeasured(): Promise<RenderResult> {
   const view = await renderApp(<SquareHome tabBarHeight={60} />);
   await fireEvent(view.getByTestId('snap-header'), 'layout', layout(HEADER_HEIGHT));
+  await fireEvent.press(view.getByTestId('top-tab-confession'));
   await fireEvent.press(view.getByTestId('top-tab-errand'));
   return view;
 }
-const scrollTo = async (view: RenderResult, y: number) => {
-  mockScroll = { y };
-  await fireEvent.press(view.getByTestId('offset-errand'));
+const swipe = async (view: RenderResult, from: number, to: number) => {
+  mockScroll = { y: from };
+  await fireEvent.press(view.getByTestId('drag-errand'));
+  mockScroll = { y: to };
+  await fireEvent.press(view.getByTestId('release-errand'));
 };
+const headerHidden = (view: RenderResult) =>
+  view.getByTestId('snap-header', { includeHiddenElements: true }).props.accessibilityElementsHidden as boolean;
 
 describe('广场上部收起与 Tab 吸顶', () => {
-  it('向下滚一点就整个收起，没有停在一半的值', async () => {
+  it('手指还按着时壳不插手，列表自己滚自己的', async () => {
     const view = await renderMeasured();
-    await scrollTo(view, 40);
-    expect(shift()).toBe(-HEADER_HEIGHT);
-    expect(targets.every(value => value === 0 || value === -HEADER_HEIGHT)).toBe(true);
-  });
-
-  it('中途反向滚保持收起，回到顶端即展开', async () => {
-    const view = await renderMeasured();
-    await scrollTo(view, 900);
-    await scrollTo(view, 400);
-    expect(shift()).toBe(-HEADER_HEIGHT);
-    await scrollTo(view, 0);
-    expect(shift()).toBe(0);
-  });
-
-  it('手指还按着时页头不动，松手才吸附（移动列表会让滚动位置弹回，页头抽搐）', async () => {
-    const view = await renderMeasured();
-    await fireEvent.press(view.getByTestId('drag-errand'));
     mockScroll = { y: 40 };
-    await fireEvent.press(view.getByTestId('offset-errand'));
-    expect(targets).not.toContain(-HEADER_HEIGHT);
-    await fireEvent.press(view.getByTestId('release-errand'));
-    expect(shift()).toBe(-HEADER_HEIGHT);
+    await fireEvent.press(view.getByTestId('drag-errand'));
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_DELAY * 2));
+    expect(mockScrolls.errand).toBeUndefined();
   });
 
-  it('切到还在顶部的 Tab 时展开，免得收起后没东西可滚', async () => {
+  it('松手停稳后只落到两档：往下滑收起，往上滑展开', async () => {
     const view = await renderMeasured();
-    await scrollTo(view, 900);
-    await fireEvent.press(view.getByTestId('top-tab-today'));
-    expect(shift()).toBe(0);
+    await swipe(view, 0, 40);
+    await waitFor(() => expect(mockScrolls.errand).toEqual([HEADER_HEIGHT]));
+    expect(headerHidden(view)).toBe(true);
+    await swipe(view, HEADER_HEIGHT, 90);
+    await waitFor(() => expect(mockScrolls.errand).toEqual([HEADER_HEIGHT, 0]));
+    expect(headerHidden(view)).toBe(false);
+  });
+
+  it('滚过页头之后不再移动列表', async () => {
+    const view = await renderMeasured();
+    await swipe(view, 0, 300);
+    mockScroll = { y: 900 };
+    await fireEvent.press(view.getByTestId('momentum-errand'));
+    await waitFor(() => expect(headerHidden(view)).toBe(true));
+    expect(mockScrolls.errand).toBeUndefined();
+  });
+
+  it('其他 Tab 跟着同一档，切过去页头不跳', async () => {
+    const view = await renderMeasured();
+    await swipe(view, 0, 40);
+    await waitFor(() => expect(mockScrolls.confession).toEqual([HEADER_HEIGHT]));
+    await fireEvent.press(view.getByTestId('top-tab-confession'));
+    expect(headerHidden(view)).toBe(true);
+    // 收起时才第一次打开的页也直接按收起画
+    await fireEvent.press(view.getByTestId('top-tab-wall'));
+    expect(mockScrolls.wall ?? []).not.toContain(0);
+    expect(headerHidden(view)).toBe(true);
   });
 
   it('只有一个 Tab 条，品牌头与它同在吸附列里', async () => {

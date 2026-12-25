@@ -1,4 +1,5 @@
 import * as React from 'react';
+import Trophy from 'lucide-react-native/icons/trophy';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
@@ -29,7 +30,7 @@ export function RegionRankingScreen({ regionId, onClose }: { regionId: number; o
       <ListScreen testID="region-ranking-list" data={ranking.data ?? []} keyExtractor={(row) => String(row.id)}
         pagination={{ refresh: ranking.loading ? 'loading' : ranking.error ? 'error' : 'idle', append: 'idle', error: ranking.error, errorScope: ranking.error ? 'refresh' : null, hasMore: false }}
         onRefresh={ranking.reload} onEndReached={() => undefined}
-        labels={{ empty: { kind: 'noResult', title: t('canteen.noDishes'), actionLabel: t('action.refresh'), onAction: ranking.reload } }}
+        labels={{ empty: { kind: 'firstRun', icon: Trophy, title: t('canteen.noDishes') } }}
         renderItem={(row) => <RankingRow testID={`region-ranking-product-${row.id}`} rank={row.rank} title={row.name} subtitle={row.shopName ?? undefined}
           leading={<CanteenMedia uri={row.images[0] ?? null} name={row.name} />}
           metric={row.score === null ? t('canteen.scoreNone') : t('canteen.score', { score: row.score })}

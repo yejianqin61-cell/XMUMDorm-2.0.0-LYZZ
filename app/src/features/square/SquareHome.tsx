@@ -85,14 +85,12 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
   return (
     <Screen testID="screen-square" topMode="topbar" bottomMode="tabbar" tabBarHeight={tabBarHeight}>
       <View style={{ flex: 1, minHeight: 0 }}>
-      <SnapHeader testID="square-snap" header={<SquareBrandHeader />} activeKey={selected}>
+      <SnapHeader testID="square-snap" header={<SquareBrandHeader />} activeKey={selected}
+        tabs={<TopTabStrip testID="square-module-tabs" tabs={TABS} selectedKey={selected} onSelect={key => {
+          dragging.current = false;
+          select(readTab(key));
+        }} />}>
         {(renderPane) => (
-          <>
-            {/* 吸顶：整列上移一个品牌头后，Tab 条停在顶部安全区下沿 */}
-            <TopTabStrip testID="square-module-tabs" tabs={TABS} selectedKey={selected} onSelect={key => {
-              dragging.current = false;
-              select(readTab(key));
-            }} />
       <View testID="square-module-viewport" style={{ flex: 1, minHeight: 0 }} onLayout={event => {
         const nextWidth = event.nativeEvent.layout.width;
         if (nextWidth > 0) {
@@ -145,7 +143,6 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
           ))}
         </ScrollView>
       </View>
-          </>
         )}
       </SnapHeader>
       {/* 发布按钮固定在可视区，不随整列移动 */}

@@ -3,6 +3,7 @@
  * Categories change the existing products query; they do not create navigation.
  */
 import * as React from 'react';
+import Utensils from 'lucide-react-native/icons/utensils';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@/design-system/theme';
@@ -75,7 +76,7 @@ export function ShopMenu({ contribution }: { contribution?: { labels: AddDishLab
                 pagination={{ refresh: products.loading ? 'loading' : products.error ? 'error' : 'idle', append: 'idle', error: products.error, errorScope: products.error ? 'refresh' : null, hasMore: false }}
                 onRefresh={products.reload} onEndReached={() => undefined}
                 labels={{ empty: categoryId === null
-                  ? { kind: 'noResult', title: t('canteen.noDishes'), actionLabel: t('action.refresh'), onAction: products.reload }
+                  ? { kind: 'firstRun', icon: Utensils, title: t('canteen.noDishes') }
                   : { kind: 'noResult', title: t('canteen.noDishes'), actionLabel: t('canteen.allCategories'), onAction: () => chooseCategory(null) } }}
                 renderItem={(product) => <EntityCard testID={`shop-product-${product.id}`} domain="food" title={product.name} subtitle={product.categoryName ?? undefined}
                   badges={<CanteenMedia sharedTag={`dish-${product.id}`} uri={product.images[0] ?? null} name={product.name} testID={`shop-product-media-${product.id}`} style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} />}
