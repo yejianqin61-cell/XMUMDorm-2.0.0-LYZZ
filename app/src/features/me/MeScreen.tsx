@@ -157,6 +157,7 @@ function MemberMeScreen(): React.ReactElement {
       ) : null}
       <Card variant="outlined" padding="none">
         <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} />
+        <ListItem testID="me-wish" title={t('wish.title')} variant="nav" onPress={() => router.push('/me/wish' as never)} />
         <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
       </Card>
     </View>

@@ -49,6 +49,18 @@ export function deleteUser(userId) {
 
 // ─── 举报中心 ────────────────────────────────────────────
 
+/** 许愿池：用户反馈的问题（bug）和建议（idea） */
+export function getAdminWishes({ page, pageSize, status, kind } = {}) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries({ page, pageSize, status, kind })) if (value) params.set(key, String(value));
+  const qs = params.toString();
+  return get(`/api/admin/wishes${qs ? `?${qs}` : ''}`);
+}
+
+export function setWishStatus(id, status) {
+  return patch(`/api/admin/wishes/${id}`, { status });
+}
+
 export function getAdminReports({ page, pageSize, status } = {}) {
   const params = new URLSearchParams();
   if (page) params.set('page', String(page));

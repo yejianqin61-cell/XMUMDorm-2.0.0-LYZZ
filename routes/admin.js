@@ -6,6 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const { query } = require('../database');
+const { assetUrl } = require('../utils/assets');
 const authenticateToken = require('../middleware/auth');
 const requireAdmin = require('../middleware/adminAuth');
 const { logAudit } = require('../services/auditLog');
@@ -391,6 +392,64 @@ router.delete('/users/:id', async (req, res) => {
   } catch (err) {
     console.error('[admin/users/:id/delete]', err);
     res.status(500).json({ status: -1, message: '删除账号失败' });
+  }
+});
+
+// ============================================
+// 许愿池（用户反馈的问题和建议）
+// ============================================
+
+router.get('/wishes', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize, 10) || 20));
+    const offset = (page - 1) * pageSize;
+    const conditions = [];
+    const params = [];
+    if (['open', 'done'].includes(req.query.status)) { conditions.push('w.status = ?'); params.push(req.query.status); }
+    if (['bug', 'idea'].includes(req.query.kind)) { conditions.push('w.kind = ?'); params.push(req.query.kind); }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const [count, rows] = await Promise.all([
+      query(`SELECT COUNT(*) AS total FROM wishes w ${where}`, params),
+      query(
+        `SELECT w.id, w.user_id, w.kind, w.content, w.images, w.client, w.status, w.handled_at, w.created_at,
+                COALESCE(u.nickname, u.username) AS user_name
+           FROM wishes w LEFT JOIN users u ON u.id = w.user_id
+           ${where}
+          ORDER BY w.id DESC LIMIT ${pageSize} OFFSET ${offset}`,
+        params
+      ),
+    ]);
+    const total = count[0]?.total || 0;
+    const list = (rows || []).map((row) => {
+      const keys = typeof row.images === 'string' ? JSON.parse(row.images) : row.images;
+      return { ...row, images: (Array.isArray(keys) ? keys : []).map(assetUrl) };
+    });
+    res.json({ status: 0, data: { list, total, page, pageSize, hasMore: offset + list.length < total } });
+  } catch (err) {
+    console.error('[admin/wishes]', err);
+    res.status(500).json({ status: -1, message: '获取许愿池失败' });
+  }
+});
+
+router.patch('/wishes/:id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const { status } = req.body || {};
+    if (!id || !['open', 'done'].includes(status)) return res.status(400).json({ status: -1, message: '参数不正确' });
+    const result = await query(
+      `UPDATE wishes SET status = ?, handler_id = ?, handled_at = ${status === 'done' ? 'NOW()' : 'NULL'} WHERE id = ?`,
+      [status, status === 'done' ? req.user.id : null, id]
+    );
+    if (!result?.affectedRows) return res.status(404).json({ status: -1, message: '这条不存在' });
+    logAudit({
+      userId: req.user.id, role: 'admin', action: 'ADMIN_HANDLE_WISH', targetType: 'wish', targetId: id,
+      ip: req.ip, userAgent: req.headers['user-agent']?.slice(0, 255), meta: { status },
+    }).catch(() => {});
+    return res.json({ status: 0, message: status === 'done' ? '已标记处理' : '已重新打开' });
+  } catch (err) {
+    console.error('[admin/wishes/:id]', err);
+    return res.status(500).json({ status: -1, message: '操作失败' });
   }
 });
 

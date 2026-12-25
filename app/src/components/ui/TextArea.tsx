@@ -108,7 +108,7 @@ export function TextArea({
           allowFontScaling
           accessibilityLabel={counter ? `${a11yLabel}，${counterLabel(value.length, maxLength)}` : a11yLabel}
           accessibilityState={{ disabled }}
-          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12'),
+          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12') * 2,
             // 内边距长在输入框上，整个框都点得进去
             paddingHorizontal: theme.space('space_3'), paddingVertical: theme.space('space_2'), textAlignVertical: 'top' }}
         />
