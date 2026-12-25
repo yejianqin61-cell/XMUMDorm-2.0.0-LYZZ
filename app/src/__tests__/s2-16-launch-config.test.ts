@@ -67,7 +67,7 @@ describe('启动画面配置与令牌一致', () => {
   it('启动配置没有改掉图标：icon 与自适应图标四项仍在', () => {
     expect(appJson.expo.icon).toBe('./assets/icon.png');
     expect(appJson.expo.android?.adaptiveIcon).toMatchObject({
-      backgroundColor: '#E6F4FE',
+      backgroundColor: '#FCFCF9',
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
