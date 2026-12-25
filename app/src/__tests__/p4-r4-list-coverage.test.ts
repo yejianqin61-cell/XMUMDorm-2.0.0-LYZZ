@@ -7,7 +7,7 @@ import * as path from 'path';
 
 const FEATURES = path.resolve(__dirname, '..', 'features');
 /** 聊天式倒序流不是「信息流列表」，单独登记 */
-const ALLOWED = new Set(['agent/AgentScreen.tsx']);
+const ALLOWED = new Set<string>();
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
