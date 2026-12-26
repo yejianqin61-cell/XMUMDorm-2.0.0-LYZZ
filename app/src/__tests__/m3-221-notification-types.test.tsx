@@ -36,11 +36,13 @@ describe('逐类型落点', () => {
     ['marketplace_thread', '/me/chat/7'],
     ['handbook_article', '/guides/7'],
     ['product', '/canteen/product/7'],
+    ['announcement', '/campus/7'],
+    ['campus_news', '/news/7'],
   ])('%s → %s', (type, href) => {
     expect(resolveTarget(target(type))).toEqual({ kind: 'route', href });
   });
 
-  it.each(['campus_post', 'announcement', 'campus_news'])(
+  it.each(['campus_post', 'course_review'])(
     '%s 还没有 App 页面：只说明，不猜路径', (type) => {
       expect(resolveTarget(target(type)).kind).toBe('pending');
     });
@@ -57,6 +59,7 @@ it('全部已读读掉这一类的全部未读，不只当前列表', async () =
 
   const view = await renderApp(<MailboxScreen />);
   await waitFor(() => expect(view.getByTestId('notification-1')).toBeTruthy());
-  await act(async () => { fireEvent.press(view.getByTestId('mailbox-mark-all-read')); });
+  await act(async () => { fireEvent.press(view.getByTestId('mailbox-more')); });
+  await act(async () => { fireEvent.press(view.getByTestId('mailbox-menu-read')); });
   await waitFor(() => expect(unread.size).toBe(0));
 });

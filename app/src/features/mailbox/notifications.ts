@@ -6,12 +6,11 @@
  *   1. **规范化**列表（形状不对的行丢掉，⛔ 不画半截页面）；
  *   2. **分批**：`read-batch` 的服务端硬上限是 **100**（`MAX_READ_BATCH_SIZE`），前端必须自己分批；
  *   3. **可点性 / 可清空性**：`target.available === false` 要置灰；**公告永不可清**；
- *   4. **类型 → 词条**：通知类型有几十种，界面上只需要 5 个说法（不逐类型造 key）。
+ *
+ * 类型 → 说法与合并规则在 `./feed`。
  *
  * ⛔ 本文件不 import 任何 UI 组件。
  */
-
-import type { MessageKey } from '@/i18n';
 
 export type NotificationCategory = 'interaction' | 'transaction' | 'system';
 
@@ -52,6 +51,10 @@ export type NotificationRow = {
   sourceExcerpt?: string | null;
   /** 阶段3-01：被回复评论摘要（评论类才有；⛔ 不是新评论内容） */
   replyExcerpt?: string | null;
+  /** 对方写的内容（评论/公告正文）；目标失效时为 null */
+  content?: string | null;
+  /** 公告标题 */
+  headline?: string | null;
 };
 
 export type NotificationPage = {
@@ -109,6 +112,7 @@ export function normalizeNotificationPage(payload: unknown): NotificationPage {
     if (!Number.isInteger(id) || id <= 0) continue;
     const fromUser = isObject(entry.from_user) ? entry.from_user : null;
     const target = normalizeTarget(entry.target);
+    const extra = isObject(entry.extra) ? entry.extra : {};
     list.push({
       id,
       type: asString(entry.type) ?? 'unknown',
@@ -122,6 +126,8 @@ export function normalizeNotificationPage(payload: unknown): NotificationPage {
       // 阶段3-01：摘要缺失即为 null（页面回退到类型/标题）
       sourceExcerpt: asString(entry.source_excerpt),
       replyExcerpt: asString(entry.reply_to_excerpt),
+      content: target.available ? asString(extra.content) ?? asString(extra.message) : null,
+      headline: asString(extra.title),
     });
   }
 
@@ -159,18 +165,4 @@ export function isClearable(type: string): boolean {
 /** 这一行能不能点：目标不可用、或没有落点（`#`）→ 置灰（宪法 10.4：不可点的要给得出原因） */
 export function canOpenNotification(row: NotificationRow): boolean {
   return row.target.available && row.target.path !== '#';
-}
-
-/**
- * 通知类型 → 界面上的一个说法。
- * ⚠️ 后端有几十种 `type`（`treehole_like`/`trending_comment`/`marketplace_chat`/…），
- *    ⛔ 不给每一种造一个词条 —— 按**后缀语义**收敛到 5 个。
- */
-export function notificationKindKey(type: string): MessageKey {
-  if (ANNOUNCEMENT_TYPES.includes(type)) return 'mailbox.kind.announcement';
-  if (type === 'marketplace_chat') return 'mailbox.kind.chat';
-  if (type === 'errand_taken') return 'mailbox.kind.errand';
-  if (type.endsWith('_like') || type === 'like') return 'mailbox.kind.like';
-  if (type.endsWith('_comment') || type === 'comment') return 'mailbox.kind.comment';
-  return 'mailbox.kind.other';
 }

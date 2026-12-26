@@ -9,7 +9,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
 import { zh } from '@/i18n';
@@ -21,10 +21,10 @@ import {
   chunkIds,
   isClearable,
   normalizeNotificationPage,
-  notificationKindKey,
   unreadIds,
   type NotificationRow,
 } from '@/features/mailbox/notifications';
+import { buildFeed, noticeKind } from '@/features/mailbox/feed';
 import { unreadStore } from '@/features/mailbox/unread';
 import { secondaryTabStore } from '@/features/navigation/secondaryTabs';
 
@@ -134,20 +134,35 @@ describe('P2B-04 F-01 信箱页', () => {
     });
   });
 
-  describe('TC-P2B-04-4A · 类型 → 词条（不逐类型造 key）', () => {
-    it('收敛到 5 个说法，且都在词条表里', () => {
+  describe('TC-P2B-04-4A · 类型 → 种类', () => {
+    it('每一种都有说法', () => {
       const cases: [string, string][] = [
-        ['announcement', 'mailbox.kind.announcement'],
-        ['system_announcement', 'mailbox.kind.announcement'],
-        ['marketplace_chat', 'mailbox.kind.chat'],
-        ['treehole_like', 'mailbox.kind.like'],
-        ['trending_comment', 'mailbox.kind.comment'],
-        ['something_new', 'mailbox.kind.other'],
+        ['system_announcement', 'announcement'],
+        ['marketplace_chat', 'chat'],
+        ['treehole_like', 'like'],
+        ['trending_comment', 'comment'],
+        ['canteen_review', 'comment'],
+        ['canteen_reply', 'reply'],
+        ['club_follow', 'follow'],
+        ['something_new', 'other'],
       ];
-      for (const [type, key] of cases) {
-        expect(notificationKindKey(type)).toBe(key);
-        expect(Object.keys(zh)).toContain(key);
+      for (const [type, kind] of cases) {
+        expect(noticeKind(type)).toBe(kind);
+        expect(Object.keys(zh)).toContain(`mailbox.notice.${kind}`);
       }
+    });
+
+    it('同一帖的赞合成一张、评论合成一张，按天分段', () => {
+      const now = new Date(2026, 11, 26, 12);
+      const at = (id: number, type: string, createdAt: string) => row({ id, type, createdAt });
+      const feed = buildFeed([
+        at(1, 'treehole_like', '2026-12-26 09:00:00'),
+        at(2, 'treehole_comment', '2026-12-26 08:00:00'),
+        at(3, 'treehole_like', '2026-12-26 07:00:00'),
+        at(4, 'treehole_like', '2026-12-25 07:00:00'),
+      ], now);
+      expect(feed.map((item) => (item.type === 'section' ? item.section : item.group.rows.map((r) => r.id))))
+        .toEqual(['today', [1, 3], [2], 'yesterday', [4]]);
     });
   });
 
@@ -181,11 +196,12 @@ describe('P2B-04 F-01 信箱页', () => {
       await saveToken('p2b-04-token');
 
       const view = await renderApp(<MailboxScreen />);
-      await waitFor(() => expect(view.getByTestId('mailbox-mark-all-read')).toBeTruthy());
+      await waitFor(() => expect(view.getByTestId('notification-1')).toBeTruthy());
       await waitFor(() => expect(api.getUnreadSummary).toHaveBeenCalled());
       const before = api.getUnreadSummary.mock.calls.length;
 
-      fireEvent.press(view.getByTestId('mailbox-mark-all-read'));
+      await act(async () => { fireEvent.press(view.getByTestId('mailbox-more')); });
+      await act(async () => { fireEvent.press(view.getByTestId('mailbox-menu-read')); });
 
       await waitFor(() => expect(api.markNotificationsReadBatch).toHaveBeenCalledTimes(2));
       // 第一批 100、第二批 20 —— ⛔ 没有任何一批超过服务端上限

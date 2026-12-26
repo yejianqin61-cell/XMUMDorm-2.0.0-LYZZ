@@ -51,6 +51,17 @@ export function formatWhen(value: string | number | Date | null | undefined, loc
   return options.clock ? `${calendar} ${clock}` : calendar;
 }
 
+export type DaySection = 'today' | 'yesterday' | 'earlier';
+
+/** 列表分段用：今天 / 昨天 / 更早（解析不了的归更早） */
+export function daySection(value: string | null, now: Date = new Date()): DaySection {
+  const date = value ? parse(value) : null;
+  if (!date) return 'earlier';
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : 'earlier';
+}
+
 /** `2026-12` → 2026年12月 / Dec 2026（只知道到月的信息，如加入时间） */
 /** 日期块用的「日 + 月份」两行；解析不了返回 null */
 export function dayAndMonth(value: string | null, locale: TimeLocale): { day: string; month: string } | null {

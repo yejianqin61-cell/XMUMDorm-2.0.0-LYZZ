@@ -32,6 +32,8 @@ const REGISTERED_CAST_FILES: readonly string[] = [
   path.join('features', 'tools', 'CourseInfoSheet.tsx'),
   path.join('app', 'tools', 'schedule-import.tsx'),
   path.join('features', 'mailbox', 'MailboxScreen.tsx'),
+  // 通知卡标题按种类拼 key（p2b-04 逐种核对）
+  path.join('features', 'mailbox', 'NoticeCard.tsx'),
   path.join('features', 'guides', 'GuidesScreens.tsx'),
   // 星期 1..7（TC-P2D-01-2A 已逐个核对）
   path.join('features', 'tools', 'DayAgenda.tsx'),
