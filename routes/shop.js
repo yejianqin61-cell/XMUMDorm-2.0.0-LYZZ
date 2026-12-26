@@ -47,7 +47,9 @@ router.get('/catalog', wrap(async (req, res) => {
     payment_methods: availableSlots.length ? paymentMethods : [],
     delivery_zones: [],
   } : null;
-  ok(res, { merchant:req.merchant, products, categories: s.CATEGORIES, coupons_enabled:await coupons.ready(), has_scheduled_slots: specialSlots.length > 0, order_window_open: availableSlots.length > 0, slots: availableSlots, settings: setting });
+  // 多日订水（issue 239）：还能预订的日子，含今天正开放的
+  const bookable = specialSlots.filter(t => s.isSlotBookable(t) && (used.get(t.id) || 0) < t.capacity);
+  ok(res, { merchant:req.merchant, products, upcoming_slots: bookable, upcoming_payment_methods: bookable.length ? paymentMethods : [], categories: s.CATEGORIES, coupons_enabled:await coupons.ready(), has_scheduled_slots: specialSlots.length > 0, order_window_open: availableSlots.length > 0, slots: availableSlots, settings: setting });
 }));
 router.use(auth, checkBan);
 const quoteLimitResponse = (req,res) => res.status(429).json({status:-1,message:'优惠码试算过于频繁，请稍后重试 / Too many coupon attempts'});
@@ -126,10 +128,12 @@ router.post('/admin/payment-images', (req,res,next)=>proofUpload.single('image')
 }));
 router.delete('/orders/:id/proof', wrap(async(req,res)=>{
   await s.transaction(async conn=>{
-    const [orders]=await conn.execute('SELECT id,status FROM shop_orders WHERE id=? AND user_id=? AND merchant_id=? FOR UPDATE',[id(req.params.id),req.user.id,req.merchant.id]);
+    const [orders]=await conn.execute('SELECT id,status,idempotency_key FROM shop_orders WHERE id=? AND user_id=? AND merchant_id=? FOR UPDATE',[id(req.params.id),req.user.id,req.merchant.id]);
     if(!orders[0]) s.fail('订单不存在 / Order not found',404);
     if(orders[0].status!=='pending_verification') s.fail('已核实订单不可删除凭证 / Verified receipts cannot be deleted',409);
-    await conn.execute('DELETE FROM shop_payment_proofs WHERE order_id=?',[orders[0].id]);
+    for (const orderId of await s.proofTargets(conn,orders[0],req.user.id,req.merchant.id)) {
+      await conn.execute('DELETE FROM shop_payment_proofs WHERE order_id=?',[orderId]);
+    }
   });
   void logAudit({userId:req.user.id,role:req.user.role,action:'SHOP_PROOF_DELETE',targetType:'shop_order',targetId:id(req.params.id),meta:{merchantId:req.merchant.id}});
   ok(res,{deleted:true});
@@ -148,10 +152,12 @@ router.post('/orders/:id/proof', (req,res,next)=>proofUpload.single('proof')(req
   }
   if(!type) s.fail('请上传 JPG / PNG / WebP 图片；HEIC 照片请先另存为 JPG / Please upload JPG, PNG, or WebP. Convert HEIC photos to JPG first.');
   await s.transaction(async conn=>{
-    const [orders]=await conn.execute('SELECT id,status FROM shop_orders WHERE id=? AND user_id=? AND merchant_id=? FOR UPDATE',[id(req.params.id),req.user.id,req.merchant.id]);
+    const [orders]=await conn.execute('SELECT id,status,idempotency_key FROM shop_orders WHERE id=? AND user_id=? AND merchant_id=? FOR UPDATE',[id(req.params.id),req.user.id,req.merchant.id]);
     if(!orders[0]) s.fail('订单不存在 / Order not found',404);
     if(orders[0].status!=='pending_verification') s.fail('仅待核实订单可更新凭证 / Order already verified',409);
-    await conn.execute('INSERT INTO shop_payment_proofs (order_id,content_type,image) VALUES (?,?,?) ON DUPLICATE KEY UPDATE content_type=VALUES(content_type),image=VALUES(image)',[orders[0].id,type,b]);
+    for (const orderId of await s.proofTargets(conn,orders[0],req.user.id,req.merchant.id)) {
+      await conn.execute('INSERT INTO shop_payment_proofs (order_id,content_type,image) VALUES (?,?,?) ON DUPLICATE KEY UPDATE content_type=VALUES(content_type),image=VALUES(image)',[orderId,type,b]);
+    }
   });
   ok(res,{saved:true});
 }));
@@ -191,6 +197,10 @@ router.put('/cart/:id', wrap(async (req, res) => {
       ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), deleted_at = VALUES(deleted_at)`, [req.user.id, productId, quantity, quantity ? null : new Date()]);
   });
   ok(res, { saved: true });
+}));
+router.post('/orders/days', wrap(async (req, res) => {
+  const result = await s.checkoutDays(req.user.id, req.body, req.get('Idempotency-Key'), req.merchant.id);
+  res.status(result.replayed ? 200 : 201).json({ status: 0, data: result });
 }));
 router.post('/orders', wrap(async (req, res) => {
   const result = await s.checkout(req.user.id, req.body, req.get('Idempotency-Key'), req.merchant.id);

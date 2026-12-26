@@ -30,6 +30,7 @@ import { useSession } from '@/features/auth/session';
 import { getQueryClient } from '@/shared/queryClient';
 import { QK } from '../../../../shared/query/queryKeys';
 import { getPostList, getPostTagsList, getHotPostTags } from '../../../../shared/api/posts';
+import { onPostLiked } from './postLiked';
 import { useCampusLike } from './useCampusActions';
 import { getPostDetail, toggleLike } from '../../../../shared/api/posts';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
@@ -277,6 +278,17 @@ function TreeholeFeedData({
   const [scrollToTopSignal, setScrollToTopSignal] = React.useState(0);
   React.useEffect(() => onPostRemoved(id => {
     snapshot.current = { ...snapshot.current, rows: snapshot.current.rows.filter(row => Number(row.id) !== id) };
+    client.setQueryData(key, snapshot.current);
+    setRows(snapshot.current.rows);
+  }), [client, key]);
+  React.useEffect(() => onPostLiked((id, liked, likeCount) => {
+    if (!snapshot.current.rows.some(row => row.id === id)) return;
+    snapshot.current = {
+      ...snapshot.current,
+      rows: snapshot.current.rows.map(row => (row.id === id
+        ? { ...row, user_liked: liked, ...(likeCount === null ? {} : { like_count: likeCount }) }
+        : row)),
+    };
     client.setQueryData(key, snapshot.current);
     setRows(snapshot.current.rows);
   }), [client, key]);

@@ -39,6 +39,7 @@ import { Surface } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
+import { PhotoStack, stackPeek } from './PhotoStack';
 import { TreeholeImageSaveControls, useTreeholeImageSave } from './TreeholeImageSaveControls';
 import type { TreeholeImageSaveOptions } from './TreeholeImageSaveControls';
 import { getUploadUrl } from '../../../../shared/api/config';
@@ -116,8 +117,7 @@ export function treeholeMediaKey(postId: number, urls: readonly string[]): strin
  *   · 圆角 `radius_medium` 落在**直接包图的那层**（`overflow: hidden`），裁的是图片像素；
  *   · 图撑满自己的框（`contentFit="cover"`），四周不再露底色；
  *   · 单图：正文列 **75%** 宽、左对齐、高 ≤ **320dp**、宽随原图比例收敛；
- *   · 双图：各占一半、1:1、间距 **8dp**（白缝，不是灰缝）；
- *   · 三图及以上：**3 列方格**、间距 8dp（帖子最多 3 张图，格数正好一行）。
+ *   · 两张及以上：**错位叠卡**（2026-12-25 所有者批准），见 `PhotoStack`。
  */
 export const TREEHOLE_FEED_MEDIA_WIDTH = '100%';
 /** 单图宽度：正文列 75%，左对齐（⛔ 不再居中飘在大画框里） */
@@ -139,8 +139,10 @@ export const TREEHOLE_FEED_MIN_ASPECT = 0.72;
 export const TREEHOLE_FEED_MAX_ASPECT = 1.6;
 /** 拿到原图尺寸前的占位比例（1:1，横图竖图都不偏） */
 export const TREEHOLE_FEED_FALLBACK_ASPECT = 1;
-/** 三图及以上：3 列方格 */
-export const TREEHOLE_FEED_GRID_COLUMNS = 3;
+/** 叠卡占正文列的宽度比例 */
+export const TREEHOLE_FEED_STACK_RATIO = 0.85;
+/** 还没量到列宽时的占位高度（只活一帧） */
+const TREEHOLE_DETAIL_PLACEHOLDER = 240;
 
 /** 单图比例（纯函数）：按原图宽高比收敛到 [0.72, 1.6]；拿不到尺寸时用 1:1。 */
 export function treeholeFeedAspect(naturalWidth?: number, naturalHeight?: number): number {
@@ -178,11 +180,9 @@ export function TreeholeMedia({
 }
 
 /**
- * 信息流媒体：**零手势**的静态图组。
+ * 信息流媒体：单图静态，多图叠卡。
  *
- * 单图 / 双图 / 3 列方格的分工写在 `TREEHOLE_FEED_*` 常量上方；这里只负责拼版：
- * 圆角与裁切落在**直接包图**的框上（图本身圆角、无灰边、无衬底），间距一律走间距令牌。
- * 帖子最多 3 张图（后端 `postImagesUpload` 上限 3），≥3 就是一整行方格。
+ * 圆角与裁切落在**直接包图**的框上（图本身圆角、无灰边、无衬底）。
  *
  * ⚠️ **画框尺寸必须自己算，不能只写 `aspectRatio`**（2026-10-31 真机实测）：
  *   格子写 `flex: 1 + aspectRatio: 1` 时，框高会被 expo-image 的**固有比例**撑回去 ——
@@ -200,7 +200,6 @@ function TreeholeFeedMedia({
   thumbByUrl: ReadonlyMap<string, string | null>;
 }): React.ReactElement {
   const theme = useTheme();
-  const gap = theme.space('space_2');
   const radius = theme.radius('radius_medium');
   const [available, setAvailable] = React.useState(0);
   const handleLayout = React.useCallback((event: LayoutChangeEvent) => {
@@ -227,58 +226,45 @@ function TreeholeFeedMedia({
     );
   }
 
-  const columns = urls.length === 2 ? 2 : TREEHOLE_FEED_GRID_COLUMNS;
-  const cell = available > 0 ? Math.floor((available - gap * (columns - 1)) / columns) : 0;
-  const rows: string[][] = [];
-  for (let index = 0; index < urls.length; index += columns) {
-    rows.push(urls.slice(index, index + columns));
-  }
-
   return (
-    <View
-      testID="treehole-media-feed"
-      onLayout={handleLayout}
-      style={{ width: TREEHOLE_FEED_MEDIA_WIDTH, gap }}
-    >
-      {rows.map((row, rowIndex) => (
-        <View
-          key={`treehole-media-row-${rowIndex}`}
-          testID={rowIndex === 0 ? 'treehole-media-feed-row' : `treehole-media-feed-row-${rowIndex}`}
-          style={{ flexDirection: 'row', gap }}
-        >
-          {row.map((uri, columnIndex) => {
-            const index = rowIndex * columns + columnIndex;
-            return (
-              <View
-                key={`${postId}:${index}:${uri}`}
-                testID={
-                  index === 0 ? 'treehole-media-feed-frame' : `treehole-media-feed-frame-${index}`
-                }
-                style={[
-                  // 未量到列宽前先弹性占位；量到后是**显式正方形**（宽高相等）
-                  cell > 0 ? { width: cell, height: cell } : { flex: 1, aspectRatio: 1 },
-                  { borderRadius: radius, overflow: 'hidden' },
-                ]}
-              >
-                <TreeholeFeedImage
-                  uri={uri}
-                  thumb={thumbByUrl.get(uri)}
-                  testID={
-                    index === 0 ? 'treehole-media-feed-image' : `treehole-media-feed-image-${index}`
-                  }
-                />
-              </View>
-            );
-          })}
-          {/* 末行不足一列时补等宽占位：格子不被拉宽（微信九宫格的同一做法） */}
-          {Array.from({ length: columns - row.length }, (_, spacer) => (
-            <View
-              key={`treehole-media-spacer-${rowIndex}-${spacer}`}
-              style={cell > 0 ? { width: cell } : { flex: 1 }}
-            />
-          ))}
-        </View>
-      ))}
+    <View testID="treehole-media-feed" onLayout={handleLayout} style={{ width: TREEHOLE_FEED_MEDIA_WIDTH }}>
+      <TreeholeFeedStack key={`${postId}:${urls.join('|')}`} urls={urls} thumbByUrl={thumbByUrl} width={available} radius={radius} />
+    </View>
+  );
+}
+
+/** 列表里的叠卡：固定 4:5，拨开看下一张；点一下仍是打开帖子。 */
+function TreeholeFeedStack({ urls, thumbByUrl, width, radius }: {
+  urls: readonly string[];
+  thumbByUrl: ReadonlyMap<string, string | null>;
+  width: number;
+  radius: number;
+}): React.ReactElement {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const x = useSharedValue(0);
+  const [index, setIndex] = React.useState(0);
+  const cardWidth = width > 0 ? Math.round((width - stackPeek(urls.length)) * TREEHOLE_FEED_STACK_RATIO) : 0;
+  // 换页目标必须和叠卡用同一个宽度单位，否则停下时卡片偏着
+  const stackWidth = cardWidth > 0 ? cardWidth + stackPeek(urls.length) : 0;
+  const select = (next: number) => {
+    setIndex(next);
+    x.value = theme.reduceMotion ? -next * stackWidth : withTiming(-next * stackWidth, { duration: PAGE_MS, easing: Easing.out(Easing.cubic) });
+  };
+  return (
+    <View>
+      <PhotoStack testID="treehole-media-feed-stack" count={urls.length} index={index}
+        width={stackWidth}
+        height={cardWidth > 0 ? Math.round(cardWidth * 1.25) : TREEHOLE_DETAIL_PLACEHOLDER}
+        x={x} onSelect={select} reduceMotion={theme.reduceMotion} radius={radius}
+        pageTestID={(page) => (page === 0 ? 'treehole-media-feed-frame' : `treehole-media-feed-frame-${page}`)}
+        renderPage={(page) => (
+          <TreeholeFeedImage uri={urls[page]} thumb={thumbByUrl.get(urls[page])}
+            testID={page === 0 ? 'treehole-media-feed-image' : `treehole-media-feed-image-${page}`} />
+        )} />
+      <Text testID="treehole-media-feed-position" role="caption" colorToken="text-muted">
+        {t('screen.campus.mediaPosition', { index: index + 1, total: urls.length })}
+      </Text>
     </View>
   );
 }
@@ -387,14 +373,11 @@ function TreeholeFeedImage({
 }
 
 /**
- * 详情：**标准横向 swiper**（一页一张、不循环、首尾弹簧回弹）+ 全屏看图器。
+ * 详情：**错位叠卡**（不循环、首尾弹簧回弹）+ 横向翻页的全屏看图器。
  *
- * 为什么不再叠卡（所有者 2026-10-31 验收截图）：叠卡的后卡从**下方**顶上来，
- * 第 2 张看起来是"上下错开叠放"，与"横向滑入"是两种语义。这里改成一条横向轨道：
+ * 2026-12-25 所有者批准改回叠卡，但方向是**左右**错开（2026-10-31 否掉的是上下错开那版）。
  *   - 所有页一次挂载（图片预加载，切换不重挂 → 不闪）；
- *   - 拖动只改 `translateX`，松手后整页滑到目标位；
- *   - 首/末页继续拖只跟 30% 位移，松手 `withSpring` 回弹，⛔ 不循环；
- *   - 页高由**首图**比例决定（上限宽:高 9:16），后续图 `cover` 填满同一框，高度不跳。
+ *   - 卡高由**首图**比例决定（上限宽:高 9:16），后续图 `cover` 填满同一框。
  *
  * 全屏看图器同一套横向逻辑 + 下滑关闭（只有竖向位移才关闭，横向位移只翻页）。
  */
@@ -542,7 +525,6 @@ function TreeholeDetailMedia({
   const activeAttempt = attempts[activeIndex] ?? 0;
   const activeStatus = statusByKey[`${activeIndex}:${activeAttempt}`] ?? 'loading';
   const failed = activeStatus === 'failed';
-  const detailHeight = treeholeDetailHeight(inlineWidth, firstAspect);
 
   const saveController = useTreeholeImageSave(
     current,
@@ -622,18 +604,6 @@ function TreeholeDetailMedia({
     }
   }, [inlineX, nav.index, viewerOpen]);
 
-  const inlineTrackStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: inlineX.value }],
-  }));
-  const panHandlers = usePagerPan({
-    count: urls.length,
-    width: inlineWidth,
-    index: nav.index,
-    translateX: inlineX,
-    onSelect: selectInline,
-    reduceMotion: theme.reduceMotion,
-  });
-
   const goByAccessibility = (direction: 'next' | 'previous') =>
     selectInline(resolveTreeholePage(nav.index, urls.length, direction));
 
@@ -661,44 +631,20 @@ function TreeholeDetailMedia({
       <View
         testID="treehole-media-carousel"
         onLayout={handleLayout}
-        style={[
-          { width: '100%', borderRadius: radius },
-          inlineWidth > 0
-            ? { height: detailHeight, overflow: 'hidden' }
-            : { aspectRatio: firstAspect, overflow: 'hidden' },
-        ]}
+        style={{ width: '100%' }}
       >
-        {urls.length > 0 ? (
-          <Animated.View
-            testID="treehole-media-track"
-            {...panHandlers}
-            style={[
-              {
-                flexDirection: 'row',
-                // 首帧还没量到列宽：先让各页等分整栏（只在真实布局前活一帧，测试里也能查到节点）
-                width: inlineWidth > 0 ? inlineWidth * urls.length : '100%',
-                height: inlineWidth > 0 ? detailHeight : '100%',
-              },
-              inlineTrackStyle,
-            ]}
-          >
-            {urls.map((uri, pageIndex) => {
+        <PhotoStack testID="treehole-media-track" count={urls.length} index={nav.index} width={inlineWidth}
+          height={inlineWidth > 0 ? treeholeDetailHeight(inlineWidth - stackPeek(urls.length), firstAspect) : TREEHOLE_DETAIL_PLACEHOLDER}
+          x={inlineX} onSelect={selectInline} reduceMotion={theme.reduceMotion} radius={radius}
+          pageTestID={(page) => `treehole-media-page-${page}`}
+          renderPage={(pageIndex) => {
+              const uri = urls[pageIndex];
               const active = pageIndex === activeIndex;
               const attempt = attempts[pageIndex] ?? 0;
               const statusKey = `${pageIndex}:${attempt}`;
               const status = statusByKey[statusKey] ?? 'loading';
               return (
-                <View
-                  key={uri}
-                  testID={`treehole-media-page-${pageIndex}`}
-                  style={{
-                    width: inlineWidth > 0 ? inlineWidth : undefined,
-                    flex: inlineWidth > 0 ? undefined : 1,
-                    height: inlineWidth > 0 ? detailHeight : '100%',
-                    borderRadius: radius,
-                    overflow: 'hidden',
-                  }}
-                >
+                <View style={{ flex: 1 }}>
                   <AppPressable
                     testID={active ? 'treehole-media-drag-area' : undefined}
                     onPress={openViewer}
@@ -784,9 +730,7 @@ function TreeholeDetailMedia({
                   ) : null}
                 </View>
               );
-            })}
-          </Animated.View>
-        ) : null}
+          }} />
 
         {/* 单图不显示角标（2026-10-31：只有 ≥2 张才需要页码） */}
         {urls.length > 1 ? (

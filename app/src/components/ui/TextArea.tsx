@@ -44,6 +44,8 @@ export type TextAreaProps = {
   grow?: 'auto' | 'fixed';
   /** 页面主角是这段文字时用大框（约 8 行） */
   tall?: boolean;
+  /** 整页就是写字时去掉标签和框（读屏仍念 `label`） */
+  bare?: boolean;
   /** 是否显示计数器 */
   counter?: boolean;
   maxLength?: number;
@@ -66,6 +68,7 @@ export function TextArea({
   placeholder,
   grow = 'auto',
   tall = false,
+  bare = false,
   counter = false,
   maxLength,
   errorText,
@@ -86,11 +89,11 @@ export function TextArea({
 
   return (
     <View style={[{ gap: theme.space('space_1') }, style]}>
-      <Text role="label" colorToken={disabled ? 'text-disabled' : 'text-secondary'}>
+      {bare ? null : <Text role="label" colorToken={disabled ? 'text-disabled' : 'text-secondary'}>
         {required ? `${label} *` : label}
-      </Text>
+      </Text>}
       <View
-        style={{
+        style={bare ? undefined : {
           backgroundColor: theme.color['bg-input'].value,
           borderRadius: theme.radius('radius_medium'),
           borderWidth: theme.borderWidth('border_width_hairline'),

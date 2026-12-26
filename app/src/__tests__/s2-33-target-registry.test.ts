@@ -60,7 +60,7 @@ describe('通知目标类型登记（阶段3）', () => {
     expect(route.kind).toBe('route');
     expect(route.kind === 'route' ? route.href : null).toBe('/campus/7');
 
-    const pending = resolveTarget(target('campus_news'));
+    const pending = resolveTarget(target('course_review'));
     expect(pending.kind).toBe('pending');
     expect(pending).not.toHaveProperty('href');
   });

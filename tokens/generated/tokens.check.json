@@ -1,5 +1,85 @@
 [
   {
+    "label": "poster-yellow-ink #1a1300 on #ffc300 (dark·text)",
+    "fg": "#1a1300",
+    "bg": "#ffc300",
+    "level": "AA",
+    "measuredRatio": 11.48,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-blue-ink #ffffff on #173874 (dark·text)",
+    "fg": "#ffffff",
+    "bg": "#173874",
+    "level": "AA",
+    "measuredRatio": 11.33,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-white-ink #1a1d29 on #ffffff (dark·text)",
+    "fg": "#1a1d29",
+    "bg": "#ffffff",
+    "level": "AA",
+    "measuredRatio": 16.78,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-cream-ink #3a3227 on #fbf3df (dark·text)",
+    "fg": "#3a3227",
+    "bg": "#fbf3df",
+    "level": "AA",
+    "measuredRatio": 11.4,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-green-ink #1f3329 on #dfe9e2 (dark·text)",
+    "fg": "#1f3329",
+    "bg": "#dfe9e2",
+    "level": "AA",
+    "measuredRatio": 10.8,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-pink-ink #47202a on #fbe6e6 (dark·text)",
+    "fg": "#47202a",
+    "bg": "#fbe6e6",
+    "level": "AA",
+    "measuredRatio": 11.65,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-red-ink #1f0803 on #e8573f (dark·text)",
+    "fg": "#1f0803",
+    "bg": "#e8573f",
+    "level": "AA",
+    "measuredRatio": 5.36,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-paper-ink #22252e on #fffdf7 (dark·text)",
+    "fg": "#22252e",
+    "bg": "#fffdf7",
+    "level": "AA",
+    "measuredRatio": 15.05,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
     "label": "text-primary #f2f4f9 on #12141a (dark·text)",
     "fg": "#f2f4f9",
     "bg": "#12141a",
@@ -165,6 +245,86 @@
     "bg": "#f5e97a",
     "level": "AA",
     "measuredRatio": 14.08,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-yellow-ink #1a1300 on #ffc300 (light·text)",
+    "fg": "#1a1300",
+    "bg": "#ffc300",
+    "level": "AA",
+    "measuredRatio": 11.48,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-blue-ink #ffffff on #173874 (light·text)",
+    "fg": "#ffffff",
+    "bg": "#173874",
+    "level": "AA",
+    "measuredRatio": 11.33,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-white-ink #1a1d29 on #ffffff (light·text)",
+    "fg": "#1a1d29",
+    "bg": "#ffffff",
+    "level": "AA",
+    "measuredRatio": 16.78,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-cream-ink #3a3227 on #fbf3df (light·text)",
+    "fg": "#3a3227",
+    "bg": "#fbf3df",
+    "level": "AA",
+    "measuredRatio": 11.4,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-green-ink #1f3329 on #dfe9e2 (light·text)",
+    "fg": "#1f3329",
+    "bg": "#dfe9e2",
+    "level": "AA",
+    "measuredRatio": 10.8,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-pink-ink #47202a on #fbe6e6 (light·text)",
+    "fg": "#47202a",
+    "bg": "#fbe6e6",
+    "level": "AA",
+    "measuredRatio": 11.65,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-red-ink #1f0803 on #e8573f (light·text)",
+    "fg": "#1f0803",
+    "bg": "#e8573f",
+    "level": "AA",
+    "measuredRatio": 5.36,
+    "requiredRatio": 4.5,
+    "generatedBy": "scripts/gen-tokens.js",
+    "generatedFrom": "tokens/design-tokens.css"
+  },
+  {
+    "label": "poster-paper-ink #22252e on #fffdf7 (light·text)",
+    "fg": "#22252e",
+    "bg": "#fffdf7",
+    "level": "AA",
+    "measuredRatio": 15.05,
     "requiredRatio": 4.5,
     "generatedBy": "scripts/gen-tokens.js",
     "generatedFrom": "tokens/design-tokens.css"

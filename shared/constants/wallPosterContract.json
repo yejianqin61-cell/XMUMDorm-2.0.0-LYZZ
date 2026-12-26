@@ -2,5 +2,15 @@
   "version": 2,
   "layouts": ["natural", "emphasis", "quote"],
   "colors": ["mist", "slate", "oat", "khaki", "sage", "teal"],
+  "templates": {
+    "big": ["yellow", "blue", "white"],
+    "memo": ["cream", "green", "pink"],
+    "grid": ["white", "cream", "green"],
+    "quote": ["cream", "white", "green"],
+    "mark": ["white", "green", "pink"],
+    "blue": ["blue"],
+    "chat": ["green", "blue", "yellow"],
+    "ticket": ["red", "blue", "green"]
+  },
   "maxLength": 1000
 }

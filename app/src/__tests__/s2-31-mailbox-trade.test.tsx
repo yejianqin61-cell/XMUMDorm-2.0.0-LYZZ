@@ -108,15 +108,14 @@ describe('S2-31 信箱交易分类会话化', () => {
 
   it('交易分类不给通知的「全部已读」「清空」动作，互动分类仍给', async () => {
     const view = await renderApp(<MailboxScreen />);
-    await waitFor(() => expect(view.getByTestId('mailbox-mark-all-read')).toBeTruthy());
+    await waitFor(() => expect(view.getByTestId('mailbox-more')).toBeTruthy());
 
     fireEvent.press(view.getByTestId('mailbox-categories-transaction'));
     await waitFor(() => expect(view.getByTestId('conversation-11')).toBeTruthy());
-    expect(view.queryByTestId('mailbox-mark-all-read')).toBeNull();
-    expect(view.queryByTestId('mailbox-clear')).toBeNull();
+    expect(view.queryByTestId('mailbox-more')).toBeNull();
 
     fireEvent.press(view.getByTestId('mailbox-categories-interaction'));
-    await waitFor(() => expect(view.getByTestId('mailbox-mark-all-read')).toBeTruthy());
+    await waitFor(() => expect(view.getByTestId('mailbox-more')).toBeTruthy());
   });
 
   it('点会话行 → 带着 threadId 进私信页', async () => {

@@ -12,7 +12,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export type CartLine = {
   id: number; nameZh: string; nameEn: string; image: string | null;
-  priceCents: number; quantity: number; stock: number; unavailable: boolean;
+  priceCents: number; quantity: number; stock: number; category: string; unavailable: boolean;
 };
 export type Cart = { lines: readonly CartLine[]; totalCents: number };
 
@@ -23,7 +23,7 @@ export function readCart(raw: unknown): Cart | null {
     const stock = int(item.stock);
     return {
       id: int(item.id), nameZh: text(item.name_zh), nameEn: text(item.name_en), image: shopImage(item.image_url),
-      priceCents: int(item.price_cents), quantity: int(item.quantity), stock,
+      priceCents: int(item.price_cents), quantity: int(item.quantity), stock, category: text(item.category),
       unavailable: Boolean(item.sold_out) || Boolean(item.deleted_at) || stock === 0 || int(item.price_cents) <= 0,
     };
   });
@@ -33,7 +33,11 @@ export function readCart(raw: unknown): Cart | null {
 
 export type Slot = { id: number; date: string; labelZh: string; labelEn: string };
 export type PayMethod = { id: string; nameZh: string; nameEn: string; qr: string | null; url: string | null };
-export type CheckoutInfo = { open: boolean; slots: readonly Slot[]; methods: readonly PayMethod[]; coupons: boolean };
+export type CheckoutInfo = {
+  open: boolean; slots: readonly Slot[]; methods: readonly PayMethod[]; coupons: boolean;
+  /** 送水多日订购：还能预订的日子（含今天正开放的）和对应的付款方式 */
+  upcoming: readonly Slot[]; upcomingMethods: readonly PayMethod[];
+};
 
 function readMethod(raw: unknown): PayMethod | null {
   const method = row(raw);
@@ -50,12 +54,16 @@ const readMethods = (raw: unknown) => {
   return list(value).map(readMethod).filter((method): method is PayMethod => method !== null);
 };
 
+const readSlot = (slot: Record<string, unknown>): Slot => ({ id: int(slot.id), date: text(slot.delivery_date).slice(0, 10), labelZh: text(slot.label_zh), labelEn: text(slot.label_en) });
+
 export function readCheckoutInfo(raw: unknown): CheckoutInfo | null {
   const data = row(raw);
   if (!data || !Array.isArray(data.slots)) return null;
   return {
     open: data.order_window_open === true,
-    slots: list(data.slots).map((slot) => ({ id: int(slot.id), date: text(slot.delivery_date), labelZh: text(slot.label_zh), labelEn: text(slot.label_en) })),
+    slots: list(data.slots).map(readSlot),
+    upcoming: Array.isArray(data.upcoming_slots) ? list(data.upcoming_slots).map(readSlot) : [],
+    upcomingMethods: readMethods(data.upcoming_payment_methods),
     methods: readMethods(row(data.settings)?.payment_methods),
     coupons: data.coupons_enabled === true,
   };

@@ -33,6 +33,7 @@ import type { TimetableMeeting } from '@/features/tools/timetable';
 import { PaneScrollView, useSquarePaneScroll } from './SquarePaneScroll';
 import { SquareModuleEntries } from './SquareModuleEntries';
 import { NewsCard } from '@/features/campus-news/NewsCard';
+import { HotTopicsCard } from '@/features/topics/HotTopicsCard';
 import { HotPostCard } from './HotPostCard';
 import { agendaCourses, deadlineWhen } from './todayAgenda';
 import { useMoodleAgenda } from './useMoodleAgenda';
@@ -245,6 +246,7 @@ export function TodayPane(): React.ReactElement {
       {/* 常用入口（原型：时间轴之下的一排小卡，不再常驻在所有 Tab 上方） */}
       <SquareModuleEntries />
       <NewsCard />
+      <HotTopicsCard />
       <HotPostCard />
     </PaneScrollView>
   );

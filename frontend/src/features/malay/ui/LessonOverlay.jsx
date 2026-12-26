@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { gqOf, grammarOf, sText, uLabel, uDesc, unitOfMs, vTextOf } from '../engine/merge.js';
-import { seeded, shuffle } from '../engine/questions.js';
+import { gqOf, grammarOf, sText, uLabel, uDesc, unitOfMs, vTextOf } from '@shared/malay/engine/merge.js';
+import { seeded, shuffle } from '@shared/malay/engine/questions.js';
 import { speak } from '../audio.js';
 import { SpeakButton } from './parts.jsx';
 

@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 
 import { Button } from '@/components/ui/Button';
 import { Checkbox } from '@/components/ui/Checkbox';
+import { Chip } from '@/components/ui/Chip';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { InlineNotice } from '@/components/ui/InlineNotice';
@@ -19,6 +20,7 @@ import { Screen, useScreenInsets } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useSession } from '@/features/auth/session';
 import { useTheme } from '@/design-system/theme';
+import { formatWhen } from '@/shared/time';
 import { useCanteenResource } from '@/features/square/useCanteenResource';
 import { useI18n, type MessageKey } from '@/i18n';
 import { createShopApi } from '../../../../shared/api/shop';
@@ -54,6 +56,7 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   const touched = React.useRef(false);
   const [slotId, setSlotId] = React.useState<number | null>(null);
   const [methodId, setMethodId] = React.useState<string | null>(null);
+  const [days, setDays] = React.useState<number[]>([]);
   const [pending, setPending] = React.useState<PendingOrder | null>(null);
   const [notice, setNotice] = React.useState<MessageKey | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -61,8 +64,20 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   const [applied, setApplied] = React.useState<{ quote: Quote; signature: string } | null>(null);
   const [quoting, setQuoting] = React.useState(false);
   // 购物车、时段、付款方式或优惠码一变，旧试算作废
-  const coupon = code.trim().toUpperCase();
-  const signature = JSON.stringify([cart.data?.totalCents, cart.data?.lines.map((line) => [line.id, line.quantity]), slotId, methodId, coupon]);
+  // 送水多日订购（issue 239）：购物车全是水、且能订的不只是「此刻这一个时段」时才换成选日期
+  const upcoming = info.data?.upcoming ?? [];
+  const openIds = info.data?.slots.map((slot) => slot.id) ?? [];
+  const waterOnly = (cart.data?.lines.length ?? 0) > 0 && cart.data!.lines.every((line) => line.unavailable || line.category === 'water');
+  const byDay = waterOnly && upcoming.length > 0 && (upcoming.length > 1 || !openIds.includes(upcoming[0].id));
+  // 只选了今天且正开放：走原来的单日下单（能用优惠码）
+  const chosenSlot = byDay ? (days.length === 1 && openIds.includes(days[0]) ? days[0] : null) : slotId;
+  const multi = byDay && days.length > 0 && chosenSlot === null;
+  const coupon = multi ? '' : code.trim().toUpperCase();
+  const signature = JSON.stringify([cart.data?.totalCents, cart.data?.lines.map((line) => [line.id, line.quantity]), chosenSlot, methodId, coupon]);
+  const toggleDay = (slot: { id: number; date: string }) => setDays((current) => current.includes(slot.id)
+    ? current.filter((value) => value !== slot.id)
+    // 同一天只留一个时段
+    : [...current.filter((value) => upcoming.find((item) => item.id === value)?.date !== slot.date), slot.id].slice(0, 14));
   const quote = applied?.signature === signature ? applied.quote : null;
   const busy = React.useRef(false);
 
@@ -85,7 +100,7 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
       if (!last || !active) return;
       setPending(last);
       try {
-        const found = (await api.requestOrder(last.key)) as { id?: number } | null;
+        const found = (await api.requestOrder('slot_ids' in last.body ? `${last.key}-d1` : last.key)) as { id?: number } | null;
         if (active && found?.id) await done(found.id);
       } catch { /* 仍然未知：保留标识 */ }
     })();
@@ -99,11 +114,13 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
     setNotice(null);
     const order = pending ?? {
       key: newOrderKey(),
-      body: { address, slot_id: slotId, payment_method: methodId, expected_total_cents: quote?.totalCents ?? cart.data?.totalCents, ...(quote ? { coupon_code: coupon } : {}) },
+      body: multi
+        ? { address, slot_ids: days, payment_method: methodId, expected_total_cents: (cart.data?.totalCents ?? 0) * days.length }
+        : { address, slot_id: chosenSlot, payment_method: methodId, expected_total_cents: quote?.totalCents ?? cart.data?.totalCents, ...(quote ? { coupon_code: coupon } : {}) },
     };
     try {
       await writePending(slug, order);
-      const result = (await api.checkout(order.body, order.key)) as { order: { id: number } };
+      const result = (await ('slot_ids' in order.body ? api.checkoutDays : api.checkout)(order.body, order.key)) as { order: { id: number } };
       await done(result.order.id);
     } catch (error) {
       const failure = error as { status?: number; body?: { code?: string } };
@@ -125,11 +142,11 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   };
 
   const apply = async (): Promise<void> => {
-    if (quoting || !coupon || slotId === null) return;
+    if (quoting || !coupon || chosenSlot === null) return;
     setQuoting(true);
     setNotice(null);
     try {
-      const next = readQuote(await api.quote({ coupon_code: coupon, slot_id: slotId, payment_method: methodId }));
+      const next = readQuote(await api.quote({ coupon_code: coupon, slot_id: chosenSlot, payment_method: methodId }));
       if (!next) throw new Error('Invalid quote');
       setApplied({ quote: next, signature });
     } catch (error) {
@@ -149,9 +166,11 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   if (cart.data.lines.length === 0 && !pending) {
     return <EmptyState testID="shop-checkout-empty" kind="firstRun" icon={ShoppingCart} title={t('shop.cartEmpty')} actionLabel={t('shop.browse')} onAction={() => router.replace(`/shop/${slug}` as never)} />;
   }
-  const { slots, methods, open, coupons } = info.data;
+  const { slots, open, coupons } = info.data;
+  const methods = byDay ? info.data.upcomingMethods : info.data.methods;
+  const total = multi ? cart.data.totalCents * days.length : quote?.totalCents ?? cart.data.totalCents;
   // 填了优惠码但没试算：先试算，免得下单金额和看到的不一致
-  const ready = (!coupon || quote !== null) && slots.some((slot) => slot.id === slotId) && methods.some((method) => method.id === methodId)
+  const ready = (!coupon || quote !== null) && (byDay ? days.length > 0 : slots.some((slot) => slot.id === slotId)) && methods.some((method) => method.id === methodId)
     && FIELDS.every((field) => address[field.key].trim());
 
   const block = (children: React.ReactNode) => <Card variant="outlined" padding="space_4"><View style={{ gap: theme.space('space_3') }}>{children}</View></Card>;
@@ -159,10 +178,18 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   return <View style={{ flex: 1 }}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
     {notice ? <InlineNotice testID="shop-checkout-notice" tone="warning" message={t(notice)} /> : null}
-    {open && slots.length > 0 ? null : <InlineNotice testID="shop-checkout-closed" tone="warning" message={t('shop.closed')} />}
+    {byDay || (open && slots.length > 0) ? null : <InlineNotice testID="shop-checkout-closed" tone="warning" message={t('shop.closed')} />}
     {/* 配送 */}
     {block(<>
-      {slots.length > 0 ? <Checkbox testID="shop-slot" label={t('shop.slot')} groupLabel={t('shop.slot')}
+      {byDay ? <View testID="shop-days" style={{ gap: theme.space('space_2') }}>
+        <Text role="label">{t('shop.days')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space('space_2') }}>
+          {upcoming.map((slot) => <Chip key={slot.id} testID={`shop-day-${slot.id}`} variant="selectable" disabled={Boolean(pending)} selected={days.includes(slot.id)}
+            label={`${formatWhen(slot.date, locale, { dateOnly: true })} ${pick(locale, slot.labelZh, slot.labelEn)}`} onPress={() => toggleDay(slot)} />)}
+        </View>
+        {days.length > 1 ? <Text testID="shop-days-summary" role="caption" colorToken="text-secondary">{t('shop.daysSummary', { n: days.length, amount: money(cart.data.totalCents) })}</Text> : null}
+      </View> : null}
+      {!byDay && slots.length > 0 ? <Checkbox testID="shop-slot" label={t('shop.slot')} groupLabel={t('shop.slot')}
         options={slots.map((slot) => ({ value: String(slot.id), label: `${slot.date} ${pick(locale, slot.labelZh, slot.labelEn)}`, state: slot.id === slotId ? 'checked' : 'unchecked' }))}
         onToggleOption={(value) => setSlotId(Number(value))} /> : null}
       {FIELDS.map((field) => <Input key={field.key} testID={`shop-address-${field.key}`} label={t(field.label)} maxLength={field.max} required
@@ -170,9 +197,9 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
         onChangeText={(next) => { touched.current = true; setAddress((current) => ({ ...current, [field.key]: next })); }} />)}
     </>)}
     {/* 优惠 */}
-    {coupons ? block(<>
+    {coupons && !multi ? block(<>
       <Input testID="shop-coupon" label={t('shop.coupon')} value={code} maxLength={24} editable={!pending && !submitting} onChangeText={setCode} />
-      <Button testID="shop-coupon-apply" variant="secondary" loading={quoting} disabled={!coupon || slotId === null || Boolean(pending)} label={t('shop.couponApply')} onPress={() => void apply()} />
+      <Button testID="shop-coupon-apply" variant="secondary" loading={quoting} disabled={!coupon || chosenSlot === null || Boolean(pending)} label={t('shop.couponApply')} onPress={() => void apply()} />
       {quote ? <Text testID="shop-discount" role="label" colorToken="text-secondary">{t('shop.discount', { subtotal: money(quote.subtotalCents), discount: money(quote.discountCents) })}</Text> : null}
     </>) : null}
     {/* 付款（截图在下单后的订单详情页上传） */}
@@ -181,9 +208,9 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
       onToggleOption={setMethodId} /> : <InlineNotice testID="shop-no-method" tone="warning" message={t('shop.noMethod')} />)}
     </ScrollView>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3'), padding: theme.space('space_4'), paddingBottom: theme.space('space_4') + insets.bottom, backgroundColor: theme.color['bg-surface'].value }}>
-      <View style={{ flex: 1 }}><Text testID="shop-checkout-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(quote?.totalCents ?? cart.data.totalCents) })}</Text></View>
+      <View style={{ flex: 1 }}><Text testID="shop-checkout-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(total) })}</Text></View>
       <Button testID="shop-submit" loading={submitting} disabled={!pending && !ready}
-        label={t(pending ? 'action.retry' : 'shop.submit')} onPress={() => void submit()} />
+        label={pending ? t('action.retry') : multi && days.length > 1 ? t('shop.submitDays', { n: days.length }) : t('shop.submit')} onPress={() => void submit()} />
     </View>
   </View>;
 }

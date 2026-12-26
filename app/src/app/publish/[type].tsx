@@ -35,7 +35,7 @@ import {
 } from '@/features/publish/PublishFormHost';
 
 export default function PublishFormRoute(): React.ReactElement {
-  const params = useLocalSearchParams<{ type?: string; edit?: string; postKind?: string }>();
+  const params = useLocalSearchParams<{ type?: string; edit?: string; postKind?: string; clubId?: string }>();
   const entry = getPublishEntry(params.type as PublishId);
 
   if (!entry) {
@@ -54,7 +54,7 @@ export default function PublishFormRoute(): React.ReactElement {
     return <PublishUnavailable titleKey={entry.titleKey} />;
   }
 
-  return <PublishFormHost descriptor={descriptor} />;
+  return <PublishFormHost descriptor={descriptor} preferredClubId={params.clubId} />;
 }
 
 

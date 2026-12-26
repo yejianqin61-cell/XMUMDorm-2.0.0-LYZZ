@@ -56,14 +56,14 @@ function runEngine(body) {
 }
 
 const ENGINE_PATHS = {
-  progress: 'frontend/src/features/malay/engine/progress.js',
-  questions: 'frontend/src/features/malay/engine/questions.js',
-  practice: 'frontend/src/features/malay/engine/practice.js',
-  merge: 'frontend/src/features/malay/engine/merge.js',
-  achievements: 'frontend/src/features/malay/engine/achievements.js',
-  course: 'frontend/src/features/malay/data/course.js',
-  courseEn: 'frontend/src/features/malay/data/courseEn.js',
-  audioMap: 'frontend/src/features/malay/data/audioMap.js',
+  progress: 'shared/malay/engine/progress.js',
+  questions: 'shared/malay/engine/questions.js',
+  practice: 'shared/malay/engine/practice.js',
+  merge: 'shared/malay/engine/merge.js',
+  achievements: 'shared/malay/engine/achievements.js',
+  course: 'shared/malay/data/course.js',
+  courseEn: 'shared/malay/data/courseEn.js',
+  audioMap: 'shared/malay/data/audioMap.js',
   strings: 'frontend/src/i18n/malayStrings.js'
 };
 

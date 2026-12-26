@@ -1,81 +1,40 @@
 import type { MessageKey } from '@/i18n';
-import { colorsFor, type DarkColorTokenName } from '@/design-system/tokens';
+import type { DarkColorTokenName } from '@/design-system/tokens';
+import contract from '../../../../shared/constants/wallPosterContract.json';
 
-/**
- * 万能墙六色盘。颜色值**只**落在 `tokens/design-tokens.css` 的
- * `--color-wall-*-bg / --color-wall-*-accent` 与 `--color-wall-ink / -muted`，
- * 这里只保留语义名与令牌名；⛔ 不写 hex。
- */
-export const WALL_COLORS = {
-  mist: { name: 'wall.poster.color.mist' },
-  slate: { name: 'wall.poster.color.slate' },
-  oat: { name: 'wall.poster.color.oat' },
-  khaki: { name: 'wall.poster.color.khaki' },
-  sage: { name: 'wall.poster.color.sage' },
-  teal: { name: 'wall.poster.color.teal' },
-} as const satisfies Record<string, { name: MessageKey }>;
+/** 样式与配色的取值范围以 `shared/constants/wallPosterContract.json` 为准，后端按同一份校验。 */
+export type WallTemplateId = keyof typeof contract.templates;
+export type WallColorId = 'yellow' | 'blue' | 'white' | 'cream' | 'green' | 'pink' | 'red';
+export const WALL_TEMPLATES = contract.templates as Record<WallTemplateId, WallColorId[]>;
+export const WALL_TEMPLATE_IDS = Object.keys(WALL_TEMPLATES) as WallTemplateId[];
 
-export type WallColorId = keyof typeof WALL_COLORS;
-export const WALL_COLOR_IDS = Object.keys(WALL_COLORS) as WallColorId[];
-
-export type WallPaletteTokens = {
-  background: DarkColorTokenName;
-  accent: DarkColorTokenName;
-  ink: DarkColorTokenName;
-  muted: DarkColorTokenName;
+export const WALL_TEMPLATE_NAMES: Record<WallTemplateId, MessageKey> = {
+  big: 'wall.poster.big', memo: 'wall.poster.memo', grid: 'wall.poster.grid', quote: 'wall.poster.quote',
+  mark: 'wall.poster.mark', blue: 'wall.poster.blue', chat: 'wall.poster.chat', ticket: 'wall.poster.ticket',
+};
+export const WALL_COLOR_NAMES: Record<WallColorId, MessageKey> = {
+  yellow: 'wall.poster.color.yellow', blue: 'wall.poster.color.blue', white: 'wall.poster.color.white', cream: 'wall.poster.color.cream',
+  green: 'wall.poster.color.green', pink: 'wall.poster.color.pink', red: 'wall.poster.color.red',
 };
 
-/** 六色盘 → 语义令牌名（组件持 `useTheme()` 时用这一份直接取 `theme.color[...]`）。 */
-export function wallPaletteTokens(colorId: WallColorId): WallPaletteTokens {
-  return {
-    background: `wall-${colorId}-bg` as DarkColorTokenName,
-    accent: `wall-${colorId}-accent` as DarkColorTokenName,
-    ink: 'wall-ink',
-    muted: 'wall-muted',
-  };
-}
+/** 字段名沿用已上线的存储格式（layoutId），旧数据和旧版 App 才认得 */
+export type WallPosterStyle = { version: 2; layoutId: WallTemplateId; colorId: WallColorId };
 
 /**
- * 六色盘 → 当前主题的色值。
- * 仅给测试、预览页等非渲染路径复用；渲染层必须直接 `theme.color[...]`，
- * 否则会踩 `p1-04-atoms` 的“底色只能来自令牌”约定。
+ * 文字区在图片里的位置，单位是图片宽度的比例（图高 = 4/3）。
+ * `x`/`top`/`bottom` 是文字到图片边缘的距离。
  */
-export function wallPalette(colorId: WallColorId, scheme: 'light' | 'dark') {
-  const tokens = wallPaletteTokens(colorId);
-  const colors = colorsFor(scheme);
-  return {
-    background: colors[tokens.background].value,
-    accent: colors[tokens.accent].value,
-    ink: colors[tokens.ink].value,
-    muted: colors[tokens.muted].value,
-  };
-}
-
-// Every density is chosen from one measurement at 16sp. The displayed text
-// never feeds its smaller line count back into this decision.
-export function wallNaturalMetrics(lines: number, long: boolean) {
-  if (lines >= 7 || (lines === 0 && long)) return { size: 14.5, lineHeight: 22, top: 4 };
-  if (lines >= 5) return { size: 15, lineHeight: 22, top: 4 };
-  if (lines >= 3) return { size: 15.5, lineHeight: 23, top: 3 };
-  return { size: 16, lineHeight: 24, top: 2 };
-}
-
-export const WALL_LAYOUTS = {
-  natural: { name: 'wall.poster.layout.natural', maxLines: 0, inset: 0, top: 2, bottom: 0, size: 16, lineHeight: 24 },
-  emphasis: { name: 'wall.poster.layout.emphasis', maxLines: 2, inset: 6, top: 9, bottom: 5, size: 19, lineHeight: 28 },
-  quote: { name: 'wall.poster.layout.quote', maxLines: 3, inset: 12, top: 4, bottom: 3, size: 17, lineHeight: 25 },
-} as const satisfies Record<string, {
-  name: MessageKey; maxLines: number; inset: number; top: number; bottom: number;
-  size: number; lineHeight: number;
-}>;
-
-export type WallLayoutId = keyof typeof WALL_LAYOUTS;
-export const WALL_LAYOUT_IDS = Object.keys(WALL_LAYOUTS) as WallLayoutId[];
-
-export type WallPosterStyle = {
-  version: 2;
-  layoutId: WallLayoutId;
-  colorId: WallColorId;
+export const WALL_TEXT_BOX: Record<WallTemplateId, { x: number; top: number; bottom: number }> = {
+  big: { x: 0.09, top: 0.1, bottom: 0.1 },
+  blue: { x: 0.09, top: 0.1, bottom: 0.1 },
+  grid: { x: 0.09, top: 0.1, bottom: 0.1 },
+  mark: { x: 0.08, top: 0.1, bottom: 0.1 },
+  memo: { x: 0.09, top: 0.18, bottom: 0.08 },
+  quote: { x: 0.12, top: 0.3, bottom: 0.1 },
+  chat: { x: 0.16, top: 0.17, bottom: 0.17 },
+  ticket: { x: 0.17, top: 0.2, bottom: 0.2 },
 };
 
-export type WallPosterTemplateId = 'blueCenter' | 'minimalLeft' | 'warmPaper' | 'plainEssay' | 'deepBlue';
+export function posterToken(colorId: WallColorId, part: 'bg' | 'ink' | 'accent' | 'line'): DarkColorTokenName {
+  return `poster-${colorId}-${part}` as DarkColorTokenName;
+}

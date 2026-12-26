@@ -4,7 +4,7 @@
  * 2026-10-18 所有者裁决：品牌头下方放「课表 / 校园攻略 / 二手 / 社团」四个入口，
  * 点击直达对应页面；因此 `校园攻略 / 二手 / 社团` 从广场 Tab 条移除（独立路由保留）。
  *
- * 2026-12-24 所有者裁决：入口唯一 —— 「课表」模块去掉（今日卡片上已有课表入口），校园助手并进这一排。
+ * 2026-12-24 所有者裁决：入口唯一 —— 「课表」模块去掉（今日卡片上已有课表入口），2026-12-26 校园助手从 App 移除。
  *
  * 三条纪律：
  *   1. 这是**页内功能入口**，不是二级导航；二级导航仍只有 `TopTabStrip`（宪法 4.8）；
@@ -18,10 +18,10 @@ import type { IconComponent, IconTint } from '@/components/ui/Icon';
 import type { DarkColorTokenName } from '@/design-system/tokens';
 import type { MessageKey } from '@/i18n';
 
-export type SquareModuleRoute = '/guides' | '/market' | '/clubs' | '/shop' | '/agent';
+export type SquareModuleRoute = '/guides' | '/market' | '/clubs' | '/shop';
 
 export type SquareModuleEntry = {
-  key: 'guides' | 'market' | 'clubs' | 'shop' | 'agent';
+  key: 'guides' | 'market' | 'clubs' | 'shop';
   labelKey: MessageKey;
   /** 直达路由（⛔ 不新增中间页，也不切成 Tab） */
   route: SquareModuleRoute;
@@ -64,13 +64,5 @@ export const SQUARE_MODULES: readonly SquareModuleEntry[] = [
     icon: BagIcon,
     fill: 'action-primary',
     iconTint: 'onFill',
-  },
-  {
-    key: 'agent',
-    labelKey: 'square.module.agent',
-    route: '/agent',
-    icon: SparkleIcon,
-    fill: 'action-accent',
-    iconTint: 'onAccent',
   },
 ];

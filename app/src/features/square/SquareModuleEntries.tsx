@@ -42,7 +42,7 @@ export function SquareModuleEntries(): React.ReactElement {
         return (
           <Pressable
             key={entry.key}
-            testID={entry.key === 'agent' ? 'square-agent-entry' : `square-module-${entry.key}`}
+            testID={`square-module-${entry.key}`}
             accessibilityLabel={label}
             onPress={() => router.push(entry.route as never)}
             contentAlign="stretch"

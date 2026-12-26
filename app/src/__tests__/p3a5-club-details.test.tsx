@@ -13,7 +13,7 @@ jest.mock('expo-router', () => {
 jest.mock('@/features/auth/session', () => ({ useSession: () => ({ isSignedIn: true, handleAuthFailure: jest.fn() }) }));
 jest.mock('../../../shared/api/clubs', () => ({
   getActivityDetail: jest.fn(), getClubPostDetail: jest.fn(), getClubActivityComments: jest.fn(), getClubPostComments: jest.fn(),
-  createClubActivityComment: jest.fn(), createClubPostComment: jest.fn(), exportClubActivityRegistrations: jest.fn(),
+  createClubActivityComment: jest.fn(), toggleClubLike: jest.fn(), createClubPostComment: jest.fn(), exportClubActivityRegistrations: jest.fn(),
 }));
 jest.mock('@/features/clubs/useClubLike', () => ({ useClubLike: jest.fn() }));
 jest.mock('@/features/clubs/useClubActivityRegistration', () => ({ useClubActivityRegistration: jest.fn() }));
@@ -48,7 +48,31 @@ beforeEach(() => {
   routerState.replaced.length = 0;
 });
 
+jest.mock('@/features/todos/todoApi', () => ({ createTodo: jest.fn(async () => ({})) }));
+
 describe('P3A5-03 社团详情接线', () => {
+  it.each([
+    ['社团管理员', { viewer: { liked: false, canManage: true } }, false],
+    ['普通同学', {}, true],
+  ])('%s的底部报名按钮', async (_who, patch, visible) => {
+    api.getActivityDetail.mockResolvedValue({ ...ACTIVITY, ...patch });
+    const view = await renderApp(<ClubActivityDetailScreen activityId="9" />);
+    await waitFor(() => expect(view.getByTestId('club-activity-detail-like')).toBeTruthy());
+    expect(Boolean(view.queryByTestId('club-activity-registration'))).toBe(visible);
+  });
+
+  it('活动页列出时间、地点、报名链接，并可加入待办', async () => {
+    api.getActivityDetail.mockResolvedValue({ ...ACTIVITY, time: '2027-01-02T10:00:00', endTime: '2027-01-02T12:00:00', location: 'Hall A', signupLink: 'https://example.com/f' });
+    const view = await renderApp(<ClubActivityDetailScreen activityId="9" />);
+    await waitFor(() => expect(view.getByTestId('club-activity-location')).toBeTruthy());
+    expect(view.getByTestId('club-activity-time')).toBeTruthy();
+    expect(view.getByTestId('club-activity-signup-link')).toBeTruthy();
+    const user = require('@testing-library/react-native').userEvent.setup();
+    await user.press(view.getByTestId('club-activity-todo'));
+    const createTodo = require('@/features/todos/todoApi').createTodo as jest.Mock;
+    await waitFor(() => expect(createTodo).toHaveBeenCalledWith(expect.objectContaining({ title: 'Jam session', due_date: '2027-01-02', due_time: '10:00', list_type: 'club' })));
+  });
+
   it('活动页显示报名 Hook 的服务端回执，并使用取消报名动作', async () => {
     api.getActivityDetail.mockResolvedValue(ACTIVITY);
     const view = await renderApp(<ClubActivityDetailScreen activityId="9" />);

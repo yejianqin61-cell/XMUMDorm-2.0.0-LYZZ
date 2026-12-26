@@ -101,8 +101,7 @@ describe('首页同页模块 Tab（2026-10-18 集合）', () => {
     expect(view.queryByTestId('square-module-schedule')).toBeNull();
     await fireEvent.press(view.getByTestId('square-module-market'));
     expect(mockPush).toHaveBeenLastCalledWith('/market');
-    await fireEvent.press(view.getByTestId('square-agent-entry'));
-    expect(mockPush).toHaveBeenLastCalledWith('/agent');
+    expect(view.queryByTestId('square-module-agent')).toBeNull();
   });
 
   it('切换后保留输入，隐藏模块不进入读屏或可见元素树', async () => {

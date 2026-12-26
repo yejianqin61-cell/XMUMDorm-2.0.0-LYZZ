@@ -16,9 +16,13 @@ import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
-import { ListItem } from '@/components/ui/ListItem';
+import { Card } from '@/components/ui/Card';
+import { Text } from '@/components/ui/Text';
 import { ListScreen, useListPagination, type ListScope } from '@/components/ui/ListScreen';
+import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
+import { formatWhen } from '@/shared/time';
+import { getUploadUrl } from '../../../../shared/api/config';
 import { listMyChatThreads } from '../../../../shared/api/marketplace';
 import {
   conversationPeerName,
@@ -40,7 +44,8 @@ export type ConversationListProps = {
 };
 
 export function ConversationList({ scope }: ConversationListProps): React.ReactElement {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const theme = useTheme();
   const router = useRouter();
   const [rows, setRows] = React.useState<readonly ChatThreadRow[]>([]);
   /** 服务端游标：第一页刷新时清空，追加时带上（阶段 B-03） */
@@ -118,26 +123,35 @@ export function ConversationList({ scope }: ConversationListProps): React.ReactE
         }}
         renderItem={(row) => {
           const peerName = conversationPeerName(row, t('mailbox.conversations.peerFallback'));
+          const title = conversationTitle(row, t('mailbox.conversations.untitled'));
+          const last = conversationSubtitle(row, t('mailbox.conversations.noMessage'));
           return (
-            <ListItem
-              testID={`conversation-${row.thread_id}`}
-              variant="nav"
-              title={conversationTitle(row, t('mailbox.conversations.untitled'))}
-              subtitle={conversationSubtitle(row, t('mailbox.conversations.noMessage'))}
-              meta={
-                row.role === 'seller'
-                  ? t('mailbox.conversations.roleSeller')
-                  : t('mailbox.conversations.roleBuyer')
-              }
-              leading={<Avatar size="space_8" fallbackText={peerName.slice(0, 1)} />}
-              trailing={hasUnread(row) ? <Badge count={row.unread_count} /> : undefined}
-              onPress={() =>
-                router.push({
-                  pathname: '/me/chat/[threadId]',
-                  params: { threadId: String(row.thread_id) },
-                })
-              }
-            />
+            <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+              <Card
+                testID={`conversation-${row.thread_id}`}
+                variant="interactive"
+                padding="space_3"
+                accessibilityLabel={`${peerName} ${title} ${last}`}
+                onPress={() => router.push({ pathname: '/me/chat/[threadId]', params: { threadId: String(row.thread_id) } })}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+                  <Avatar size="space_12" uri={row.peer.avatar ? getUploadUrl(row.peer.avatar) : undefined} fallbackText={peerName} />
+                  <View style={{ flex: 1, minWidth: 0, gap: theme.space('space_1') }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
+                      <Text role="label" emphasis="strong" colorToken="text-primary" numberOfLines={1} style={{ flex: 1 }}>{peerName}</Text>
+                      <Text role="caption" colorToken="text-muted">{formatWhen(row.last_message_at, locale)}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>
+                      <Text role="body" colorToken="text-secondary" numberOfLines={1} style={{ flex: 1 }}>{last}</Text>
+                      {hasUnread(row) ? <Badge count={row.unread_count} tone="accent" /> : null}
+                    </View>
+                    <View style={{ alignSelf: 'flex-start', backgroundColor: theme.color['bg-sunken'].value, borderRadius: theme.radius('radius_small'), paddingHorizontal: theme.space('space_2') }}>
+                      <Text role="caption" colorToken="text-secondary" numberOfLines={1}>{title}</Text>
+                    </View>
+                  </View>
+                </View>
+              </Card>
+            </View>
           );
         }}
       />

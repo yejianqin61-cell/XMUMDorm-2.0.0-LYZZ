@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
-import { UNITS } from '../data/course.js';
-import { uLabel, uDesc } from '../engine/merge.js';
-import { allLessons, buildLessons, currentLesson, isUnlocked } from '../engine/questions.js';
+import { UNITS } from '@shared/malay/data/course.js';
+import { uLabel, uDesc } from '@shared/malay/engine/merge.js';
+import { allLessons, buildLessons, currentLesson, isUnlocked } from '@shared/malay/engine/questions.js';
 import { lessonTitle } from '../lessonTitle.js';
 import { PageHead } from './parts.jsx';
 

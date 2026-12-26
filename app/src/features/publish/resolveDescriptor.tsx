@@ -3,11 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { PublishMedia } from './PublishMedia';
 import type { FormFieldDescriptor, FormOption } from '@/components/ui/FormField';
 import { useI18n, type Translate } from '@/i18n';
-import { createPostPublishDescriptor } from '@/features/campus/postPublishFields';
+import { createPostPublishDescriptor, MAX_POST_IMAGES } from '@/features/campus/postPublishFields';
 import { createMarketplacePublishDescriptor } from '@/features/marketplace/publishFields';
 import { createErrandPublishDescriptor } from '@/features/errand/publishFields';
 import { createClubActivityPublishDescriptor, createClubPostPublishDescriptor } from '@/features/clubs/publishFields';
-import { PostTopicPicker } from './PostTopicPicker';
+import { TopicField } from './TopicField';
 import { createPostTag, getPostTagsList } from '../../../../shared/api/posts';
 import { getMarketplaceCategories } from '../../../../shared/api/marketplace';
 import { listMyClubs } from '../../../../shared/api/clubs';
@@ -28,7 +28,7 @@ export function buildDescriptor(
     // 万能墙：阶段 1 撤下旧六卡表单（自由帖阶段 2 / 招募帖阶段 5 再接回来）
     case 'errand': return createErrandPublishDescriptor(t);
     case 'marketplace': return createMarketplacePublishDescriptor(t, { categories: options, renderMedia: mediaRender(4,false) });
-    case 'confession': return createPostPublishDescriptor(t, { tags: options, renderMedia: mediaRender(3,true), renderTags });
+    case 'confession': return createPostPublishDescriptor(t, { tags: options, renderMedia: mediaRender(MAX_POST_IMAGES,true), renderTags });
     case 'clubActivity': return createClubActivityPublishDescriptor(t, { clubs: options, renderMedia: mediaRender(4,false) });
     case 'clubPost': return createClubPostPublishDescriptor(t, { clubs: options, renderMedia: mediaRender(4,false) });
     default: return undefined;
@@ -76,7 +76,7 @@ function mergePostTags(previous: readonly RemoteOption[], next: readonly RemoteO
   return [...merged.values()];
 }
 
-export function useResolvedDescriptor(descriptor: PublishFormDescriptor, registered: boolean) {
+export function useResolvedDescriptor(descriptor: PublishFormDescriptor, registered: boolean, preferredClubId?: string) {
   const { t, locale } = useI18n();
   const isClubPublish = descriptor.id === 'clubActivity' || descriptor.id === 'clubPost';
   const isPostPublish = descriptor.id === 'confession';
@@ -112,33 +112,26 @@ export function useResolvedDescriptor(descriptor: PublishFormDescriptor, registe
     [currentPostTags, isPostPublish, knownPostTags]
   );
   const renderTags = React.useCallback<NonNullable<FormFieldDescriptor['render']>>(({ value, onChange, disabled }) => (
-    <PostTopicPicker
-      label={t('publish.bing.tags')}
+    <TopicField
       value={Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []}
       onChange={onChange}
       options={currentPostTags.map(row => toFormOption(row, locale))}
       selectedOptions={allPostTags.map(row => toFormOption(row, locale))}
       onSearch={setTagSearch}
       createTopic={createTopic}
-      copy={{
-        searchPlaceholder: t('publish.bing.tags.search'),
-        nameZh: t('publish.bing.tags.nameZh'),
-        nameEn: t('publish.bing.tags.nameEn'),
-        create: t('publish.bing.tags.create'),
-        createFailed: t('publish.bing.tags.createFailed'),
-      }}
       disabled={disabled}
       testID="publish-post-tags"
     />
-  ), [allPostTags, createTopic, currentPostTags, locale, t]);
+  ), [allPostTags, createTopic, currentPostTags, locale]);
   const resolved = React.useMemo(() => {
     if (!registered) return descriptor;
     const rows = isPostPublish ? allPostTags : (query.data ?? []);
-    const options = rows.filter(row => descriptor.id !== 'marketplace' || row.slug !== 'all').map(row => ({
+    const ordered = isClubPublish && preferredClubId ? [...rows].sort((a, b) => Number(String(b.id) === preferredClubId) - Number(String(a.id) === preferredClubId)) : rows;
+    const options = ordered.filter(row => descriptor.id !== 'marketplace' || row.slug !== 'all').map(row => ({
       value: isPostPublish || isClubPublish ? String(row.id) : String(row.key ?? row.code ?? row.slug ?? ''),
       label: locale === 'en' ? row.name_en || row.name_zh || '' : row.name_zh || row.name_en || '',
     }));
     return buildDescriptor(descriptor.id, t, options, isPostPublish ? renderTags : undefined) ?? descriptor;
-  }, [allPostTags, descriptor, isPostPublish, isClubPublish, locale, query.data, registered, renderTags, t]);
+  }, [allPostTags, descriptor, isPostPublish, isClubPublish, locale, preferredClubId, query.data, registered, renderTags, t]);
   return { descriptor: resolved, loading: remote && query.isPending, error: remote ? query.error : null, retry: query.refetch };
 }

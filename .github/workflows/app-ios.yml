@@ -89,7 +89,7 @@ jobs:
       - name: 模拟器截图
         if: matrix.target == 'simulator'
         working-directory: app
-        timeout-minutes: 40
+        timeout-minutes: 25
         run: bash tools/ios/screenshots.sh ios/build/Build/Products/Release-iphonesimulator/*.app
       - uses: actions/upload-artifact@v4
         if: matrix.target == 'simulator' && !cancelled()

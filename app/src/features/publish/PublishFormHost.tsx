@@ -24,6 +24,7 @@ import { Screen } from '@/components/ui/Screen';
 import { useTheme } from '@/design-system/theme';
 import { useI18n, type MessageKey } from '@/i18n';
 import { TERMS_ROUTE, type SubmitGate } from './complianceGate';
+import { ConfessionCompose } from './ConfessionCompose';
 import type { PublishFormDescriptor } from './descriptor';
 import { PUBLISH_DESCRIPTORS } from './descriptors';
 import { getPublishEntry } from './registry';
@@ -35,23 +36,26 @@ import {useSession} from '@/features/auth/session';
 
 export type PublishFormHostProps = {
   descriptor: PublishFormDescriptor;
+  /** 从社团主页点进来时带的社团 id */
+  preferredClubId?: string;
 };
 
 /** 发布表单宿主：门禁优先，其次才是表单本身 */
-export function PublishFormHost({ descriptor }: PublishFormHostProps): React.ReactElement {
+export function PublishFormHost({ descriptor, preferredClubId }: PublishFormHostProps): React.ReactElement {
   const session=useSession();
   const identity=`${session.status}:${session.identifier??''}`;
   if (PUBLISH_DESCRIPTORS?.[descriptor.id] !== descriptor) return <ResolvedPublishFormHost key={identity} descriptor={descriptor} />;
-  return <RegisteredPublishFormHost key={identity} descriptor={descriptor} />;
+  return <RegisteredPublishFormHost key={identity} descriptor={descriptor} preferredClubId={preferredClubId} />;
 }
-function RegisteredPublishFormHost({descriptor}: PublishFormHostProps): React.ReactElement {
-  const resolved = useResolvedDescriptor(descriptor, true);
+function RegisteredPublishFormHost({descriptor, preferredClubId}: PublishFormHostProps): React.ReactElement {
+  const resolved = useResolvedDescriptor(descriptor, true, preferredClubId);
   const router = useRouter();
   const { t } = useI18n();
   if (resolved.loading || resolved.error) return <Screen titleKey="publish.title" showMailbox={false}>
     {resolved.error?.message === NO_MANAGED_CLUBS ? <EmptyState testID="publish-no-club" kind="noResult" title={t('publish.noManagedClub')} actionLabel={t('publish.findClubs')} onAction={() => router.replace('/clubs' as never)} />
       : resolved.error ? <ErrorState error={{kind:'unreachable'}} onAction={() => void resolved.retry()} /> : <LoadingState variant="skeleton" />}
   </Screen>;
+  if (descriptor.id === 'confession') return <ConfessionCompose descriptor={resolved.descriptor} />;
   return <ResolvedPublishFormHost descriptor={resolved.descriptor} />;
 }
 function ResolvedPublishFormHost({descriptor}: PublishFormHostProps): React.ReactElement {
@@ -92,7 +96,7 @@ function ResolvedPublishFormHost({descriptor}: PublishFormHostProps): React.Reac
 type BlockedGate = Extract<SubmitGate, { allowed: false }>;
 
 /** A-05 的拦截面：可感知 / 可理解 / 可改正（宪法 10.4 / 12.2） */
-function TermsGateNotice({ gate }: { gate: BlockedGate }): React.ReactElement {
+export function TermsGateNotice({ gate }: { gate: BlockedGate }): React.ReactElement {
   const router = useRouter();
   const { t } = useI18n();
   const theme = useTheme();

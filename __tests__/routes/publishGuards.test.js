@@ -13,7 +13,7 @@ function chain(source, marker) {
 
 describe('敏感词过滤排在图片解析之后', () => {
   it.each([
-    ['posts.js', "router.post('/', authenticateToken", 'postImagesUpload'],
+    ['posts.js', "router.post('/', authenticateToken", 'treeholeImagesUpload'],
     ['marketplace.js', "router.post('/items'", 'itemImagesUpload'],
     ['canteen.js', "router.post('/products/:productId/comments'", 'commentImagesUpload'],
     ['square.js', "router.post('/trending/:id/posts'", 'postImagesUpload'],

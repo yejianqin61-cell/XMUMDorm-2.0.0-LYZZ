@@ -1,4 +1,4 @@
-import { uLabel } from './engine/merge.js';
+import { uLabel } from '@shared/malay/engine/merge.js';
 
 /**
  * 课节标题：上游是「单元名 · 热身 / 个性化练习」，标题随语言变化。

@@ -145,9 +145,7 @@ describe('左侧栏「加入我们」', () => {
 describe('全站联系方式只有官方微信号 xmumdorm666', () => {
   const contactSurfaces = [
     ['frontend', 'src', 'pages', 'JoinUs.jsx'],
-    ['frontend', 'src', 'pages', 'PrivacyPolicy.jsx'],
-    ['frontend', 'src', 'pages', 'TermsOfService.jsx'],
-    ['public', 'privacy-policy.html'],
+    ['shared', 'constants', 'legalText.js'],
   ];
 
   it('每个落点都写官方号，且没有历史号 / 邮箱 / 电话', () => {

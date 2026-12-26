@@ -11,7 +11,7 @@ const { query } = require('../database');
 const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const authenticateToken = require('../middleware/auth');
-const { postImagesUpload, savePostImages } = require('../middleware/upload');
+const { treeholeImagesUpload, savePostImages } = require('../middleware/upload');
 const sanitizeHtml = require('sanitize-html');
 const { logAudit } = require('../services/auditLog');
 const { assetUrl } = require('../utils/assets');
@@ -206,7 +206,7 @@ function mergePostRows(rows, req) {
 // 发布帖子（登录 + 可选图片，最多 3 张）
 // ============================================
 router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
-  postImagesUpload(req, res, (err) => {
+  treeholeImagesUpload(req, res, (err) => {
     if (err) {
       return res.status(400).json({
         status: -1,
@@ -232,11 +232,6 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, re
     }
     const type = requestedType;
 
-    // 普通帖：强制标题（公告不强制，保持旧行为）
-    if (type === 'normal' && !title) {
-      return res.status(400).json({ status: -1, message: '标题不能为空' });
-    }
-
     // Older clients omit the declaration; preserve unknown authorship instead of inventing it.
     const contentOrigin = type === 'normal' ? req.body?.content_origin ?? null : null;
     const rawSource = req.body?.repost_source;
@@ -253,7 +248,7 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, re
     try {
       result = await query(
         'INSERT INTO posts (user_id, title, content, type, content_origin, repost_source) VALUES (?, ?, ?, ?, ?, ?)',
-        [req.user.id, type === 'normal' ? title : null, content, type, contentOrigin, repostSource]
+        [req.user.id, type === 'normal' ? title || null : null, content, type, contentOrigin, repostSource]
       );
     } catch (e) {
       // 数据库尚未迁移 title 字段时，给出明确提示（避免 500 迷惑）
@@ -918,6 +913,12 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     const authorId = posts[0] && posts[0].user_id;
 
     const deleteResult = await query('DELETE FROM post_likes WHERE user_id = ? AND post_id = ?', [req.user.id, postId]);
+    // 详情有 10 秒缓存，赞完不清掉，重进详情会看到点赞前的状态
+    const countLikes = async () => {
+      invalidatePostCaches(postId, authorId);
+      const [row] = (await query('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', [postId])) || [];
+      return Number(row?.n) || 0;
+    };
     if (deleteResult && deleteResult.affectedRows > 0) {
       let expResult = null;
       if (authorId && authorId !== req.user.id) {
@@ -930,7 +931,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
       return res.status(200).json(attachExp({
         status: 0,
         message: '已取消点赞',
-        data: { post_id: postId, liked: false },
+        data: { post_id: postId, liked: false, like_count: await countLikes() },
       }, expResult));
     }
     let inserted = false;
@@ -960,7 +961,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     res.status(200).json(attachExp({
       status: 0,
       message: '点赞成功！',
-      data: { post_id: postId, liked: true },
+      data: { post_id: postId, liked: true, like_count: await countLikes() },
     }, expResult));
   } catch (e) {
     console.error('点赞错误:', e);
@@ -1064,7 +1065,7 @@ router.post('/:id/comments', authenticateToken, checkSanction, sensitiveWordFilt
         [postRow.user_id, 'treehole_comment', postId, result.insertId, req.user.id, JSON.stringify({ content: String(content).trim().slice(0, 80) })]
       );
     }
-    simpleCache.delete(`post_comments_v1:${postId}`);
+    invalidatePostCaches(postId);
     // 详情缓存按 viewer 维度，评论写入后不强依赖立刻更新；短 TTL 下自然过期即可
     const rows = await query(
       'SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at, u.username, u.nickname, u.avatar, u.level, u.badge FROM comments c LEFT JOIN users u ON c.user_id = u.id WHERE c.id = ?',

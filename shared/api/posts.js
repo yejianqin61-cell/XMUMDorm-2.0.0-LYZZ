@@ -60,7 +60,7 @@ export function createPost(body) {
   if (contentOrigin != null) form.append('content_origin', contentOrigin);
   if (contentOrigin === 'repost' && repostSource != null) form.append('repost_source', repostSource);
   if (images && Array.isArray(images)) {
-    images.slice(0, 3).forEach((f) => form.append('images', f));
+    images.slice(0, 9).forEach((f) => form.append('images', f));
   }
   if (tagIds && Array.isArray(tagIds) && tagIds.length > 0) {
     form.append('tag_ids', JSON.stringify(tagIds.slice(0, 3).map((id) => Number(id)).filter((n) => Number.isFinite(n))));

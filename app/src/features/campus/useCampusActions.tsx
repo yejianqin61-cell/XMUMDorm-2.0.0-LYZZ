@@ -14,7 +14,6 @@ import {
   toggleLike,
   getPostComments,
   createComment,
-  getPostDetail,
 } from '../../../../shared/api/posts';
 import {
   toggleConfessionLike,
@@ -25,6 +24,7 @@ import {
   toggleConfessionCommentLike,
   featureConfessionComment,
 } from '../../../../shared/api/confessions';
+import { postLiked } from './postLiked';
 import { useCampusReport, type CampusReportReason, type CampusReportState } from './useCampusReport';
 
 /**
@@ -197,18 +197,21 @@ export function useCampusLike(post: CampusInteractionPost | null, kind: CampusKi
   const epoch = React.useRef(0),
     likeLocked = React.useRef(false),
     favoriteLocked = React.useRef(false);
+  // 换了一条帖子才作废进行中的请求；同一条的数字被列表回写时不能打断
   React.useEffect(() => {
     ++epoch.current;
     likeLocked.current = false;
     favoriteLocked.current = false;
     setNotice(null);
+    return () => {
+      ++epoch.current;
+    };
+  }, [post?.id, kind]);
+  React.useEffect(() => {
     setLiked(kind === 'wall' ? post?.liked === true : post?.user_liked === true);
     setFavorited(post?.favorited === true);
     setLikeCount(count(post?.like_count));
     setCommentCount(count(post?.comment_count));
-    return () => {
-      ++epoch.current;
-    };
   }, [post, kind]);
   const allowed = () => {
     if (session.isSignedIn) return true;
@@ -228,28 +231,29 @@ export function useCampusLike(post: CampusInteractionPost | null, kind: CampusKi
     likeLocked.current = true;
     const request = epoch.current;
     setNotice(null);
+    // 先改界面，失败再退回
+    const before = { liked, count: likeCount };
+    const apply = (next: boolean, nextCount: number | null) => {
+      if (request === epoch.current) {
+        setLiked(next);
+        setLikeCount(nextCount);
+      }
+      // 列表行要记住结果（卡片会被回收复用），所以即使本卡片已换人也要广播
+      if (kind === 'confession') postLiked(post.id, next, nextCount);
+    };
+    const guess = before.count === null ? null : Math.max(0, before.count + (before.liked ? -1 : 1));
+    apply(!before.liked, guess);
     try {
       const data =
         kind === 'wall' ? await toggleConfessionLike(post.id) : await toggleLike(post.id);
-      if (request !== epoch.current) return;
       const target = kind === 'wall' ? data?.confession_id : data?.post_id;
       if (target !== post.id || typeof data?.liked !== 'boolean') {
         throw new Error('Invalid like response');
       }
-      setLiked(data.liked);
-      if (data.liked) tapFeedback();
-      // 树洞响应不带计数：保持上一次的服务端计数，⛔ 不发明新数字
-      if (count(data.like_count) !== null) setLikeCount(data.like_count);
-      else if (kind === 'confession') {
-        setLikeCount(null);
-        try {
-          const fresh = await getPostDetail(post.id);
-          if (request === epoch.current && fresh?.id === post.id) setLikeCount(count(fresh.like_count));
-        } catch {
-          /* 计数未知就保持占位，点赞态仍以成功响应为准 */
-        }
-      }
+      if (data.liked && request === epoch.current) tapFeedback();
+      apply(data.liked, count(data.like_count) ?? (data.liked === !before.liked ? guess : before.count));
     } catch (error) {
+      apply(before.liked, before.count);
       await fail(error, request, 'likeFailed');
     } finally {
       if (request === epoch.current) likeLocked.current = false;

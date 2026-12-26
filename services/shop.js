@@ -208,6 +208,97 @@ async function checkout(userId, body, key, merchantId = 1, options = {}) {
     return { order: decode(orders[0]), replayed: false };
   });
 }
+/** 还能预订的时段：时间窗口没过完（当天正开放的也算） */
+function isSlotBookable(slot, now = campusNow()) {
+  const date = String(slot?.delivery_date || '').slice(0, 10);
+  const end = String(slot?.delivery_end || '').slice(0, 5);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(end) && now < `${date} ${end}:00`;
+}
+const MAX_DAYS = 14;
+/** 同一批多日订单的下单标识：`<key>-d1`、`<key>-d2`…… */
+const DAY_KEY = /-d\d{1,2}$/;
+
+/**
+ * 送水多日订购（issue 239）：一次选几天、一次付清，每天生成一张单。只限水。
+ * 某天不要了由商家取消那一张（库存照常退回）。不支持优惠码。
+ */
+async function checkoutDays(userId, body, key, merchantId = 1) {
+  if (typeof key !== 'string' || !/^[\w-]{16,72}$/.test(key)) fail('缺少有效下单标识 / Invalid request key');
+  const location = address(body.address || {});
+  if (!Array.isArray(body.slot_ids) || body.slot_ids.length < 1 || body.slot_ids.length > MAX_DAYS) fail(`请选择 1 到 ${MAX_DAYS} 天 / Choose 1 to ${MAX_DAYS} days`);
+  const slotIds = [...new Set(body.slot_ids.map(value => integer(value, 1)))].sort((a, b) => a - b);
+  if (slotIds.length !== body.slot_ids.length) fail('日期重复 / Duplicate days');
+  const expected = integer(body.expected_total_cents, 1);
+  const paymentMethod = body.payment_method || null;
+  const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ location, slotIds, expected, merchantId, paymentMethod })).digest('hex');
+  const couponAvailable = coupons.enabled() ? await coupons.ready() : false;
+  return transaction(async (conn) => {
+    await lockUser(conn, userId);
+    const [merchants] = await conn.execute('SELECT id FROM shop_merchants WHERE id=? AND enabled=1 AND deleted_at IS NULL FOR UPDATE', [merchantId]);
+    if (!merchants[0]) fail('店铺已停止营业 / Store is unavailable', 409);
+    const [existing] = await conn.execute('SELECT * FROM shop_orders WHERE user_id = ? AND idempotency_key = ?', [userId, `${key}-d1`]);
+    if (existing[0]) {
+      if (existing[0].merchant_id !== merchantId || existing[0].request_hash !== fingerprint) fail('下单标识已用于其他内容 / Request key reused', 409);
+      return { order: decode(existing[0]), replayed: true };
+    }
+    const selected = [];
+    for (const slotId of slotIds) {
+      const [rows] = await conn.execute('SELECT *, CAST(delivery_date AS CHAR) AS delivery_date, CAST(cutoff_at AS CHAR) AS cutoff_at FROM shop_slots WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [slotId]);
+      const slot = rows[0];
+      if (!slot || slot.merchant_id !== merchantId || Number(slot.is_special) !== 1 || !slot.enabled || !isSlotBookable(slot)) fail('有日期已经不能预订，请刷新后重选 / A selected day is no longer available', 409);
+      const [booked] = await conn.execute("SELECT id FROM shop_orders WHERE slot_id = ? AND status <> 'cancelled' FOR UPDATE", [slotId]);
+      if (booked.length >= slot.capacity) fail('时段已满 / Slot full', 409);
+      selected.push(slot);
+    }
+    selected.sort((a, b) => String(a.delivery_date).localeCompare(String(b.delivery_date)));
+    if (new Set(selected.map(slot => String(slot.delivery_date))).size !== selected.length) fail('同一天只能选一个时段 / One period per day');
+    const [cart] = await conn.execute('SELECT c.product_id, c.quantity FROM shop_cart_items c JOIN shop_products p ON p.id=c.product_id WHERE c.user_id = ? AND p.merchant_id = ? AND c.deleted_at IS NULL AND c.quantity > 0 ORDER BY c.product_id', [userId, merchantId]);
+    if (!cart.length) fail('购物车为空 / Cart empty');
+    let perDay = 0;
+    const items = [];
+    for (const line of cart) {
+      const [rows] = await conn.execute('SELECT * FROM shop_products WHERE id = ? FOR UPDATE', [line.product_id]);
+      const p = rows[0];
+      if (p && p.category !== 'water') fail('多日订购只限饮用水，请先移除其他商品 / Multi-day orders are for water only', 409);
+      if (!p || p.merchant_id !== merchantId || p.deleted_at || p.sold_out || p.price_cents <= 0 || p.stock < line.quantity * selected.length) fail('商品库存不足或已售罄，请刷新购物车 / Stock changed', 409);
+      perDay += p.price_cents * line.quantity;
+      integer(perDay, 1);
+      items.push({ product_id: p.id, name_zh: p.name_zh, name_en: p.name_en, spec_zh: p.spec_zh, spec_en: p.spec_en,
+        price_cents: p.price_cents, quantity: line.quantity, is_demo: p.is_demo });
+    }
+    if (perDay * selected.length !== expected) throw Object.assign(new Error('价格已变更，请重新确认 / Price changed'), { status: 409, publicCode: 'PRICE_CHANGED' });
+    const [settings] = await conn.execute('SELECT payment_zh, payment_en, payment_methods FROM shop_settings WHERE id = ?', [merchantId]);
+    if (!settings[0]) fail('商家尚未配置付款说明 / Payment instructions unavailable', 409);
+    const methods = paymentMethods(settings[0].payment_methods);
+    const method = methods.find(m => m.id === paymentMethod);
+    if (methods.length && !method) fail('请选择付款方式 / Choose payment method');
+    const payment = { ...settings[0], payment_methods: methods, delivery_zones: [], selected_method: method || null, delivery_zone: null };
+    for (const item of items) await conn.execute('UPDATE shop_products SET stock = stock - ? WHERE id = ?', [item.quantity * selected.length, item.product_id]);
+    let first = null;
+    for (let day = 0; day < selected.length; day++) {
+      const slot = selected[day];
+      const [insert] = await conn.execute(`INSERT INTO shop_orders (user_id, slot_id, idempotency_key, request_hash, address_json, items_json, slot_json, payment_json, total_cents, merchant_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [userId, slot.id, `${key}-d${day + 1}`, fingerprint, JSON.stringify(location), JSON.stringify(items),
+        JSON.stringify({ delivery_date: slot.delivery_date, label_zh: slot.label_zh, label_en: slot.label_en, is_demo: slot.is_demo }), JSON.stringify(payment), perDay, merchantId]);
+      if (couponAvailable) await conn.execute('UPDATE shop_orders SET subtotal_cents=?,discount_cents=?,coupon_json=? WHERE id=?', [perDay, 0, null, insert.insertId]);
+      first ??= insert.insertId;
+    }
+    await conn.execute('UPDATE shop_cart_items c JOIN shop_products p ON p.id=c.product_id SET c.deleted_at = NOW() WHERE c.user_id = ? AND p.merchant_id = ? AND c.deleted_at IS NULL', [userId, merchantId]);
+    await conn.execute(`INSERT INTO shop_addresses (user_id, contact_name, contact, building, room) VALUES (?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE contact_name=VALUES(contact_name), contact=VALUES(contact), building=VALUES(building), room=VALUES(room)`, [userId, ...Object.values(location)]);
+    const [orders] = await conn.execute('SELECT * FROM shop_orders WHERE id = ?', [first]);
+    return { order: decode(orders[0]), replayed: false };
+  });
+}
+
+/** 付款截图要写到哪几张单：单日单只有自己，多日单是同一批里还没核实的全部 */
+async function proofTargets(conn, order, userId, merchantId) {
+  if (!DAY_KEY.test(order.idempotency_key || '')) return [order.id];
+  const prefix = order.idempotency_key.replace(DAY_KEY, '').replace(/_/g, '\\_');
+  const [rows] = await conn.execute("SELECT id FROM shop_orders WHERE user_id=? AND merchant_id=? AND status='pending_verification' AND idempotency_key LIKE ? FOR UPDATE", [userId, merchantId, `${prefix}-d%`]);
+  return rows.map(row => row.id);
+}
+
 async function changeStatus(id, next, merchantId = 1) {
   if (!Object.hasOwn(TRANSITIONS, next)) fail('订单状态无效 / Invalid status');
   return transaction(async conn => {
@@ -230,4 +321,4 @@ async function changeStatus(id, next, merchantId = 1) {
     return { ...order, status: next };
   });
 }
-module.exports = { CATEGORIES, TRANSITIONS, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, changeStatus, campusNow, isSpecialSlotOpen };
+module.exports = { CATEGORIES, TRANSITIONS, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, checkoutDays, proofTargets, changeStatus, campusNow, isSpecialSlotOpen, isSlotBookable };

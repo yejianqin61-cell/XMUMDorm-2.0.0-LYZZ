@@ -13,6 +13,7 @@ import * as React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react-native';
 
 import { Button } from '@/components/ui/Button';
+import { postLiked } from '@/features/campus/postLiked';
 import { CampusDetailScreen, TreeholeFeed, WallFeed } from '@/features/campus/CampusScreens';
 import { getQueryClient } from '@/shared/queryClient';
 import { secondaryTabStore } from '@/features/navigation/secondaryTabs';
@@ -342,7 +343,7 @@ describe('树洞列表', () => {
 });
 
 describe('万能墙游客互动（issue 160）', () => {
-  it.each(['like', 'save'])('游客点 %s 要弹出登录提示层，不写接口', async (action) => {
+  it.each(['like'])('游客点 %s 要弹出登录提示层，不写接口', async (action) => {
     mockSession.isSignedIn = false;
     wall.mockResolvedValue({
       items: [{ id: 7, content: '匿名内容', template_key: 'bigtype', created_at: '2026-10-01T00:00:00Z', like_count: 0, liked: false }],
@@ -422,18 +423,13 @@ describe('万能墙列表 / 详情', () => {
       return <><WallFeed /><Button label="查看详情" onPress={() => setOpened(true)} />{opened ? <CampusDetailScreen postId="40" kind="wall" /> : null}</>;
     }
     const view = await renderApp(<ReadingPath />);
-    await waitFor(() => expect(view.getByText(content)).toBeTruthy());
-    expect(view.getByText(content).props.numberOfLines).toBe(5);
+    await waitFor(() => expect(view.getByTestId('campus-row-40').props.accessibilityLabel).toBe(content));
     // 旧六卡版式名不再出现在任何位置（所有者 2026-11-02：旧卡并入自由帖呈现）
     expect(view.queryByText('公告卡')).toBeNull();
-    expect(within(view.getByTestId('campus-row-40')).getByTestId('wall-free-body')).toBeTruthy();
-    expect(view.getByTestId('wall-row-time-40')).toBeTruthy();
     await fireEvent.press(view.getByTestId('campus-row-40'));
     expect(routerMock.push).toHaveBeenCalledWith('/campus/wall/40');
     await fireEvent.press(view.getByText('查看详情'));
-    const fullText = await view.findByTestId('wall-free-text-block-content');
-    expect(fullText.props.children).toBe(content);
-    expect(fullText.props.numberOfLines).toBeUndefined();
+    expect((await view.findByTestId('wall-poster-page-0')).props.accessibilityLabel).toBe(content);
     expect(view.queryByText('公告卡')).toBeNull();
     expect(view.queryByText('不应公开的名字')).toBeNull();
     expect(view.queryByText('不应公开的标题')).toBeNull();
@@ -452,13 +448,11 @@ describe('万能墙列表 / 详情', () => {
     const view = await renderApp(<WallFeed />);
     await waitFor(() => expect(view.getByText('墙首篇')).toBeTruthy());
     expect(view.queryByText('泄漏作者')).toBeNull();
-    // 首页卡片不再显示「匿名 · 时间」行（匿名是社区属性，不逐卡重复）
-    expect(view.queryByText('匿名')).toBeNull();
     await act(async () => mockListProps.onEndReached());
     await waitFor(() => expect(view.getByText('墙次篇')).toBeTruthy());
     expect(wall.mock.calls.map((call) => call[0])).toEqual([
-      { cursor: null, direction: 'older', limit: 5 },
-      { cursor: 40, direction: 'older', limit: 5 },
+      { cursor: null, direction: 'older', limit: 10 },
+      { cursor: 40, direction: 'older', limit: 10 },
     ]);
     await fireEvent.press(view.getByTestId('campus-row-35'));
     expect(routerMock.push).toHaveBeenCalledWith('/campus/wall/35');
@@ -591,18 +585,33 @@ describe('树洞详情（原生 Header + 粘性底栏）', () => {
   });
 });
 
+describe('树洞点赞在列表和详情之间同步', () => {
+  it('别处点过赞，列表这一行跟着变，不会因为卡片回收而退回', async () => {
+    getQueryClient().clear();
+    (getPostList as jest.Mock).mockResolvedValue({ list: [{ id: 7, content: '正文', user_liked: false, like_count: 4 }], hasMore: false });
+    const view = await renderApp(<TreeholeFeed />);
+    await waitFor(() => expect(view.getByTestId('campus-row-7-like')).toBeTruthy());
+    await act(async () => postLiked(7, true, 5));
+    expect(view.getByTestId('campus-row-7-like').props.accessibilityState.selected).toBe(true);
+    expect(view.getByTestId('campus-row-7-like-count')).toHaveTextContent('5');
+  });
+});
+
 describe('树洞详情互动 / 评论', () => {
-  it('点赞按响应更新；缺计数时重读服务端计数（不发明新数字）', async () => {
+  it.each([
+    ['响应带计数就用它', { post_id: 7, liked: true, like_count: 9 }, '9'],
+    // 旧后端不带计数：⛔ 不去重读详情（10 秒缓存里是旧数），按本次操作加一
+    ['旧后端不带计数就加一', { post_id: 7, liked: true }, '5'],
+  ])('点赞立刻生效，%s', async (_name, response, shown) => {
     detail.mockResolvedValue({ id: 7, content: '正文', user_liked: false, like_count: 4 });
-    (toggleLike as jest.Mock).mockResolvedValue({ post_id: 7, liked: true });
+    (toggleLike as jest.Mock).mockResolvedValue(response);
     const view = await renderApp(<CampusDetailScreen postId="7" />);
     await waitFor(() => expect(view.getByText('正文')).toBeTruthy());
     await fireEvent.press(view.getByTestId('campus-detail-like'));
-    await waitFor(() =>
-      expect(view.getByTestId('campus-detail-like').props.accessibilityState.selected).toBe(true)
-    );
+    await waitFor(() => expect(view.getByTestId('campus-detail-like-count')).toHaveTextContent(shown));
+    expect(view.getByTestId('campus-detail-like').props.accessibilityState.selected).toBe(true);
     expect(toggleLike).toHaveBeenCalledWith(7);
-    expect(view.getByTestId('campus-detail-like-count')).toHaveTextContent('4');
+    expect(detail).toHaveBeenCalledTimes(1);
   });
 
   it('连续点赞只发一次请求；失败不移除正文', async () => {
@@ -998,15 +1007,15 @@ describe('万能墙删除自己的帖子', () => {
 
       it('换账号后旧删除成功，不修改新账号详情与资格', async () => {
         let finish: (value: unknown) => void = () => undefined;
-        wallDetail.mockResolvedValueOnce(mine).mockResolvedValueOnce({ ...mine, content: '新账号的当前详情', viewer_is_author: false });
+        wallDetail.mockResolvedValueOnce(mine).mockResolvedValueOnce({ ...mine, content: '新账号当前详情', viewer_is_author: false });
         removeConfession.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
         const view = await renderApp(<RecoveryFlow />);
         await confirmDelete(view);
         await fireEvent.press(view.getByText('离开详情'));
         await fireEvent.press(view.getByText('完成其他账号登录'));
-        await waitFor(() => expect(view.getByText('新账号的当前详情')).toBeTruthy());
+        await waitFor(() => expect(view.getByText('新账号当前详情')).toBeTruthy());
         await act(async () => finish({ status: 0 }));
-        expect(view.getByText('新账号的当前详情')).toBeTruthy();
+        expect(view.getByText('新账号当前详情')).toBeTruthy();
         expect(view.queryByTestId('campus-detail-empty')).toBeNull();
         await fireEvent.press(view.getByTestId('campus-detail-more'));
         expect(view.queryByTestId('campus-detail-menu-delete')).toBeNull();
@@ -1678,7 +1687,7 @@ describe('列表状态闭环 L-3 身份与失效', () => {
     expect(view.getByText('B账号新行')).toBeTruthy();
     expect(view.queryByText('A账号旧行')).toBeNull();
     expect(api.mock.calls[2][0]).toEqual(kind === 'treehole'
-      ? { page: 1, pageSize: 10 } : { cursor: null, direction: 'older', limit: 5 });
+      ? { page: 1, pageSize: 10 } : { cursor: null, direction: 'older', limit: 10 });
   });
 
   it.each(['treehole', 'wall'] as const)('卸载后换号不能消费上一账号缓存（%s）', async (kind) => {

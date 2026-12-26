@@ -49,7 +49,7 @@ import { TreeholePostDetail } from './TreeholePostDetail';
 import { TranslateToggle } from '../translate/TranslateToggle';
 import type { TreeholeImageSaveOptions } from './TreeholeImageSaveControls';
 import { toTreeholePostViewModel } from './treeholePostViewModel';
-import { WallFreePostText } from './WallFreePostBody';
+import { WallPosterDetail } from './WallPosterDetail';
 import { useCampusActions } from './useCampusActions';
 import type { CampusReportReason } from './useCampusReport';
 
@@ -626,7 +626,7 @@ export function CampusDetailScreen({
                 : {})}
               anonymous={kind === 'wall'}
               wallContent={
-                kind === 'wall' ? <WallFreePostText content={vm.content} id={vm.id} savedStyle={post?.poster_style} /> : undefined
+                kind === 'wall' ? <WallPosterDetail content={vm.content} id={vm.id} savedStyle={post?.poster_style} /> : undefined
               }
               likeNotice={likeNotice}
               contentAccessory={

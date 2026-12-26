@@ -39,8 +39,8 @@ it('二手价格、远程分类、宿舍与图片格式限制',async()=>{
 it('二手提交multipart白名单并返回详情',async()=>{
  (createMarketplaceItem as jest.Mock).mockResolvedValue({id:21});const d=market();expect(await d.submit({...mv,seller_user_id:99})).toEqual({id:21});const data=(createMarketplaceItem as jest.Mock).mock.calls[0][0] as FormData;expect(data.get('price')).toBe('12.5');expect(data.has('seller_user_id')).toBe(false);expect(d.routeAfterSubmit?.({id:21})).toBe('/market/21?published=1');
 });
-it('树洞普通帖固定type并校验标签与标题',async()=>{
- const d=post();await expect(d.submit({...pv,tagIds:['99']})).rejects.toMatchObject({kind:'validation'});await expect(d.submit({...pv,title:''})).rejects.toMatchObject({kind:'validation'});(createPost as jest.Mock).mockResolvedValue({id:23});await d.submit({...pv,type:'announcement'});expect(createPost).toHaveBeenCalledWith({...pv,type:'normal',tagIds:[7]});expect(d.routeAfterSubmit?.({id:23})).toBe('/campus/23?published=1');
+it('树洞普通帖固定type并校验标签与正文，不带标题',async()=>{
+ const d=post();await expect(d.submit({...pv,tagIds:['99']})).rejects.toMatchObject({kind:'validation'});await expect(d.submit({...pv,content:'  '})).rejects.toMatchObject({kind:'validation'});(createPost as jest.Mock).mockResolvedValue({id:23});await d.submit({...pv,type:'announcement'});expect(createPost).toHaveBeenCalledWith({content:pv.content,images:[],type:'normal',tagIds:[7]});expect(d.routeAfterSubmit?.({id:23})).toBe('/campus/23?published=1');
 });
 it('提交失败不清缓存且无效返回id不宣称成功',async()=>{
  getQueryClient().setQueryData(['bing-errand','list',{}],{old:true});(createErrand as jest.Mock).mockRejectedValue({kind:'unreachable'});await expect(errand().submit(ev)).rejects.toMatchObject({kind:'unreachable'});expect(getQueryClient().getQueryData(['bing-errand','list',{}])).toEqual({old:true});(createErrand as jest.Mock).mockResolvedValue({id:0});await expect(errand().submit(ev)).rejects.toMatchObject({kind:'unknown'});
@@ -54,7 +54,7 @@ it('图片数量与大小遵循不同域限制',async()=>{
  const image={uri:'file:///x.png',name:'x.png',type:'image/png',size:8*1024*1024};
  expect(validateAll(fieldsOf(market()),{...mv,images:Array(4).fill(image)})).toEqual({});
  await expect(market().submit({...mv,images:Array(5).fill(image)})).rejects.toMatchObject({kind:'validation'});
- await expect(post().submit({...pv,images:Array(4).fill(image)})).rejects.toMatchObject({kind:'validation'});
+ await expect(post().submit({...pv,images:Array(10).fill(image)})).rejects.toMatchObject({kind:'validation'});
  await expect(post().submit({...pv,images:[{...image,size:image.size+1}]})).rejects.toMatchObject({kind:'validation'});
 });
 it('树洞成功清理列表与搜索快照，失败不清理',async()=>{

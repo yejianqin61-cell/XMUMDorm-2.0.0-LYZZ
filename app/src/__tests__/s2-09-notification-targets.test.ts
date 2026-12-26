@@ -54,7 +54,7 @@ describe('S2-09 通知目标映射', () => {
       kind: 'pending',
       reason: 'needs-owner',
     });
-    for (const type of ['course_review', 'trending_post', 'announcement', 'unknown', 'whatever']) {
+    for (const type of ['course_review', 'unknown', 'whatever']) {
       expect(resolveTarget(target({ type, id: 9, path: '/web-only/9' }))).toEqual({
         kind: 'pending',
         reason: 'missing-route',

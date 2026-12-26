@@ -14,6 +14,7 @@ const { campusLikeStats } = require('../services/campusLikeStats');
 const { checkSanction, checkCampusSanction } = require('../middleware/checkSanction');
 const { rejectLegacyCampusImages } = require('../scripts/stage2-local/http-boundary.cjs');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
+const { requireCurrentTerms } = require('../services/termsAcceptance');
 const { createNotification } = require('../services/notificationService');
 const authenticateToken = require('../middleware/auth');
 const { bannerImageUpload, postImagesUpload } = require('../middleware/upload');
@@ -242,7 +243,8 @@ router.get('/trending/:id/posts', async (req, res) => {
     const pageSize = Math.min(20, Math.max(1, parseInt(req.query.pageSize, 10) || 10));
     const offset = (page - 1) * pageSize;
 
-    const excluded = userBlocks.excludeSql('user_id', await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
+    const viewerId = userBlocks.viewerIdFrom(req);
+    const excluded = userBlocks.excludeSql('user_id', await userBlocks.blockedIds(viewerId));
     const countRows = await query(
       `SELECT COUNT(*) AS total FROM trending_posts WHERE topic_id = ? AND deleted_at IS NULL AND hidden_by_admin = 0${excluded.sql}`,
       [topicId, ...excluded.params]
@@ -262,14 +264,15 @@ router.get('/trending/:id/posts', async (req, res) => {
 
     // 批量获取图片、点赞数、评论数
     const postIds = (rows || []).map((r) => r.id);
-    const [imageRows, likeRows, commentRows] = await Promise.all(
+    const [imageRows, likeRows, commentRows, likedRows] = await Promise.all(
       postIds.length > 0
         ? [
             query(`SELECT post_id, file_path, sort_order FROM trending_post_images WHERE post_id IN (${postIds.join(',')}) ORDER BY sort_order ASC`),
             query(`SELECT post_id, COUNT(*) AS cnt FROM trending_post_likes WHERE post_id IN (${postIds.join(',')}) GROUP BY post_id`),
             query(`SELECT post_id, COUNT(*) AS cnt FROM trending_post_comments WHERE post_id IN (${postIds.join(',')}) AND deleted_at IS NULL GROUP BY post_id`),
+            viewerId ? query(`SELECT post_id FROM trending_post_likes WHERE user_id = ? AND post_id IN (${postIds.join(',')})`, [viewerId]) : [],
           ]
-        : [[], [], []]
+        : [[], [], [], []]
     );
 
     const imagesMap = {};
@@ -281,9 +284,11 @@ router.get('/trending/:id/posts', async (req, res) => {
     for (const l of likeRows || []) likesMap[l.post_id] = l.cnt;
     const commentsMap = {};
     for (const c of commentRows || []) commentsMap[c.post_id] = c.cnt;
+    const likedIds = new Set((likedRows || []).map((r) => Number(r.post_id)));
 
     const list = (rows || []).map((r) => ({
       id: r.id,
+      user_liked: likedIds.has(Number(r.id)),
       content: r.content,
       created_at: r.created_at,
       images: imagesMap[r.id] || [],
@@ -304,7 +309,7 @@ router.get('/trending/:id/posts', async (req, res) => {
 });
 
 // ---------- 发帖到热搜（支持图片） ----------
-router.post('/trending/:id/posts', authenticateToken, checkSanction, (req, res, next) => {
+router.post('/trending/:id/posts', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   postImagesUpload(req, res, (err) => {
     if (err) return res.status(400).json({ status: -1, message: err.message || '图片上传失败' });
     next();
@@ -359,7 +364,7 @@ router.get('/trending/posts/:id', async (req, res) => {
               u.id AS user_id, u.username, u.nickname, u.avatar
        FROM trending_posts p
        JOIN users u ON p.user_id = u.id
-       WHERE p.id = ? AND p.deleted_at IS NULL`,
+       WHERE p.id = ? AND p.deleted_at IS NULL AND p.hidden_by_admin = 0`,
       [postId]
     );
     if (!rows || rows.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
@@ -433,7 +438,7 @@ router.post('/trending/posts/:id/comments', authenticateToken, checkSanction, se
     if (!content) return res.status(200).json({ status: -1, message: '内容不能为空' });
 
     // 校验帖子存在
-    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL AND hidden_by_admin = 0', [postId]);
     if (!posts || posts.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
 
     // 如果是回复，校验父评论存在且属于同一帖子
@@ -481,7 +486,7 @@ router.post('/trending/posts/:id/comments', authenticateToken, checkSanction, se
 router.post('/trending/posts/:id/like', authenticateToken, async (req, res) => {
   try {
     const postId = parseInt(req.params.id, 10);
-    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL AND hidden_by_admin = 0', [postId]);
     if (!posts || posts.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
 
     const [postAuthor] = await query('SELECT user_id FROM trending_posts WHERE id = ?', [postId]);

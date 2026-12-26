@@ -2,10 +2,9 @@
  * WallFeed —— 万能墙模块（广场首页第 2 页）
  *
  * 与树洞的边界（宪法 4.1.1）：**只允许在导航层合并**，数据层/信息流层不得混排。
- * 因此这里完全不使用树洞的实名帖子组件：匿名投影 + 两卡（自由帖 / 招募帖）共用外壳。
+ * 因此这里完全不使用树洞的实名帖子组件。
  *
- * 阶段 1（2026-11-02 所有者）：旧六卡统一并入自由帖呈现；信息流是**单列纵向混排**，
- * 真实投稿走后端窗口游标，混排样板在开发预览页。
+ * 2026-12-25 所有者确认：正文画成 3:4 的文字图，信息流双列；收藏和评论在详情里。
  *
  * 分页是**服务端窗口游标**（`cursor`/`older`），不是页码 —— 与树洞的 `page` 分页分开维护。
  */
@@ -13,7 +12,7 @@
 import { tapFeedback } from '@/shared/haptics';
 import { useLoginSheet } from '@/features/auth/useLoginSheet';
 import * as React from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { InlineNotice } from '@/components/ui/InlineNotice';
@@ -27,14 +26,13 @@ import { QK } from '../../../../shared/query/queryKeys';
 import {
   getConfession,
   getConfessionWindow,
-  toggleConfessionFavorite,
   toggleConfessionLike,
 } from '../../../../shared/api/confessions';
-import { WallPostRow } from './WallPostRow';
+import { WallPostCard } from './WallPostCard';
 import { asWall, errorFor, type Post } from './campusModel';
 
-/** 万能墙一屏一篇的窗口大小（后端 limit 1–10） */
-export const WALL_WINDOW_LIMIT = 5;
+/** 双列，一屏约 5 格；取后端允许的上限（limit 1–10） */
+export const WALL_WINDOW_LIMIT = 10;
 // 与详情删除回执保持同一入口；模块常量避免把不可变key交给组件内手工memo。
 export const WALL_SNAPSHOT_KEY = [...QK.confessionWindow('_guest'), 'wallReadSnapshot'];
 
@@ -253,69 +251,53 @@ function WallFeedSession({
 
   const login = useLoginSheet();
   /** 登录后续做：先按本人身份查一次，没点过才补点（接口是开关语义） */
-  const interactAfterLogin = async (id: number, kind: 'like' | 'favorite'): Promise<void> => {
+  const likeAfterLogin = async (id: number): Promise<void> => {
     try {
-      const detail = (await getConfession(id)) as { liked?: unknown; favorited?: unknown } | null;
-      if (kind === 'like' && detail?.liked === false) await toggleConfessionLike(id);
-      if (kind === 'favorite' && detail?.favorited === false) await toggleConfessionFavorite(id);
+      const detail = (await getConfession(id)) as { liked?: unknown } | null;
+      if (detail?.liked === false) await toggleConfessionLike(id);
     } catch {
-      toast.show({ message: t(kind === 'like' ? 'screen.campus.write.likeFailed' : 'wall.feed.favoriteFailed'), tone: 'danger' });
+      toast.show({ message: t('screen.campus.write.likeFailed'), tone: 'danger' });
     }
     // 登录后信息流按身份重挂，本实例的刷新函数已失效 → 丢掉快照，让在屏的那一份重读
     client.removeQueries({ queryKey: WALL_SNAPSHOT_KEY });
   };
 
-  /**
-   * 信息流点赞 / 收藏：先乐观改这一行，失败回滚并提示。
-   * 未登录时只引导去登录，不发请求（权限最终仍由后端校验）。
-   */
-  const toggleInteraction = async (id: number, kind: 'like' | 'favorite'): Promise<void> => {
+  /** 先乐观改这一行，失败回滚并提示；未登录只引导去登录，不发请求。 */
+  const toggleLike = async (id: number): Promise<void> => {
     if (!isSignedIn) {
-      login.ask(kind === 'like' ? 'auth.sheet.like' : 'auth.sheet.favorite', () => void interactAfterLogin(id, kind));
+      login.ask('auth.sheet.like', () => void likeAfterLogin(id));
       return;
     }
     if (pendingInteraction.current.has(id)) return;
     const row = snapshot.current.rows.find((item) => item.id === id);
     if (!row) return;
     pendingInteraction.current.add(id);
-    const before = { liked: row.liked, favorited: row.favorited, like_count: row.like_count };
+    const before = { liked: row.liked, like_count: row.like_count };
     try {
-      if (kind === 'like') {
-        patchRow(id, {
-          liked: row.liked !== true,
-          like_count: Math.max(0, (row.like_count ?? 0) + (row.liked === true ? -1 : 1)),
-        });
-        const data = await toggleConfessionLike(id);
-        if (data?.confession_id !== id || typeof data?.liked !== 'boolean') {
-          throw new Error('Invalid like response');
-        }
-        if (data.liked) tapFeedback();
-        patchRow(id, {
-          liked: data.liked,
-          ...(typeof data.like_count === 'number' ? { like_count: Math.max(0, data.like_count) } : {}),
-        });
-      } else {
-        patchRow(id, { favorited: row.favorited !== true });
-        const data = await toggleConfessionFavorite(id);
-        if (data?.confession_id !== id || typeof data?.favorited !== 'boolean') {
-          throw new Error('Invalid favorite response');
-        }
-        if (data.favorited) tapFeedback();
-        patchRow(id, { favorited: data.favorited });
+      patchRow(id, {
+        liked: row.liked !== true,
+        like_count: Math.max(0, (row.like_count ?? 0) + (row.liked === true ? -1 : 1)),
+      });
+      const data = await toggleConfessionLike(id);
+      if (data?.confession_id !== id || typeof data?.liked !== 'boolean') {
+        throw new Error('Invalid like response');
       }
+      if (data.liked) tapFeedback();
+      patchRow(id, {
+        liked: data.liked,
+        ...(typeof data.like_count === 'number' ? { like_count: Math.max(0, data.like_count) } : {}),
+      });
     } catch {
       patchRow(id, before);
-      toast.show({
-        message: t(
-          kind === 'like' ? 'screen.campus.write.likeFailed' : 'wall.feed.favoriteFailed'
-        ),
-        tone: 'danger',
-      });
+      toast.show({ message: t('screen.campus.write.likeFailed'), tone: 'danger' });
     } finally {
       pendingInteraction.current.delete(id);
     }
   };
 
+  const { width } = useWindowDimensions();
+  const outer = theme.space('space_4');
+  const inner = theme.space('space_1');
   const refresh = () => void load('refresh');
   const append = () => void load('append');
 
@@ -358,14 +340,12 @@ function WallFeedSession({
           onAction: () => router.push('/publish-center' as never),
         },
       }}
-      renderItem={(row) => (
-        <WallPostRow
-          post={row}
-          onOpen={() => router.push(`/campus/wall/${row.id}` as never)}
-          onLike={() => void toggleInteraction(row.id, 'like')}
-          onFavorite={() => void toggleInteraction(row.id, 'favorite')}
-          onComment={() => router.push(`/campus/wall/${row.id}` as never)}
-        />
+      numColumns={2}
+      renderItem={(row, index) => (
+        <View style={{ paddingStart: index % 2 === 0 ? outer : inner, paddingEnd: index % 2 === 0 ? inner : outer, paddingTop: inner }}>
+          <WallPostCard post={row} width={width / 2 - outer - inner}
+            onOpen={() => router.push(`/campus/wall/${row.id}` as never)} onLike={() => void toggleLike(row.id)} />
+        </View>
       )}
     />
     </>

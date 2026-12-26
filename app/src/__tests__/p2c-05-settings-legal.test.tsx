@@ -33,13 +33,16 @@ describe('P2C-05 设置与法务三页', () => {
   beforeEach(() => {
     mockLogout.mockReset();
   });
-  it('TC-P2C-05-1A · 法务文本：两份文档 × 两种语言都非空，且是**可辨识的占位**', () => {
+  it('TC-P2C-05-1A · 法务文本：两份文档 × 两种语言都非空，且不再是占位正文', () => {
     expect(() => assertLegalDocsComplete()).not.toThrow();
     for (const doc of LEGAL_DOCS) {
       expect(legalDocText(doc.id, 'zh').trim().length).toBeGreaterThan(0);
-      // ⛔ 不假装是最终文本：开头就写明"占位"
-      expect(legalDocText(doc.id, 'zh')).toContain('占位正文');
-      expect(legalDocText(doc.id, 'en').toLowerCase()).toContain('placeholder');
+      expect(legalDocText(doc.id, 'zh')).not.toContain('占位');
+      expect(legalDocText(doc.id, 'en').toLowerCase()).not.toContain('placeholder');
+      // 两种语言条数一致，改一边漏一边会红
+      const count = (locale: 'zh' | 'en', mark: RegExp) => (legalDocText(doc.id, locale).match(mark) ?? []).length;
+      expect(count('en', /^## /gm)).toBe(count('zh', /^## /gm));
+      expect(count('en', /^- /gm)).toBe(count('zh', /^- /gm));
     }
     expect(LEGAL_DOCS.map((doc) => doc.id)).toEqual(['privacy', 'terms']);
   });

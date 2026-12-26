@@ -6,7 +6,7 @@
  *   - 多级回复压平在一级评论下（rootId）与「回复 匿名XX」引用
  *   - 评论点赞 / 举报 / 精选入口与权限回调
  *   - 删除评论时本条与下级回复一起移除（与服务端级联一致）
- *   - 信息流互动按钮（点赞 / 收藏 / 评论）
+ *   - 信息流互动按钮（点赞）
  *   - 分享深链
  *
  * 真实后端 / 数据库 / 部署在 `.scratch/wall-p3-mysql.cjs` 的一次性 MySQL 中另行验证。
@@ -22,7 +22,6 @@ import {
   groupComments,
   type CommentNode,
 } from '@/components/ui/CommentThread';
-import { WallCardShell } from '@/features/campus/WallCardShell';
 import { WallPostCard } from '@/features/campus/WallPostCard';
 import { wallShareLink } from '@/features/campus/CampusScreens';
 import {
@@ -344,84 +343,24 @@ describe('P3 · 删除评论与信息流互动', () => {
     expect(result.nodes.map((item) => item.id)).toEqual(['a', 'd']);
   });
 
-  it('信息流卡片：点赞 / 收藏 / 评论都能点，选中态可读', async () => {
-    const onLike = jest.fn();
-    const onFavorite = jest.fn();
-    const onComment = jest.fn();
-    const view = await renderApp(
-      <WallCardShell
-        cardId={7}
-        backgroundToken="bg-surface"
-        mutedToken="text-muted"
-        timeLabel="2 小时前"
-        likeCount={3}
-        commentCount={2}
-        liked
-        favorited
-        onLike={onLike}
-        onFavorite={onFavorite}
-        onComment={onComment}
-        actionLabels={{ like: '喜欢 3', comment: '评论 2', save: '收藏' }}
-        accessibilityLabel="帖子"
-      >
-        <React.Fragment />
-      </WallCardShell>
-    );
-
-    expect(view.getByTestId('wall-row-7-like').props.accessibilityState).toMatchObject({ selected: true });
-    expect(view.getByTestId('wall-row-7-save').props.accessibilityState).toMatchObject({ selected: true });
-
-    const user = userEvent.setup();
-    await user.press(view.getByTestId('wall-row-7-like'));
-    await user.press(view.getByTestId('wall-row-7-save'));
-    await user.press(view.getByTestId('wall-row-7-comment'));
-    expect(onLike).toHaveBeenCalledTimes(1);
-    expect(onFavorite).toHaveBeenCalledTimes(1);
-    expect(onComment).toHaveBeenCalledTimes(1);
-  });
-
   it('信息流卡片上点互动不会误触打开详情', async () => {
     const onOpen = jest.fn();
     const onLike = jest.fn();
     const view = await renderApp(
       <WallPostCard
-        post={{
-          id: 9,
-          kind: 'free',
-          content: '正文',
-          likeCount: 2,
-          commentCount: 1,
-          liked: false,
-          favorited: false,
-        }}
+        post={{ id: 9, content: '正文', like_count: 2, comment_count: 1, liked: true }}
+        width={160}
         onOpen={onOpen}
         onLike={onLike}
       />
     );
     const user = userEvent.setup();
+    expect(view.getByTestId('wall-row-9-like').props.accessibilityState).toMatchObject({ selected: true });
     await user.press(view.getByTestId('wall-row-9-like'));
     expect(onLike).toHaveBeenCalledTimes(1);
     expect(onOpen).not.toHaveBeenCalled();
-  });
-
-  it('没有处理函数时互动区保持静态（不是假按钮）', async () => {
-    const view = await renderApp(
-      <WallCardShell
-        cardId={8}
-        backgroundToken="bg-surface"
-        mutedToken="text-muted"
-        timeLabel=""
-        likeCount={1}
-        commentCount={0}
-        actionLabels={{ like: '喜欢 1', comment: '评论 0', save: '收藏' }}
-        accessibilityLabel="帖子"
-      >
-        <React.Fragment />
-      </WallCardShell>
-    );
-    const like = view.getByTestId('wall-row-8-like');
-    expect(like.props.accessibilityRole).toBeUndefined();
-    expect(like.props.onPress).toBeUndefined();
+    await user.press(view.getByTestId('campus-row-9'));
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it('分享深链固定为 xmumdorm://campus/wall/:id', () => {

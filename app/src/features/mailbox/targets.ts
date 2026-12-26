@@ -11,7 +11,7 @@
  * - `route`：App 路由已存在，直接 push；
  * - `unavailable`：目标失效（删除/隐藏/无权限）或 id 非法 —— **不跳**，行内给"内容不可查看"；
  * - `pending`：类型已知但**落点还没定/页面还没建**（`campus_post` 待丙核对；课评页未建；
- *   App 没有热门/公告页）—— **不猜 Web 路径**，只显示说明。
+ *   ）—— **不猜 Web 路径**，只显示说明。
  *
  * ⛔ 本文件不 import 任何 UI 组件；纯函数，可表驱动测。
  */
@@ -53,6 +53,10 @@ const ROUTES: Record<string, (id: number) => StringHref> = {
   // 菜品点评与回复（`canteen_review` / `canteen_reply`）
   product: (id) => `/canteen/product/${id}` as StringHref,
   errand: (id) => `/errand/${id}` as StringHref,
+  trending_post: (id) => `/topics/post/${id}` as StringHref,
+  // 公告就是一条帖子；快讯有自己的详情页
+  announcement: (id) => `/campus/${id}` as StringHref,
+  campus_news: (id) => `/news/${id}` as StringHref,
   // 交友匹配：落到交友页（目标 id 是对方用户，页面里看「已匹配」）
   date_match: () => '/date' as StringHref,
 };
@@ -63,12 +67,6 @@ const PENDING: Record<string, TargetResolution> = {
   campus_post: { kind: 'pending', reason: 'needs-owner' },
   // 课程测评页（`/course-reviews/**`）等戊交付屏幕后由甲注册
   course_review: { kind: 'pending', reason: 'missing-route' },
-  trending_post: { kind: 'pending', reason: 'missing-route' },
-  announcement: { kind: 'pending', reason: 'missing-route' },
-  // 01–05 交付新增的校园快讯：服务端路径是 `/about/campus/{post_id}`，
-  // 与 App 的万能墙详情 `/campus/[id]` **不是同一实体**，⛔ 不借路由冒充。
-  // 快讯页面归属未定（丙/戊/甲都可），App 侧先定档为「无此页面」。
-  campus_news: { kind: 'pending', reason: 'missing-route' },
 };
 
 /**

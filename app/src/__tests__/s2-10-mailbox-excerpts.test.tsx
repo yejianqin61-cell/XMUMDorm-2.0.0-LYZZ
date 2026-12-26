@@ -90,12 +90,12 @@ describe('S2-10 消息行摘要与聚焦刷新', () => {
     );
     const view = await renderApp(<MailboxScreen />);
     await waitFor(() => expect(view.getByTestId('notification-1')).toBeTruthy());
-    expect(view.getByText('被回复的评论摘要')).toBeTruthy();
-    expect(view.queryByText('作者甲')).toBeNull();
-    expect(view.queryByText('树洞正文摘要')).toBeNull();
+    expect(view.getByText(/被回复的评论摘要/)).toBeTruthy();
+    expect(view.getByText(/作者甲/)).toBeTruthy();
+    expect(view.queryByText(/树洞正文摘要/)).toBeNull();
   });
 
-  it('两段摘要都缺：回退到作者名，不留空白', async () => {
+  it('标题里带上对方名字', async () => {
     api.getNotifications.mockResolvedValue(
       page([
         {
@@ -108,7 +108,7 @@ describe('S2-10 消息行摘要与聚焦刷新', () => {
       ])
     );
     const view = await renderApp(<MailboxScreen />);
-    await waitFor(() => expect(view.getByText('作者乙')).toBeTruthy());
+    await waitFor(() => expect(view.getByText(/作者乙/)).toBeTruthy());
   });
 
   it('失效目标：行内说明"内容不可查看"，点击只标已读、不跳转', async () => {

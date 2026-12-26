@@ -30,50 +30,17 @@ describe('P2X TreeholeMedia · 信息流', () => {
       nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } },
     });
 
-  it('列表三图按 3 列方格全部展示（不再用数量徽标代替第三张）', async () => {
+  it('列表多图叠成一摞：都挂载、错开露出、有页码，点图区没有单独的手势入口', async () => {
     const view = await renderApp(<TreeholeMedia postId={7} urls={urls} mode="feed" />);
-    // 2026-10-30：三图及以上 = 3 列方格，图本身圆角、无衬底
+    await layout(view, 320);
     expect(view.getByTestId('treehole-media-feed-image')).toBeTruthy();
-    expect(view.getByTestId('treehole-media-feed-image-1')).toBeTruthy();
     expect(view.getByTestId('treehole-media-feed-image-2')).toBeTruthy();
-    expect(view.queryByTestId('treehole-media-count')).toBeNull();
-    expect(view.getByTestId('treehole-media-feed-row')).toHaveStyle({ flexDirection: 'row', gap: 8 });
-    // 量到正文列宽 320 后：(320 − 8×2) / 3 = 101.33 → 101，宽高相等 = 正方形
-    await layout(view, 320);
-    expect(view.getByTestId('treehole-media-feed-frame')).toHaveStyle({ width: 101, height: 101 });
-    expect(view.getByTestId('treehole-media-feed-frame-2')).toHaveStyle({ width: 101, height: 101 });
+    expect(view.getByTestId('treehole-media-feed-position')).toHaveTextContent('第 1 张，共 3 张');
+    // 可用宽 320 − 三张露出 42 = 278，再收到 85% = 236，4:5 → 高 295
+    const front = view.getByTestId('treehole-media-feed-frame');
+    expect(front).toHaveStyle({ position: 'absolute', width: 236, height: 295, borderRadius: 12, overflow: 'hidden' });
+    expect(JSON.stringify(front.props.style)).not.toContain('backgroundColor');
     expect(view.queryByTestId('treehole-media-drag-area')).toBeNull();
-  });
-
-  it('列表两图各占一半、正方形、8dp 白缝，不套灰底画框', async () => {
-    const view = await renderApp(
-      <TreeholeMedia postId={7} urls={[urls[0], urls[1]]} mode="feed" />
-    );
-    expect(view.getByTestId('treehole-media-feed-image')).toBeTruthy();
-    expect(view.getByTestId('treehole-media-feed-image-1')).toBeTruthy();
-    expect(view.queryByTestId('treehole-media-feed-image-2')).toBeNull();
-    expect(view.queryByTestId('treehole-media-count')).toBeNull();
-    expect(view.getByTestId('treehole-media-feed-row')).toHaveStyle({ flexDirection: 'row', gap: 8 });
-    // 量到列宽 320 后：(320 − 8) / 2 = 156，宽高相等
-    await layout(view, 320);
-    const frame = view.getByTestId('treehole-media-feed-frame');
-    expect(frame).toHaveStyle({ width: 156, height: 156, borderRadius: 12, overflow: 'hidden' });
-    // 圆角裁在图片像素上，框本身没有底色 → 不再有灰盒衬底
-    expect(JSON.stringify(frame.props.style)).not.toContain('backgroundColor');
-    expect(view.getByTestId('treehole-media-feed-image').props.contentFit).toBe('cover');
-  });
-
-  it('双图格子不跟原图比例变形（2026-10-31 真机回归：曾渲染成 427×199 扁条）', async () => {
-    const view = await renderApp(
-      <TreeholeMedia postId={7} urls={[urls[0], urls[1]]} mode="feed" />
-    );
-    await layout(view, 320);
-    // 两张 2000×600 的超宽原图加载完成，格子仍是 156×156（cover 裁切）
-    await fireEvent(view.getByTestId('treehole-media-feed-image'), 'load', {
-      nativeEvent: { source: { width: 2000, height: 600, url: urls[0] } },
-    });
-    expect(view.getByTestId('treehole-media-feed-frame')).toHaveStyle({ width: 156, height: 156 });
-    expect(view.getByTestId('treehole-media-feed-frame-1')).toHaveStyle({ width: 156, height: 156 });
   });
 
   it('列表单图没有第二张与数量徽标', async () => {
@@ -139,48 +106,39 @@ describe('P2X TreeholeMedia · 信息流', () => {
   });
 });
 
-describe('P2X TreeholeMedia · 详情横向 swiper', () => {
+describe('P2X TreeholeMedia · 详情叠卡', () => {
   const layout = (view: Awaited<ReturnType<typeof renderApp>>, width: number) =>
     fireEvent(view.getByTestId('treehole-media-carousel'), 'layout', {
       nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } },
     });
   const loading = { includeHiddenElements: true } as const;
 
-  it('图与正文同栏、无灰盒/内边距，页框自带 12 圆角并 cover 填满', async () => {
+  it('图与正文同栏、无灰盒；卡片叠放、右侧留出后几张的位置', async () => {
     const view = await renderApp(<TreeholeMedia postId={7} urls={urls} mode="detail" />);
     const carousel = view.getByTestId('treehole-media-carousel');
-    expect(carousel).toHaveStyle({ width: '100%', borderRadius: 12, overflow: 'hidden' });
-    const carouselStyle = JSON.stringify(carousel.props.style);
-    // ⛔ 不再有灰底画框与额外 padding
-    expect(carouselStyle).not.toContain('backgroundColor');
-    expect(carouselStyle).not.toContain('padding');
-
+    expect(JSON.stringify(carousel.props.style)).not.toContain('backgroundColor');
     await layout(view, 360);
-    const page = view.getByTestId('treehole-media-page-0');
-    expect(page).toHaveStyle({ width: 360, borderRadius: 12, overflow: 'hidden' });
-    expect(JSON.stringify(page.props.style)).not.toContain('backgroundColor');
-    // 一页一张：轨道宽 = 页宽 × 张数，横向排列
-    expect(view.getByTestId('treehole-media-track')).toHaveStyle({
-      width: 1080,
-      flexDirection: 'row',
-    });
+    for (const index of [0, 1, 2]) {
+      expect(view.getByTestId(`treehole-media-page-${index}`, { includeHiddenElements: true }))
+        .toHaveStyle({ position: 'absolute', width: 318, borderRadius: 12, overflow: 'hidden', zIndex: 3 - index });
+    }
     expect(view.getByTestId('treehole-media-detail-image').props.contentFit).toBe('cover');
   });
 
   it('按首图原始比例定高；超长图夹到 9:16（全屏再看全图）', async () => {
     const view = await renderApp(<TreeholeMedia postId={7} urls={urls} mode="detail" />);
     await layout(view, 360);
-    // 首帧：4:3 占位 → 高 270
-    expect(view.getByTestId('treehole-media-carousel')).toHaveStyle({ height: 270 });
-    // 首图 300×400（0.75）→ 高 360 / 0.75 = 480
+    const front = () => view.getByTestId('treehole-media-page-0', { includeHiddenElements: true });
+    // 卡宽 318；首帧 4:3 占位
+    expect(front()).toHaveStyle({ height: 239 });
     await fireEvent(view.getByTestId('treehole-media-detail-image'), 'load', {
       nativeEvent: { source: { width: 300, height: 400, url: urls[0] } },
     });
-    expect(view.getByTestId('treehole-media-carousel')).toHaveStyle({ height: 480 });
-    // 后续图切换不再改高度（同一框、cover）
+    expect(front()).toHaveStyle({ height: 424 });
+    // 后续图切换不再改高度
     const area = view.getByTestId('treehole-media-drag-area');
-    fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
-    expect(view.getByTestId('treehole-media-carousel')).toHaveStyle({ height: 480 });
+    await act(async () => { fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } }); });
+    expect(front()).toHaveStyle({ height: 424 });
   });
 
   it('多图才显示"第 X 张，共 X 张"角标', async () => {

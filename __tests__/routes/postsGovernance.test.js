@@ -15,6 +15,7 @@ jest.mock('../../middleware/checkSanction', () => ({ checkSanction: (_req, _res,
 jest.mock('../../middleware/sensitiveWordFilter', () => (_req, _res, next) => next());
 jest.mock('../../middleware/upload', () => ({
   postImagesUpload: (_req, _res, next) => next(),
+  treeholeImagesUpload: (_req, _res, next) => next(),
   savePostImages: jest.fn(),
 }));
 jest.mock('../../services/auditLog', () => ({ logAudit: jest.fn() }));
