@@ -1,0 +1,89 @@
+name: app-aab
+
+# 手动触发：打一个上传 Google Play 用的 AAB（上传密钥签名）。
+# 密钥在仓库 Secrets 里，见 docs/ops/release/google-play/上架材料.md 第 9 节。
+on:
+  workflow_dispatch:
+
+env:
+  EXPO_PUBLIC_API_BASE_URL: https://xmumdorm-200-lyzz-production.up.railway.app
+
+jobs:
+  android-aab:
+    name: Play AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查上传密钥
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::缺少 ANDROID_UPLOAD_* 密钥"; exit 1
+          fi
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 安装依赖
+        working-directory: app
+        run: npm ci
+
+      - name: 写入 Firebase 配置
+        working-directory: app
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "::error::缺少 GOOGLE_SERVICES_JSON"; exit 1; fi
+          printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+
+      - name: 生成原生工程
+        working-directory: app
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: npx expo prebuild --platform android --no-install
+
+      - name: 构建并签名 AAB
+        working-directory: app/android
+        env:
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias=dorm-upload \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: 确认不是调试签名
+        working-directory: app/android
+        run: |
+          OWNER=$(keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -m1 'Owner:')
+          case "$OWNER" in
+            ''|*'Android Debug'*) echo "::error::AAB 没有用上传密钥签名"; exit 1 ;;
+          esac
+          echo "versionCode=${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dorm-play-aab
+          path: app/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30

@@ -1,4 +1,6 @@
 /** 商城读接口的形状整理；认不出的形状返回 null（页面显示错误态）。 */
+import type { useI18n } from '@/i18n';
+import { formatWhen } from '@/shared/time';
 import { getUploadUrl } from '../../../../shared/api/config';
 
 export type Store = { id: number; slug: string; nameZh: string; nameEn: string };
@@ -6,7 +8,7 @@ export type Product = {
   id: number; category: string; nameZh: string; nameEn: string; specZh: string; specEn: string;
   descriptionZh: string; descriptionEn: string; image: string | null; priceCents: number; soldOut: boolean; stock: number;
 };
-export type Catalog = { store: Store; products: readonly Product[]; open: boolean };
+export type Catalog = { store: Store; products: readonly Product[]; open: boolean; nextOpen: string };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const count = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0);
@@ -42,11 +44,15 @@ export function readCatalog(raw: unknown): Catalog | null {
       soldOut: Boolean(row.sold_out) || count(row.stock) === 0,
     }];
   });
-  return { store, products, open: data.order_window_open === true };
+  return { store, products, open: data.order_window_open === true, nextOpen: text(data.next_open_at) };
 }
 
 /** 按界面语言取名称，缺了用另一种 */
 export const pick = (locale: string, zh: string, en: string) => (locale === 'en' ? en || zh : zh || en);
+
+/** 没在接单时的一句话：知道几点开始就说几点 */
+export const closedMessage = ({ t, locale }: Pick<ReturnType<typeof useI18n>, 't' | 'locale'>, nextOpen: string) =>
+  (nextOpen ? t('shop.opensAt', { when: formatWhen(nextOpen, locale, { clock: true }) }) : t('shop.closed'));
 
 /** 搜索在已加载的目录里过滤，中英文名都算 */
 export function matches(product: Product, query: string): boolean {

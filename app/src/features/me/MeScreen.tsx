@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ListItem } from '@/components/ui/ListItem';
 import { useSession } from '@/features/auth/session';
+import { DATING_ENABLED } from '@/features/date/enabled';
 import { ExpBar } from '@/components/ui/ExpBar';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Icon } from '@/components/ui/Icon';
@@ -160,7 +161,7 @@ function MemberMeScreen(): React.ReactElement {
       <Card variant="outlined" padding="none">
         <ListItem testID="me-diary" title={t('diary.title')} variant="nav" onPress={() => router.push('/tools/diary' as never)} />
         <ListItem testID="me-malay" title={t('malay.title')} variant="nav" onPress={() => router.push('/tools/malay' as never)} />
-        <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} />
+        {DATING_ENABLED ? <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} /> : null}
         <ListItem testID="me-wish" title={t('wish.title')} variant="nav" onPress={() => router.push('/me/wish' as never)} />
         <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
       </Card>

@@ -29,6 +29,7 @@ return {
   specialSlots: () => request(`${base}/admin/special-slots`),
   saveSpecialSlot: p => request(`${base}/admin/special-slots/${p.id || 'new'}`, { method: 'PUT', body: p }),
   saveSpecialSlots: p => request(`${base}/admin/special-slots/bulk`, { method: 'POST', body: p }),
+  setAccepting: (id, accepting) => request(`${base}/admin/special-slots/${id}/accepting`, { method: 'PATCH', body: { accepting } }),
   settings: () => request(`${base}/admin/settings`),
   saveSettings: body => request(`${base}/admin/settings`, { method: 'PUT', body }),
   deleteMyStore: () => request(`${base}/admin/store`, { method: 'DELETE' }),

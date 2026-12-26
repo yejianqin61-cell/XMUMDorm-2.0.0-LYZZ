@@ -38,7 +38,7 @@ beforeEach(async () => {
 
 async function fillChoices(view: Awaited<ReturnType<typeof renderApp>>) {
   await waitFor(() => expect(view.getByDisplayValue('Ann')).toBeTruthy());
-  await fireEvent.press(view.getByLabelText(/2027-01-02/));
+  // 只有一个配送时段，已自动选上
   await fireEvent.press(view.getByLabelText(/TNG/));
 }
 
@@ -54,6 +54,18 @@ describe('issue 237 · 购物车与下单', () => {
     const view = await renderApp(<ShopCartScreen slug="water-home" />);
     expect(view.getByTestId('shop-sign-in')).toBeTruthy();
     expect(mockApi.cart).not.toHaveBeenCalled();
+  });
+
+  it('多个配送时段各自写明截单时间', async () => {
+    mockApi.catalog.mockResolvedValue({ ...catalogRaw, slots: [{ ...catalogRaw.slots[0], order_close_at: '2027-01-01 20:00:00' }, { ...catalogRaw.slots[0], id: 4, delivery_date: '2027-01-03' }] });
+    const open = await renderApp(<ShopCheckoutScreen slug="water-home" />);
+    await waitFor(() => expect(open.getByLabelText(/2027-01-02.*20:00 截单/)).toBeTruthy());
+  });
+
+  it('没在接单时说几点开始', async () => {
+    mockApi.catalog.mockResolvedValue({ ...catalogRaw, order_window_open: false, slots: [], next_open_at: '2099-01-01 18:00:00' });
+    const closed = await renderApp(<ShopCheckoutScreen slug="water-home" />);
+    await waitFor(() => expect(closed.getByText('2099年1月1日 18:00 开始接单')).toBeTruthy());
   });
 
   it('断网后重试沿用同一个下单标识和内容', async () => {

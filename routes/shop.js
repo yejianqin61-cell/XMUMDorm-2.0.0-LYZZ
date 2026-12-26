@@ -37,19 +37,20 @@ router.get('/catalog', wrap(async (req, res) => {
     query(`${slotSelect} WHERE merchant_id = ? AND is_special = 1 AND deleted_at IS NULL AND enabled = 1 AND delivery_date >= ? ORDER BY delivery_date, delivery_start`, [req.merchant.id, s.campusNow().slice(0,10)]),
     query('SELECT * FROM shop_settings WHERE id = ?', [req.merchant.id]),
   ]);
-  const counts = await query("SELECT slot_id, COUNT(*) AS n FROM shop_orders WHERE status <> 'cancelled' GROUP BY slot_id");
+  const counts = await query("SELECT slot_id, COUNT(*) AS n FROM shop_orders WHERE merchant_id = ? AND status <> 'cancelled' GROUP BY slot_id", [req.merchant.id]);
   const used = new Map(counts.map(c => [c.slot_id, c.n]));
   const paymentMethods = s.paymentMethods(settings[0]?.payment_methods);
-  const hasPaymentMethods = paymentMethods.length > 0;
-  const availableSlots = specialSlots.filter(t => s.isSpecialSlotOpen(t) && (used.get(t.id) || 0) < t.capacity);
+  const now = s.campusNow();
+  const openSlots = specialSlots.map(t => s.describeSlot(t, now)).filter(t => (used.get(t.id) || 0) < t.capacity);
+  const availableSlots = openSlots.filter(t => t.order_state === 'open');
+  const nextOpenAt = openSlots.filter(t => t.order_state === 'upcoming').map(t => t.order_open_at).sort()[0] || null;
   const setting = settings[0] ? { ...settings[0],
-    has_payment_methods: hasPaymentMethods,
+    has_payment_methods: paymentMethods.length > 0,
     payment_methods: availableSlots.length ? paymentMethods : [],
     delivery_zones: [],
   } : null;
-  // 多日订水（issue 239）：还能预订的日子，含今天正开放的
-  const bookable = specialSlots.filter(t => s.isSlotBookable(t) && (used.get(t.id) || 0) < t.capacity);
-  ok(res, { merchant:req.merchant, products, upcoming_slots: bookable, upcoming_payment_methods: bookable.length ? paymentMethods : [], categories: s.CATEGORIES, coupons_enabled:await coupons.ready(), has_scheduled_slots: specialSlots.length > 0, order_window_open: availableSlots.length > 0, slots: availableSlots, settings: setting });
+  // upcoming_*：已装的 App 靠它显示多日订水，与 slots 同一份数据
+  ok(res, { merchant:req.merchant, products, upcoming_slots: availableSlots, upcoming_payment_methods: availableSlots.length ? paymentMethods : [], categories: s.CATEGORIES, coupons_enabled:await coupons.ready(), has_scheduled_slots: specialSlots.length > 0, order_window_open: availableSlots.length > 0, next_open_at: nextOpenAt, slots: availableSlots, settings: setting });
 }));
 router.use(auth, checkBan);
 const quoteLimitResponse = (req,res) => res.status(429).json({status:-1,message:'优惠码试算过于频繁，请稍后重试 / Too many coupon attempts'});
@@ -240,8 +241,11 @@ router.post('/orders/:id/reorder', wrap(async (req, res) => {
 
 router.get('/admin/products', wrap(async (req, res) => ok(res, await query('SELECT * FROM shop_products WHERE merchant_id = ? AND deleted_at IS NULL ORDER BY id',[req.merchant.id]))));
 router.put('/admin/products/:id', wrap(async (req, res) => {
-  const data = s.product(req.body);
   const productId = req.params.id === 'new' ? null : id(req.params.id);
+  // 编辑商品资料时不带库存：打开表单期间卖掉的数量不会被旧库存盖回去
+  const keepStock = productId !== null && req.body.stock === undefined;
+  const data = s.product(keepStock ? { ...req.body, stock: 0 } : req.body);
+  if (keepStock) delete data.stock;
   ok(res, { id: await save('shop_products', data, productId, req.merchant.id) });
 }));
 // Explicit columns and placeholders; never accept arbitrary SQL keys from the browser.
@@ -255,54 +259,74 @@ async function save(table, data, rowId, merchantId) {
   const result = await query(`INSERT INTO ${table} (merchant_id, ${keys.join(', ')}) VALUES (?, ${keys.map(() => '?').join(', ')})`, [merchantId, ...Object.values(data)]);
   return result.insertId;
 }
-router.get('/admin/special-slots', wrap(async (req,res)=>ok(res,await query(`${slotSelect} WHERE merchant_id=? AND is_special=1 AND deleted_at IS NULL ORDER BY delivery_date DESC,id DESC`,[req.merchant.id]))));
+router.get('/admin/special-slots', wrap(async (req,res)=>{
+  const rows=await query(`${slotSelect} WHERE merchant_id=? AND is_special=1 AND deleted_at IS NULL ORDER BY delivery_date DESC,id DESC`,[req.merchant.id]);
+  ok(res,rows.map(row=>s.describeSlot(row)));
+}));
+const SLOT_COLUMNS = ['delivery_date', 'delivery_start', 'delivery_end', 'label_zh', 'label_en', 'order_open_at', 'cutoff_at', 'capacity'];
+const slotValues = slot => SLOT_COLUMNS.map(column => slot[column]);
+const INSERT_SLOT = `INSERT INTO shop_slots (merchant_id,${SLOT_COLUMNS.join(',')},is_special,enabled,is_demo) VALUES (?,${SLOT_COLUMNS.map(() => '?').join(',')},1,1,0)`;
+const UPDATE_SLOT = `UPDATE shop_slots SET ${SLOT_COLUMNS.map(column => `${column}=?`).join(',')}`;
+// 迁移 095 没跑时说清楚原因，不报「商城暂时不可用」
+const saveSlots = async work => {
+  try { return await work(); }
+  catch (err) {
+    if (err.code === 'ER_BAD_FIELD_ERROR') throw Object.assign(new Error('接单时间功能还没启用，请联系管理员 / Order times are not enabled yet'), { status: 503, publicCode: 'ORDER_WINDOW_UNAVAILABLE' });
+    throw err;
+  }
+};
+const notPast = slots => { if (slots.some(slot => slot.delivery_date < s.campusNow().slice(0, 10))) s.fail('不能设置过去的配送日期 / Delivery date must be today or later'); };
 router.post('/admin/special-slots/bulk', wrap(async (req, res) => {
   const slots = s.specialSlotRange(req.body);
-  const today = s.campusNow().slice(0, 10);
-  if (slots.some(slot => slot.delivery_date < today)) s.fail('不能设置过去的配送日期 / Delivery date must be today or later');
-  const start = slots[0].delivery_start.slice(0, 5);
-  const end = slots[0].delivery_end.slice(0, 5);
-  const result = await s.transaction(async conn => {
+  notPast(slots);
+  const now = s.campusNow();
+  const late = slots.find(slot => slot.cutoff_at <= now);
+  if (late) s.fail(`${late.delivery_date} 的截单时间（${late.cutoff_at.slice(0, 16)}）已经过了 / The order cutoff has already passed`);
+  const result = await saveSlots(() => s.transaction(async conn => {
     const created = [];
-    const skipped = [];
+    const updated = [];
     for (const slot of slots) {
       const [existing] = await conn.execute(
         'SELECT id FROM shop_slots WHERE merchant_id=? AND delivery_date=? AND delivery_start=? AND delivery_end=? AND is_special=1 AND deleted_at IS NULL LIMIT 1 FOR UPDATE',
         [req.merchant.id, slot.delivery_date, slot.delivery_start, slot.delivery_end]
       );
-      if (existing.length) { skipped.push(slot.delivery_date); continue; }
-      const labelZh = `${slot.label_zh} ${start}-${end}`;
-      const labelEn = `${slot.label_en} ${start}-${end}`;
-      const [insert] = await conn.execute(
-        'INSERT INTO shop_slots (merchant_id,delivery_date,delivery_start,delivery_end,is_special,label_zh,label_en,cutoff_at,capacity,enabled,is_demo) VALUES (?,?,?,?,1,?,?,?,?,1,0)',
-        [req.merchant.id, slot.delivery_date, slot.delivery_start, slot.delivery_end, labelZh, labelEn, `${slot.delivery_date} ${slot.delivery_start}`, slot.capacity]
-      );
+      // 同一天同一时段已经有了：换成这次填的接单时间，并恢复接单
+      if (existing.length) {
+        await conn.execute(`${UPDATE_SLOT},enabled=1 WHERE id=? AND merchant_id=?`, [...slotValues(slot), existing[0].id, req.merchant.id]);
+        updated.push(slot.delivery_date);
+        continue;
+      }
+      const [insert] = await conn.execute(INSERT_SLOT, [req.merchant.id, ...slotValues(slot)]);
       created.push({ id: insert.insertId, delivery_date: slot.delivery_date });
     }
-    return { created, skipped };
-  });
-  ok(res, { created: result.created.length, skipped: result.skipped, slots: result.created });
+    return { created, updated };
+  }));
+  // skipped 留给还没刷新的旧网页
+  ok(res, { created: result.created.length, updated: result.updated.length, skipped: [], slots: result.created });
 }));
-router.put('/admin/special-slots/:id', wrap(async (req,res)=>{
-  const value=s.specialSlot(req.body);
-  if(value.delivery_date<s.campusNow().slice(0,10)) s.fail('不能设置过去的配送日期 / Delivery date must be today or later');
-  const start=value.delivery_start.slice(0,5);
-  const data={delivery_date:value.delivery_date,delivery_start:value.delivery_start,delivery_end:value.delivery_end,
-    label_zh:`${value.label_zh} ${start}-${value.delivery_end.slice(0,5)}`,
-    label_en:`${value.label_en} ${start}-${value.delivery_end.slice(0,5)}`,
-    cutoff_at:`${value.delivery_date} ${value.delivery_start}`,capacity:value.capacity,enabled:1,is_demo:0,is_special:1};
-  const rowId=req.params.id==='new'?null:id(req.params.id);
-  if(rowId){
-    const rows=await query('SELECT id FROM shop_slots WHERE id=? AND merchant_id=? AND is_special=1 AND deleted_at IS NULL',[rowId,req.merchant.id]);
-    if(!rows.length)s.fail('指定日期时段不存在 / Special delivery period not found',404);
-    await query(`UPDATE shop_slots SET delivery_date=?,delivery_start=?,delivery_end=?,label_zh=?,label_en=?,cutoff_at=?,capacity=?,enabled=? WHERE id=? AND merchant_id=?`,
-      [data.delivery_date,data.delivery_start,data.delivery_end,data.label_zh,data.label_en,data.cutoff_at,data.capacity,1,rowId,req.merchant.id]);
-  }else{
-    const result=await query(`INSERT INTO shop_slots (merchant_id,delivery_date,delivery_start,delivery_end,is_special,label_zh,label_en,cutoff_at,capacity,enabled,is_demo) VALUES (?,?,?,?,1,?,?,?,?,?,0)`,
-      [req.merchant.id,data.delivery_date,data.delivery_start,data.delivery_end,data.label_zh,data.label_en,data.cutoff_at,data.capacity,data.enabled]);
-    return ok(res,{id:result.insertId});
+// 暂停 / 恢复接单。id 用 all 时作用于今天起的全部时段；已下的订单不受影响。
+router.patch('/admin/special-slots/:id/accepting', wrap(async (req, res) => {
+  if (typeof req.body.accepting !== 'boolean') s.fail('开关值无效 / Invalid flag');
+  const all = req.params.id === 'all';
+  const scope = all ? ['delivery_date>=?', s.campusNow().slice(0, 10)] : ['id=?', id(req.params.id)];
+  const found = await query(`SELECT id FROM shop_slots WHERE merchant_id=? AND ${scope[0]} AND is_special=1 AND deleted_at IS NULL`, [req.merchant.id, scope[1]]);
+  if (!found.length && !all) s.fail('配送时段不存在 / Delivery period not found', 404);
+  await query(`UPDATE shop_slots SET enabled=? WHERE merchant_id=? AND ${scope[0]} AND is_special=1 AND deleted_at IS NULL`, [req.body.accepting ? 1 : 0, req.merchant.id, scope[1]]);
+  ok(res, { accepting: req.body.accepting, count: found.length });
+}));
+router.put('/admin/special-slots/:id', wrap(async (req, res) => {
+  const slot = s.specialSlot(req.body);
+  notPast([slot]);
+  if (req.params.id === 'new') {
+    const result = await saveSlots(() => query(INSERT_SLOT, [req.merchant.id, ...slotValues(slot)]));
+    return ok(res, { id: result.insertId });
   }
-  ok(res,{id:rowId});
+  const rowId = id(req.params.id);
+  const rows = await query('SELECT id FROM shop_slots WHERE id=? AND merchant_id=? AND is_special=1 AND deleted_at IS NULL', [rowId, req.merchant.id]);
+  if (!rows.length) s.fail('配送时段不存在 / Delivery period not found', 404);
+  // 不动 enabled：编辑暂停中的时段不会悄悄恢复接单
+  await saveSlots(() => query(`${UPDATE_SLOT} WHERE id=? AND merchant_id=?`, [...slotValues(slot), rowId, req.merchant.id]));
+  ok(res, { id: rowId });
 }));
 router.put('/admin/settings', wrap(async (req, res) => {
   const methods = req.body.payment_methods || [];
