@@ -9,6 +9,8 @@ jest.mock('@/features/notifications/permissions', () => ({
     read: jest.fn(),
     request: jest.fn(),
     openSettings: jest.fn(),
+    readExactAlarm: jest.fn(async () => null),
+    requestExactAlarm: jest.fn(),
   },
 }));
 jest.mock('@/features/auth/session', () => ({

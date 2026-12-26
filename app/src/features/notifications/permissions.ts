@@ -40,6 +40,27 @@ export const notificationPermission = {
     await ensureAndroidChannel(client);
     return readStatus(await client.requestPermissionsAsync(), client);
   },
+  /**
+   * 安卓 14 起「闹钟和提醒」默认关闭，没开时系统会把提醒往后挪。
+   * `false` = 需要用户去开；`true` / `null`（不适用、读不到）都不用提示。
+   */
+  async readExactAlarm(): Promise<boolean | null> {
+    if (Platform.OS !== 'android') return null;
+    try {
+      const client = await loadNotificationClient();
+      return client ? (await client.getExactAlarmPermissionsAsync()).granted : null;
+    } catch {
+      return null;
+    }
+  },
+  async requestExactAlarm(): Promise<void> {
+    try {
+      const client = await loadNotificationClient();
+      await client?.requestExactAlarmPermissionsAsync();
+    } catch {
+      await Linking.openSettings();
+    }
+  },
   async openSettings(): Promise<void> {
     await Linking.openSettings();
   },
