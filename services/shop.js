@@ -9,6 +9,11 @@ const TRANSITIONS = {
   confirmed: ['preparing', 'cancelled'], preparing: ['delivering', 'cancelled'],
   delivering: ['completed'], completed: [], cancelled: [],
 };
+// 还没送完的订单：商家仍要处理，删店、改配送时间前都要看它
+const ACTIVE_STATUSES = Object.keys(TRANSITIONS).filter(status => TRANSITIONS[status].length);
+const ACTIVE_SQL = `status IN (${ACTIVE_STATUSES.map(status => `'${status}'`).join(',')})`;
+// 商家点错时退回上一步。「确认收款」不能退：优惠券已核销，靠点之前的二次确认拦住
+const STEP_BACK = { preparing: 'confirmed', delivering: 'preparing', completed: 'delivering' };
 function fail(message, status = 400) { throw Object.assign(new Error(message), { status }); }
 function integer(value, min = 0, max = 100000000) {
   if (!Number.isSafeInteger(value) || value < min || value > max) fail('数值无效 / Invalid number');
@@ -111,6 +116,7 @@ function slot(body) {
   return { delivery_date: date, label_zh: text(body.label_zh, 120), label_en: text(body.label_en, 120),
     cutoff_at: cutoff, capacity: integer(body.capacity, 1, 100000), enabled: flag(body.enabled), is_demo: flag(body.is_demo ?? false) };
 }
+const NO_LIMIT = 100000;
 const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 function specialSlot(body) {
   const date = text(body.delivery_date, 10);
@@ -128,7 +134,8 @@ function specialSlot(body) {
   if (open >= close) fail(`${date} 的截单时间（${close.slice(0, 16)}）必须晚于开始接单时间 / Orders must close after they open`);
   return { delivery_date: date, delivery_start: `${start}:00`, delivery_end: `${end}:00`,
     label_zh: `${text(body.label_zh, 100)} ${start}-${end}`, label_en: `${text(body.label_en, 100)} ${start}-${end}`,
-    order_open_at: open, cutoff_at: close, capacity: 100000 };
+    // 单量上限不填 = 不限
+    order_open_at: open, cutoff_at: close, capacity: body.capacity == null || body.capacity === '' ? NO_LIMIT : integer(Number(body.capacity), 1, NO_LIMIT) };
 }
 function specialSlotRange(body) {
   const first = text(body.delivery_date, 10);
@@ -147,6 +154,7 @@ function decode(row) {
   for (const key of ['address_json', 'items_json', 'slot_json', 'payment_json', 'coupon_json']) {
     if (typeof result[key] === 'string') result[key] = JSON.parse(result[key]);
   }
+  if (result.pay_by) result.pay_by = wallClock(result.pay_by);
   return result;
 }
 async function transaction(work) {
@@ -158,6 +166,19 @@ async function transaction(work) {
 async function lockUser(conn, userId) {
   const [users] = await conn.execute('SELECT id, status FROM users WHERE id = ? FOR UPDATE', [userId]);
   if (!users[0] || users[0].status === 'deactivated') fail('账号不可用 / Account unavailable', 403);
+}
+const wallShift = (value, minutes) => new Date(Date.parse(`${value.replace(' ', 'T')}Z`) + minutes * 60000).toISOString().slice(0, 19).replace('T', ' ');
+/** 付款期限：下单后 24 小时，或截单时，取较早的；临近截单才下单的至少留 30 分钟 */
+function payDeadline(close, now = campusNow()) {
+  const day = wallShift(now, 24 * 60);
+  const least = wallShift(now, 30);
+  const due = close && close < day ? close : day;
+  return due > least ? due : least;
+}
+/** 写进订单里，之后商家改截单时间不影响它。迁移 096 没跑时跳过：订单照常，只是不会自动取消。 */
+async function setPayBy(conn, orderId, slot) {
+  try { await conn.execute('UPDATE shop_orders SET pay_by=? WHERE id=?', [payDeadline(orderWindow(slot).close), orderId]); }
+  catch (err) { if (err.code !== 'ER_BAD_FIELD_ERROR') throw err; }
 }
 async function checkout(userId, body, key, merchantId = 1, options = {}) {
   if (typeof key !== 'string' || !/^[\w-]{16,80}$/.test(key)) fail('缺少有效下单标识 / Invalid request key');
@@ -220,6 +241,7 @@ async function checkout(userId, body, key, merchantId = 1, options = {}) {
       JSON.stringify({ delivery_date: selected.delivery_date, label_zh: selected.label_zh, label_en: selected.label_en, is_demo: selected.is_demo }), JSON.stringify(payment), total, merchantId]);
     if (couponAvailable) await conn.execute('UPDATE shop_orders SET subtotal_cents=?,discount_cents=?,coupon_json=? WHERE id=?',[subtotal,discount,coupon?JSON.stringify(coupon):null,insert.insertId]);
     if (coupon) await coupons.reserve(conn,coupon,insert.insertId,userId);
+    if (method) await setPayBy(conn, insert.insertId, selected);
     await conn.execute('UPDATE shop_cart_items c JOIN shop_products p ON p.id=c.product_id SET c.deleted_at = NOW() WHERE c.user_id = ? AND p.merchant_id = ? AND c.deleted_at IS NULL', [userId, merchantId]);
     await conn.execute(`INSERT INTO shop_addresses (user_id, contact_name, contact, building, room) VALUES (?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE contact_name=VALUES(contact_name), contact=VALUES(contact), building=VALUES(building), room=VALUES(room)`, [userId, ...Object.values(location)]);
@@ -294,6 +316,7 @@ async function checkoutDays(userId, body, key, merchantId = 1) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [userId, slot.id, `${key}-d${day + 1}`, fingerprint, JSON.stringify(location), JSON.stringify(items),
         JSON.stringify({ delivery_date: slot.delivery_date, label_zh: slot.label_zh, label_en: slot.label_en, is_demo: slot.is_demo }), JSON.stringify(payment), perDay, merchantId]);
       if (couponAvailable) await conn.execute('UPDATE shop_orders SET subtotal_cents=?,discount_cents=?,coupon_json=? WHERE id=?', [perDay, 0, null, insert.insertId]);
+      if (method) await setPayBy(conn, insert.insertId, slot);
       first ??= insert.insertId;
     }
     await conn.execute('UPDATE shop_cart_items c JOIN shop_products p ON p.id=c.product_id SET c.deleted_at = NOW() WHERE c.user_id = ? AND p.merchant_id = ? AND c.deleted_at IS NULL', [userId, merchantId]);
@@ -304,34 +327,135 @@ async function checkoutDays(userId, body, key, merchantId = 1) {
   });
 }
 
+const batchPrefix = key => (DAY_KEY.test(key || '') ? `${key.replace(DAY_KEY, '').replace(/_/g, '\\_')}-d%` : null);
+
 /** 付款截图要写到哪几张单：单日单只有自己，多日单是同一批里还没核实的全部 */
 async function proofTargets(conn, order, userId, merchantId) {
-  if (!DAY_KEY.test(order.idempotency_key || '')) return [order.id];
-  const prefix = order.idempotency_key.replace(DAY_KEY, '').replace(/_/g, '\\_');
-  const [rows] = await conn.execute("SELECT id FROM shop_orders WHERE user_id=? AND merchant_id=? AND status='pending_verification' AND idempotency_key LIKE ? FOR UPDATE", [userId, merchantId, `${prefix}-d%`]);
+  const batch = batchPrefix(order.idempotency_key);
+  if (!batch) return [order.id];
+  const [rows] = await conn.execute("SELECT id FROM shop_orders WHERE user_id=? AND merchant_id=? AND status='pending_verification' AND idempotency_key LIKE ? FOR UPDATE", [userId, merchantId, batch]);
   return rows.map(row => row.id);
 }
 
-async function changeStatus(id, next, merchantId = 1) {
+/** 某个范围里未完成的订单数。先锁住店铺或时段行再调用：下单也锁它们，数完不会再冒出新单。 */
+async function activeOrders(conn, column, ids) {
+  const [rows] = await conn.execute(`SELECT COUNT(*) AS n FROM shop_orders WHERE ${column} IN (${ids.map(() => '?').join(',')}) AND ${ACTIVE_SQL}`, ids);
+  return Number(rows[0]?.n) || 0;
+}
+/** 下架店铺。还有未完成订单时不让删，否则那些订单谁都处理不了。 */
+async function deleteStore(merchantId) {
+  await transaction(async conn => {
+    const [stores] = await conn.execute('SELECT id FROM shop_merchants WHERE id=? AND deleted_at IS NULL FOR UPDATE', [merchantId]);
+    if (!stores[0]) fail('店铺不存在或已删除 / Store not found or already deleted', 404);
+    const active = await activeOrders(conn, 'merchant_id', [merchantId]);
+    if (active) fail(`还有 ${active} 张未完成的订单，请先完成或取消再删除店铺 / Finish or cancel ${active} active orders before deleting this store`, 409);
+    const [refunds] = await conn.execute("SELECT COUNT(*) AS n FROM shop_orders WHERE merchant_id=? AND refund_status='due'", [merchantId]);
+    if (Number(refunds[0]?.n)) fail(`还有 ${refunds[0].n} 张订单待退款，请先退款再删除店铺 / Refund ${refunds[0].n} cancelled orders before deleting this store`, 409);
+    await conn.execute('UPDATE shop_merchants SET enabled=0,deleted_at=NOW() WHERE id=? AND deleted_at IS NULL', [merchantId]);
+  });
+}
+
+const hasProof = async (conn, orderId) => (await conn.execute('SELECT order_id FROM shop_payment_proofs WHERE order_id=?', [orderId]))[0].length > 0;
+
+/** 取消一张已锁住的订单：退库存、退优惠券，记下谁取消、为什么、要不要退款 */
+async function cancelOrder(conn, order, { by, reason = null, refund = null }) {
+  for (const item of [...order.items_json].sort((a, b) => a.product_id - b.product_id)) {
+    await conn.execute('UPDATE shop_products SET stock = stock + ? WHERE id = ?', [item.quantity, item.product_id]);
+  }
+  await coupons.transition(conn, order, 'cancelled');
+  await conn.execute("UPDATE shop_orders SET status='cancelled',cancelled_by=?,cancel_reason=?,refund_status=? WHERE id=?", [by, reason, refund, order.id]);
+  return { ...order, status: 'cancelled', cancelled_by: by, cancel_reason: reason, refund_status: refund };
+}
+
+/** 学生自己的、还没核实的订单；没有就报错 */
+async function lockOwnPending(conn, userId, orderId, merchantId) {
+  const [rows] = await conn.execute('SELECT * FROM shop_orders WHERE id=? AND user_id=? AND merchant_id=? FOR UPDATE', [orderId, userId, merchantId]);
+  if (!rows[0]) fail('订单不存在 / Order not found', 404);
+  if (rows[0].status !== 'pending_verification') fail('商家已处理这张订单，请联系商家 / The store has already processed this order. Please contact the store', 409);
+  return decode(rows[0]);
+}
+
+/** 学生取消：只限还没上传付款截图的单，付了款的要找商家退 */
+const cancelOwnOrder = (userId, orderId, merchantId) => transaction(async conn => {
+  const order = await lockOwnPending(conn, userId, orderId, merchantId);
+  if (await hasProof(conn, orderId)) fail('已上传付款截图，请联系商家取消 / A receipt is uploaded. Please contact the store to cancel', 409);
+  return cancelOrder(conn, order, { by: 'student' });
+});
+
+/** 商家核实收款之前，学生可以改收货信息 */
+const changeAddress = (userId, orderId, merchantId, body) => transaction(async conn => {
+  const location = address(body || {});
+  const order = await lockOwnPending(conn, userId, orderId, merchantId);
+  await conn.execute('UPDATE shop_orders SET address_json=? WHERE id=?', [JSON.stringify(location), orderId]);
+  return { ...order, address_json: location };
+});
+
+/** 同一批多日单里还没核实的有几张、一共多少钱：学生一次付清，要看总数 */
+async function pendingBatch(query, order) {
+  const batch = batchPrefix(order.idempotency_key);
+  if (!batch || order.status !== 'pending_verification') return null;
+  const rows = await query("SELECT COUNT(*) AS n, SUM(total_cents) AS total FROM shop_orders WHERE user_id=? AND merchant_id=? AND status='pending_verification' AND idempotency_key LIKE ?", [order.user_id, order.merchant_id, batch]);
+  return Number(rows[0]?.n) > 1 ? { count: Number(rows[0].n), total_cents: Number(rows[0].total) } : null;
+}
+
+/** 超过付款期限还没上传截图的单：逐张锁住再查一次才取消。返回真正取消掉的。 */
+async function expireUnpaid(query, now = campusNow()) {
+  const due = await query("SELECT o.id FROM shop_orders o WHERE o.status='pending_verification' AND o.pay_by<=? AND NOT EXISTS (SELECT 1 FROM shop_payment_proofs p WHERE p.order_id=o.id) ORDER BY o.id LIMIT 200", [now]);
+  const cancelled = [];
+  for (const { id: orderId } of due) {
+    try {
+      const order = await transaction(async conn => {
+        const [rows] = await conn.execute('SELECT * FROM shop_orders WHERE id=? FOR UPDATE', [orderId]);
+        const row = decode(rows[0]);
+        if (row?.status !== 'pending_verification' || !row.pay_by || row.pay_by > now || await hasProof(conn, orderId)) return null;
+        return cancelOrder(conn, row, { by: 'system' });
+      });
+      if (order) cancelled.push(order);
+    } catch (err) { console.warn('[shop-expire]', orderId, err.code || err.message); }
+  }
+  return cancelled;
+}
+
+/** 商家点错了：退回上一步。from 是商家看到的状态，对不上就不动 */
+const stepBack = (id, from, merchantId) => transaction(async conn => {
+  const [rows] = await conn.execute('SELECT * FROM shop_orders WHERE id=? AND merchant_id=? AND deleted_at IS NULL FOR UPDATE', [id, merchantId]);
+  if (!rows[0]) fail('订单不存在 / Order not found', 404);
+  if (rows[0].status !== from || !Object.hasOwn(STEP_BACK, from)) fail('订单状态已变，请刷新 / The order has changed. Refresh and try again', 409);
+  await conn.execute('UPDATE shop_orders SET status=? WHERE id=?', [STEP_BACK[from], id]);
+  return { ...decode(rows[0]), status: STEP_BACK[from] };
+});
+
+/** 商家把钱退了 */
+const markRefunded = (id, merchantId) => transaction(async conn => {
+  const [rows] = await conn.execute('SELECT * FROM shop_orders WHERE id=? AND merchant_id=? FOR UPDATE', [id, merchantId]);
+  if (!rows[0]) fail('订单不存在 / Order not found', 404);
+  if (rows[0].refund_status !== 'due') fail('这张订单没有待退款 / No refund is due on this order', 409);
+  await conn.execute("UPDATE shop_orders SET refund_status='done' WHERE id=?", [id]);
+  return { ...decode(rows[0]), refund_status: 'done' };
+});
+
+/** cancel 只在取消时用：{ reason, paid }。已核实收款的单取消后一定要退款；还没核实的由商家说收没收到。 */
+async function changeStatus(id, next, merchantId = 1, cancel = {}) {
   if (!Object.hasOwn(TRANSITIONS, next)) fail('订单状态无效 / Invalid status');
   return transaction(async conn => {
     const [rows] = await conn.execute('SELECT * FROM shop_orders WHERE id = ? FOR UPDATE', [id]);
     const order = decode(rows[0]);
     if (!order || order.merchant_id !== merchantId) fail('订单不存在 / Order not found', 404);
-    if (order.status === next) return order;
+    if (order.status === next) return { ...order, replayed: true };
     if(next==='confirmed' && order.payment_json?.selected_method){
       const [proofs]=await conn.execute('SELECT order_id FROM shop_payment_proofs WHERE order_id=?',[id]);
       if(!proofs.length) fail('请先核实付款截图 / Payment receipt required',409);
     }
     if (!TRANSITIONS[order.status]?.includes(next)) fail('不允许的状态变更 / Invalid transition', 409);
     if (next === 'cancelled') {
-      for (const item of [...order.items_json].sort((a,b) => a.product_id - b.product_id)) {
-        await conn.execute('UPDATE shop_products SET stock = stock + ? WHERE id = ?', [item.quantity, item.product_id]);
-      }
+      const reason = optionalText(cancel.reason, 200);
+      if (!reason) fail('请填写取消原因，学生会看到 / Enter a reason. The customer will see it');
+      const paid = order.status === 'pending_verification' ? cancel.paid !== false && await hasProof(conn, id) : !!order.payment_json?.selected_method;
+      return cancelOrder(conn, order, { by: 'merchant', reason, refund: paid ? 'due' : null });
     }
     await coupons.transition(conn,order,next);
     await conn.execute('UPDATE shop_orders SET status = ? WHERE id = ?', [next, id]);
     return { ...order, status: next };
   });
 }
-module.exports = { CATEGORIES, TRANSITIONS, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, checkoutDays, proofTargets, changeStatus, campusNow, slotState, describeSlot };
+module.exports = { CATEGORIES, TRANSITIONS, STEP_BACK, ACTIVE_SQL, activeOrders, optionalText, payDeadline, cancelOwnOrder, changeAddress, pendingBatch, expireUnpaid, stepBack, markRefunded, deleteStore, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, checkoutDays, proofTargets, changeStatus, campusNow, slotState, describeSlot };

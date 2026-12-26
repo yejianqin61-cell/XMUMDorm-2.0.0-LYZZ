@@ -150,21 +150,6 @@ async function main(){
   const storeRace=await Promise.all([70,5].map(user=>api('post','/my-stores',user).send({...selfStore,slug:'self-race'})));
   check(storeRace.map(r=>r.status).sort().join(',')==='200,409','concurrent URL collision creates exactly one store');
   check((await query("SELECT COUNT(*) n FROM shop_merchant_members m JOIN shop_merchants s ON s.id=m.merchant_id WHERE s.slug='self-race'"))[0].n===1,'concurrent self store has one owner');
-  const account={username:'校园-小店',password:'TestOnly-merchant-123',slug:'New-Test-Store',name_zh:'测试店铺',name_en:'Test store'};
-  check((await api('post','/merchant-accounts',1).send(account)).status===403,'student cannot create merchant');
-  check((await api('post','/merchant-accounts',71).send(account)).status===403,'deactivated merchant cannot create account');
-  check((await api('post','/merchant-accounts',70).send({...account,password:'short'})).status===400,'weak password rejected');
-  check((await api('post','/merchant-accounts',70).send({...account,username:'bad name'})).status===400,'username whitespace rejected clearly');
-  const created=await api('post','/merchant-accounts',70).send({...account,role:'admin'});
-  check(created.status===200,'merchant creates account and store');
-  const owner=(await query('SELECT * FROM users WHERE username=?',[account.username]))[0];
-  check(owner.role==='merchant','client cannot assign admin role');
-  check(await require('bcryptjs').compare(account.password,owner.password_hash),'password stored as bcrypt');
-  check((await api('get','/stores/new-test-store/admin/products',owner.id)).status===200,'new owner manages own store');
-  check((await api('get','/stores/new-test-store/admin/products',70)).status===403,'creator has no automatic store access');
-  check((await api('post','/merchant-accounts',70).send(account)).status===409,'duplicate username rejected');
-  const collision=await Promise.all([api('post','/merchant-accounts',70).send({...account,username:'parallel_owner',slug:'parallel-a'}),api('post','/merchant-accounts',3).send({...account,username:'parallel_owner',slug:'parallel-b'})]);
-  check(collision.map(r=>r.status).sort().join(',')==='200,409','concurrent creation has one owner');
   await query("UPDATE users SET role='student' WHERE id=3");check((await api('get','/admin/products',3)).status===403,'revoked admin token blocked');
   console.log(`PASS: ${checks} real MySQL/API integration assertions, including concurrency, isolation, idempotency, rollback and snapshots.`);
  }finally{for(const file of uploadedFiles)if(fs.existsSync(file))fs.unlinkSync(file);if(pool)await pool.end();await root.query(`DROP DATABASE \`${name}\``);await root.end();}

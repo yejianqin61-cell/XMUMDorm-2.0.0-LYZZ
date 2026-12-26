@@ -3,20 +3,24 @@ const stripTime = label => String(label || '').replace(/ \d{2}:\d{2}-\d{2}:\d{2}
 const hhmm = value => String(value || '').slice(0, 5);
 const dayNumber = date => Date.parse(`${String(date).slice(0, 10)}T00:00:00Z`) / 86400000;
 
+/** 服务端用这个数表示「不限单量」 */
+export const NO_LIMIT = 100000;
+
 export const emptySlotDraft = {
   delivery_date: '', delivery_date_end: '', delivery_start: '', delivery_end: '',
   order_open_at: '', order_close_days: 0, order_close_time: '',
-  label_zh: '指定日期配送', label_en: 'Specific-date delivery',
+  capacity: '', label_zh: '指定日期配送', label_en: 'Specific-date delivery',
 };
 
 export function slotToDraft(slot) {
   const close = String(slot.order_close_at || '');
   return {
-    id: slot.id, delivery_date: slot.delivery_date, delivery_date_end: slot.delivery_date,
+    id: slot.id, active_orders: slot.active_orders || 0, delivery_date: slot.delivery_date, delivery_date_end: slot.delivery_date,
     delivery_start: hhmm(slot.delivery_start), delivery_end: hhmm(slot.delivery_end),
     order_open_at: String(slot.order_open_at || '').slice(0, 16).replace(' ', 'T'),
     order_close_days: close ? dayNumber(slot.delivery_date) - dayNumber(close) : 0,
     order_close_time: close.slice(11, 16),
+    capacity: slot.capacity && slot.capacity < NO_LIMIT ? slot.capacity : '',
     label_zh: stripTime(slot.label_zh), label_en: stripTime(slot.label_en),
   };
 }
@@ -28,6 +32,8 @@ export function slotDraftError(draft) {
   if (Number(draft.order_close_days) === 0 && draft.order_close_time > draft.delivery_end) return ['截单不能晚于配送结束', 'Orders must close before delivery ends'];
   return null;
 }
+
+export const activeOrderTotal = slots => slots.reduce((sum, slot) => sum + (slot.active_orders || 0), 0);
 
 export const SLOT_STATES = {
   open: ['接单中', 'Taking orders'], upcoming: ['未开始接单', 'Not open yet'],

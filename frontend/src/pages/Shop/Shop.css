@@ -97,3 +97,12 @@
 @media (max-width: 767px) {
   body:has(.shop-page) .pet-overlay { display:none; }
 }
+
+/* 按钮多：先把商品名那一行占满，库存和按钮换到下一行 */
+.shop-product-row { flex-wrap:wrap; }
+.shop-product-row > .shop-grow { flex:1 1 calc(100% - 100px); }
+.shop-store-admin-row { flex-wrap:wrap; }
+.shop-store-admin-row > div { flex-basis:200px; }
+@media(max-width:600px) { .shop-store-admin-row > div { flex-basis:auto; } }
+.shop-tabs { flex-wrap:wrap; }
+.shop-tabs > * { flex-shrink:0; white-space:nowrap; }

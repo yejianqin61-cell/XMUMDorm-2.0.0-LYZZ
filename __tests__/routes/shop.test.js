@@ -184,25 +184,29 @@ describe('receipt deletion and merchant payment image permissions',()=>{
       if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
       if(sql.includes('SELECT role'))return [{role:'merchant',status:'active'}];
       if(sql.includes('shop_merchant_members'))return [{user_id:1}];
-      if(sql.includes('INSERT INTO shop_slots'))return {insertId:42};
       return [];
     });
+    const conn=mockTx([]);conn.execute.mockReset().mockImplementation(async sql=>sql.startsWith('INSERT')?[{insertId:42}]:[[]]);
     const res=await authed('put','/admin/special-slots/new','merchant').send({delivery_date:'2099-01-01',delivery_start:'10:30',delivery_end:'12:00',label_zh:'指定日期配送',label_en:'Special delivery'});
     expect(res.status).toBe(200);expect(res.body.data.id).toBe(42);
-    expect(query.mock.calls.find(([sql])=>sql.includes('INSERT INTO shop_slots'))[1]).toEqual([1,'2099-01-01','10:30:00','12:00:00','指定日期配送 10:30-12:00','Special delivery 10:30-12:00',expect.stringMatching(/^\d{4}-\d{2}-\d{2} /),'2099-01-01 12:00:00',100000]);
+    expect(conn.execute.mock.calls.find(([sql])=>sql.includes('INSERT INTO shop_slots'))[1]).toEqual([1,'2099-01-01','10:30:00','12:00:00','指定日期配送 10:30-12:00','Special delivery 10:30-12:00',expect.stringMatching(/^\d{4}-\d{2}-\d{2} /),'2099-01-01 12:00:00',100000]);
   });
 });
 
 describe('商家接单开关与商品保存',()=>{
   let writes;
-  const merchant=(slots=[{id:7}])=>{writes=[];query.mockImplementation(async(sql,params)=>{
+  const merchant=(slots=[{id:7}],{active=0,same=[]}={})=>{writes=[];query.mockImplementation(async(sql,params)=>{
     if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
     if(sql.includes('SELECT role'))return [{role:'merchant',status:'active'}];
     if(sql.includes('shop_merchant_members'))return [{user_id:1}];
     if(/^(UPDATE|INSERT INTO) shop_/.test(sql)){writes.push([sql,params]);return {affectedRows:1,insertId:9};}
     if(sql.includes('FROM shop_slots'))return slots;
     return [];
-  });};
+  });
+    // 事务里的语句走同一套假数据；COUNT 用 active
+    const execute=jest.fn(async(sql,params)=>[sql.includes('COUNT(*)')?[{n:active}]:sql.includes('id<>?')?same:await query(sql,params)]);
+    pool.getConnection.mockResolvedValue({beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute});
+  };
   const path='/admin/special-slots';
   test('需要登录和商家身份',async()=>{
     expect((await request(app).patch('/api/shop'+path+'/7/accepting')).status).toBe(401);
@@ -224,6 +228,50 @@ describe('商家接单开关与商品保存',()=>{
   const slot={delivery_date:'2099-01-01',delivery_start:'10:30',delivery_end:'12:00',label_zh:'晚间',label_en:'Evening'};
   test('编辑暂停中的时段不会恢复接单',async()=>{
     merchant();expect((await authed('put',path+'/7','merchant').send(slot)).status).toBe(200);expect(writes[0][0]).not.toContain('enabled');
+  });
+  const saved={id:7,delivery_date:'2099-01-01',delivery_start:'10:30:00',delivery_end:'12:00:00'};
+  test('有未完成订单：不能改配送时间，仍可改接单时间',async()=>{
+    merchant([saved],{active:2});
+    const moved=await authed('put',path+'/7','merchant').send({...slot,delivery_end:'13:00'});
+    expect(moved.status).toBe(409);expect(moved.body.message).toContain('2 张未完成');expect(writes).toHaveLength(0);
+    expect((await authed('put',path+'/7','merchant').send({...slot,order_close_time:'11:00'})).status).toBe(200);expect(writes).toHaveLength(1);
+  });
+  test('不能改成或新建已有的同一时段',async()=>{
+    merchant([saved],{same:[{id:8}]});
+    expect((await authed('put',path+'/7','merchant').send(slot)).status).toBe(409);
+    expect((await authed('put',path+'/new','merchant').send(slot)).status).toBe(409);expect(writes).toHaveLength(0);
+  });
+  test('列表带订单数',async()=>{
+    merchant([saved]);const base=query.getMockImplementation();
+    query.mockImplementation(async(sql,params)=>sql.includes('GROUP BY slot_id')?[{slot_id:7,orders:'5',active:'2'}]:base(sql,params));
+    expect((await authed('get',path,'merchant')).body.data[0]).toMatchObject({id:7,order_count:5,active_orders:2});
+  });
+  test('删除时段：只标记删除自己店的，并说明还有几张单要送',async()=>{
+    merchant([{id:7},{id:8}],{active:3});
+    const res=await authed('post',path+'/delete','merchant').send({ids:[8,7,7]});
+    expect(res.body.data).toEqual({deleted:2,active_orders:3});
+    expect(writes).toHaveLength(1);expect(writes[0][0]).toMatch(/^UPDATE shop_slots SET deleted_at=NOW\(\) WHERE merchant_id=\?/);expect(writes[0][1]).toEqual([1,7,8]);
+  });
+  test('删除时段：未登录 401，学生 403，参数不对 400，找不到 404，数据库出错 500',async()=>{
+    expect((await request(app).post('/api/shop'+path+'/delete').send({ids:[7]})).status).toBe(401);
+    expect((await authed('post',path+'/delete').send({ids:[7]})).status).toBe(403);
+    merchant([]);
+    for(const ids of [undefined,[],['7'],[0]])expect((await authed('post',path+'/delete','merchant').send({ids})).status).toBe(400);
+    expect((await authed('post',path+'/delete','merchant').send({ids:[7]})).status).toBe(404);expect(writes).toHaveLength(0);
+    const spy=jest.spyOn(console,'error').mockImplementation(()=>{});pool.getConnection.mockRejectedValueOnce(new Error('down'));
+    expect((await authed('post',path+'/delete','merchant').send({ids:[7]})).status).toBe(500);spy.mockRestore();
+  });
+  test('改库存：期间卖出过就不覆盖',async()=>{
+    const stockPath='/admin/products/5/stock';
+    expect((await authed('patch',stockPath).send({stock:60,expected_stock:50})).status).toBe(403);
+    merchant();
+    expect((await authed('patch',stockPath,'merchant').send({stock:60,expected_stock:50})).status).toBe(200);expect(writes[0][1]).toEqual([60,5,1,50]);
+    const base=query.getMockImplementation();let left=[{stock:47}];
+    query.mockImplementation(async(sql,params)=>sql.startsWith('UPDATE shop_products')?{affectedRows:0}:sql.startsWith('SELECT stock')?left:base(sql,params));
+    const res=await authed('patch',stockPath,'merchant').send({stock:60,expected_stock:50});expect(res.status).toBe(409);expect(res.body.message).toContain('47');
+    left=[];expect((await authed('patch',stockPath,'merchant').send({stock:60,expected_stock:50})).status).toBe(404);
+    expect((await authed('patch',stockPath,'merchant').send({stock:60})).status).toBe(400);
+    expect((await request(app).patch('/api/shop'+stockPath)).status).toBe(401);
   });
   test('迁移 095 没跑时给出明确原因',async()=>{
     merchant();const base=query.getMockImplementation();
@@ -257,11 +305,10 @@ describe('store deletion permissions and simplified payment methods',()=>{
     if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
     if(sql.includes('SELECT role'))return [{role,status:'active'}];
     if(sql.includes('shop_merchant_members'))return role==='merchant'?[{user_id:1}]:[];
-    if(sql.includes('SELECT id,slug,name_zh,name_en,enabled,created_at FROM shop_merchants'))return [{id:1,slug:'water-home',name_zh:'水屋',name_en:'Water Home',enabled:1}];
     return [];
   });
-  const deletionConnection=()=>{
-    const execute=jest.fn().mockResolvedValueOnce([[{id:1,slug:'water-home'}]]).mockResolvedValueOnce([{}]);
+  const deletionConnection=(active=0,refunds=0)=>{
+    const execute=jest.fn().mockResolvedValueOnce([[{id:1,slug:'water-home'}]]).mockResolvedValueOnce([[{n:active}]]).mockResolvedValueOnce([[{n:refunds}]]).mockResolvedValueOnce([{}]);
     const conn={beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute};
     pool.getConnection.mockResolvedValue(conn);return conn;
   };
@@ -269,8 +316,21 @@ describe('store deletion permissions and simplified payment methods',()=>{
     memberAccess('merchant');const conn=deletionConnection();
     const res=await authed('delete','/admin/store','merchant');
     expect(res.status).toBe(200);expect(res.body.data.deleted).toBe(true);
-    expect(conn.execute.mock.calls[1][0]).toContain('SET enabled=0,deleted_at=NOW()');
+    expect(conn.execute.mock.calls.at(-1)[0]).toContain('SET enabled=0,deleted_at=NOW()');
     expect(conn.commit).toHaveBeenCalled();
+  });
+  test('还有未完成订单时不能删店，商家和管理员都一样',async()=>{
+    for(const [role,path] of [['merchant','/admin/store'],['admin','/admin/stores/1']]){
+      memberAccess(role);const conn=deletionConnection(2);
+      const res=await authed('delete',path,role);
+      expect(res.status).toBe(409);expect(res.body.message).toContain('2 张未完成');
+      expect(conn.execute).toHaveBeenCalledTimes(2);expect(conn.rollback).toHaveBeenCalled();
+    }
+  });
+  test('还有待退款的订单时不能删店',async()=>{
+    memberAccess('merchant');const conn=deletionConnection(0,1);
+    const res=await authed('delete','/admin/store','merchant');
+    expect(res.status).toBe(409);expect(res.body.message).toContain('待退款');expect(conn.rollback).toHaveBeenCalled();
   });
   test('ordinary student cannot delete a store',async()=>{
     memberAccess('student');
@@ -280,13 +340,13 @@ describe('store deletion permissions and simplified payment methods',()=>{
   test('admin can list and soft-delete any active store',async()=>{
     query.mockImplementation(async sql=>{
       if(sql.includes('SELECT role'))return [{role:'admin',status:'active'}];
-      if(sql.includes('SELECT id,slug,name_zh,name_en,enabled,created_at'))return [{id:1,slug:'water-home',name_zh:'水屋',name_en:'Water Home',enabled:1}];
+      if(sql.includes('GROUP_CONCAT(u.username'))return [{id:1,slug:'water-home',name_zh:'水屋',name_en:'Water Home',enabled:1}];
       return [];
     });
     expect((await authed('get','/admin/stores','admin')).body.data).toHaveLength(1);
     const conn=deletionConnection();
     const res=await authed('delete','/admin/stores/1','admin');
-    expect(res.status).toBe(200);expect(conn.execute.mock.calls[1][0]).toContain('deleted_at=NOW()');
+    expect(res.status).toBe(200);expect(conn.execute.mock.calls.at(-1)[0]).toContain('deleted_at=NOW()');
   });
   test('payment methods require bilingual names and QR, with server-generated internal IDs',async()=>{
     memberAccess('merchant');const execute=jest.fn().mockResolvedValue([{}]);

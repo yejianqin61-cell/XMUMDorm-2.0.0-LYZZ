@@ -27,6 +27,8 @@ const MODULE_MAP = {
   club_comment: 'club',
   date_match: 'date',
   errand_taken: 'errand',
+  shop_order_new: 'shop',
+  shop_order_update: 'shop',
   activity_register_success: 'affairs',
   activity_start_reminder: 'affairs',
   activity_deadline_reminder: 'affairs',
@@ -53,6 +55,7 @@ const MODULE_TYPES = {
   club: ['club_follow', 'club_like', 'club_comment'],
   date: ['date_match'],
   errand: ['errand_taken'],
+  shop: ['shop_order_new', 'shop_order_update'],
   affairs: ['activity_register_success', 'activity_start_reminder', 'activity_deadline_reminder'],
   system: ['system_announcement', 'system_ban', 'announcement'],
 };
@@ -87,8 +90,8 @@ const CATEGORY_TYPES = {
     'marketplace',
   ],
   transaction: ['marketplace_chat'],
-  // errand_taken 放这里：交易 Tab 只列二手私聊会话，放过去会有角标没列表
-  system: [...MODULE_TYPES.system, ...MODULE_TYPES.affairs, ...MODULE_TYPES.campus, ...MODULE_TYPES.errand],
+  // errand_taken 和商城订单放这里：交易 Tab 只列二手私聊会话，放过去会有角标没列表
+  system: [...MODULE_TYPES.system, ...MODULE_TYPES.affairs, ...MODULE_TYPES.campus, ...MODULE_TYPES.errand, ...MODULE_TYPES.shop],
 };
 
 /**

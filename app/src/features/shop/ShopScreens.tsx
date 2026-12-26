@@ -45,7 +45,8 @@ export function ShopStoresScreen(): React.ReactElement {
   // 只有一家店就直接进去
   const only = stores.data?.length === 1 ? stores.data[0]!.slug : null;
   React.useEffect(() => { if (only) router.replace(`/shop/${only}` as never); }, [only, router]);
-  return <Screen testID="screen-shop" titleKey="shop.title" bottomMode="own">
+  return <Screen testID="screen-shop" titleKey="shop.title" bottomMode="own"
+    topBarActions={<Button testID="shop-all-orders" variant="link" size="small" label={t('shop.orders')} onPress={() => router.push('/shop/my-orders' as never)} />}>
     <ListScreen<Store> testID="shop-stores" data={stores.data ?? []} keyExtractor={(store) => String(store.id)}
       pagination={{ refresh: stores.loading ? 'loading' : stores.error ? 'error' : 'idle', append: 'idle', error: stores.error, errorScope: stores.error ? 'refresh' : null, hasMore: false }}
       onRefresh={stores.reload} onEndReached={() => undefined}
@@ -117,6 +118,7 @@ export function ShopStoreScreen({ slug }: { slug: string }): React.ReactElement 
         {quick.sheet}
         <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_2') }}>
           <SearchField testID="shop-search" appearance="full" value={query} onChangeText={setQuery} placeholder={t('shop.search')} clearLabel={t('action.clear')} onSubmit={() => undefined} />
+          {pick(locale, data.noticeZh, data.noticeEn) ? <Text testID="shop-notice" role="label" colorToken="text-secondary">{pick(locale, data.noticeZh, data.noticeEn)}</Text> : null}
           {data.open ? null : <InlineNotice testID="shop-closed" tone="warning" message={closedMessage({ t, locale }, data.nextOpen)} />}
           {quick.result ? <Text testID="shop-add-result" role="label" colorToken={quick.result === 'shop.added' ? 'text-secondary' : 'text-danger'}>{t(quick.result)}</Text> : null}
         </View>

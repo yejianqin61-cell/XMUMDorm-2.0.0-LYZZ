@@ -52,6 +52,28 @@ export function buildErrandText({ isZh, names, contentTitle }) {
   return isZh ? `${who} 接了你的跑腿任务${titlePart}。` : `${who} took your errand${titlePart}.`;
 }
 
+const SHOP_EVENTS = {
+  confirmed: ['商家已确认收款，准备备货。', 'The store confirmed your payment.'],
+  delivering: ['订单正在配送，请留意。', 'Your order is on its way.'],
+  completed: ['订单已送达。', 'Your order was delivered.'],
+  cancelled: ['商家取消了订单', 'The store cancelled your order'],
+  expired: ['超过付款期限，订单已自动取消。', 'The payment deadline passed, so your order was cancelled.'],
+  refunded: ['商家已退款，请查收。', 'The store has refunded you.'],
+};
+
+/** 商城订单：学生收到进度，商家收到待核实的付款 */
+export function buildShopText({ isZh, latest }) {
+  const extra = latest?.extra || {};
+  if (latest?.type === 'shop_order_new') {
+    return isZh ? `收到付款截图（订单 #${extra.orderId}），请核实收款。` : `A receipt was uploaded for order #${extra.orderId}. Please verify the payment.`;
+  }
+  const text = (SHOP_EVENTS[extra.event] || ['订单有更新。', 'Your order was updated.'])[isZh ? 0 : 1];
+  if (extra.event !== 'cancelled') return text;
+  const reason = extra.reason ? (isZh ? `：${extra.reason}` : `: ${extra.reason}`) : '';
+  const refund = extra.refund === 'due' ? (isZh ? '商家会给你退款。' : ' The store will refund you.') : '';
+  return isZh ? `${text}${reason}。${refund}` : `${text}${reason}.${refund}`;
+}
+
 /** 交友互相打招呼通知 */
 export function buildDateMatchText({ isZh, names }) {
   const who = names[0] || (isZh ? '有人' : 'Someone');

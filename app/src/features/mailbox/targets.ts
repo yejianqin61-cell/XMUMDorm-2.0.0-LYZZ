@@ -61,12 +61,17 @@ const ROUTES: Record<string, (id: number) => StringHref> = {
   date_match: () => '/date' as StringHref,
 };
 
+/** 商城订单按店分路由，店铺网址名只在 Web 路径里：只取这一段，其余不信 */
+const SHOP_ORDER_PATH = /^\/shop\/store\/([a-z0-9-]+)\/orders\/\d+$/;
+
 /** 类型已知、但 App 侧还没有落点的目标 */
 const PENDING: Record<string, TargetResolution> = {
   // 契约：`campus_post` 与匿名万能墙是不同实体，丙先核对服务端数据与 App 页面
   campus_post: { kind: 'pending', reason: 'needs-owner' },
   // 课程测评页（`/course-reviews/**`）等戊交付屏幕后由甲注册
   course_review: { kind: 'pending', reason: 'missing-route' },
+  // 商家收到的新订单：商家后台只有网页
+  shop_store: { kind: 'pending', reason: 'missing-route' },
 };
 
 /**
@@ -77,6 +82,7 @@ const PENDING: Record<string, TargetResolution> = {
 export const KNOWN_TARGET_TYPES: readonly string[] = [
   ...Object.keys(ROUTES),
   ...Object.keys(PENDING),
+  'shop_order',
 ];
 
 /** 解析一个目标（纯函数，表驱动可测） */
@@ -84,6 +90,11 @@ export function resolveTarget(target: NotificationTarget): TargetResolution {
   const id = Number(target?.id);
   if (!Number.isSafeInteger(id) || id <= 0) return { kind: 'unavailable', reason: 'invalid' };
   if (target?.available === false) return { kind: 'unavailable', reason: 'gone' };
+
+  if (target?.type === 'shop_order') {
+    const slug = SHOP_ORDER_PATH.exec(target.path ?? '')?.[1];
+    return slug ? { kind: 'route', href: `/shop/${slug}/orders/${id}` as StringHref } : { kind: 'pending', reason: 'missing-route' };
+  }
 
   const build = ROUTES[target?.type ?? ''];
   if (typeof build !== 'function') {

@@ -8,7 +8,7 @@ export type Product = {
   id: number; category: string; nameZh: string; nameEn: string; specZh: string; specEn: string;
   descriptionZh: string; descriptionEn: string; image: string | null; priceCents: number; soldOut: boolean; stock: number;
 };
-export type Catalog = { store: Store; products: readonly Product[]; open: boolean; nextOpen: string };
+export type Catalog = { store: Store; products: readonly Product[]; open: boolean; nextOpen: string; noticeZh: string; noticeEn: string };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const count = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0);
@@ -35,6 +35,7 @@ export function readCatalog(raw: unknown): Catalog | null {
   const data = raw as Record<string, unknown> | null;
   const store = readStore(data?.merchant);
   if (!store || !Array.isArray(data?.products)) return null;
+  const settings = data.settings as Record<string, unknown> | null | undefined;
   const products = (data.products as Record<string, unknown>[]).flatMap((row) => {
     if (typeof row?.id !== 'number' || typeof row.price_cents !== 'number') return [];
     return [{
@@ -44,7 +45,7 @@ export function readCatalog(raw: unknown): Catalog | null {
       soldOut: Boolean(row.sold_out) || count(row.stock) === 0,
     }];
   });
-  return { store, products, open: data.order_window_open === true, nextOpen: text(data.next_open_at) };
+  return { store, products, open: data.order_window_open === true, nextOpen: text(data.next_open_at), noticeZh: text(settings?.delivery_notice_zh), noticeEn: text(settings?.delivery_notice_en) };
 }
 
 /** 按界面语言取名称，缺了用另一种 */

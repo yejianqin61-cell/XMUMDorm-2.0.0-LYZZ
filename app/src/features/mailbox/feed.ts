@@ -8,7 +8,7 @@ import type { NotificationRow } from './notifications';
 
 export type NoticeKind =
   | 'like' | 'comment' | 'reply' | 'follow' | 'want' | 'match' | 'chat'
-  | 'announcement' | 'news' | 'registered' | 'activity' | 'deadline' | 'errand' | 'ban' | 'other';
+  | 'announcement' | 'news' | 'registered' | 'activity' | 'deadline' | 'errand' | 'shop' | 'shopNew' | 'ban' | 'other';
 
 const EXACT: Record<string, NoticeKind> = {
   announcement: 'announcement',
@@ -21,6 +21,8 @@ const EXACT: Record<string, NoticeKind> = {
   canteen_review: 'comment',
   date_match: 'match',
   errand_taken: 'errand',
+  shop_order_update: 'shop',
+  shop_order_new: 'shopNew',
   activity_register_success: 'registered',
   activity_start_reminder: 'activity',
   activity_deadline_reminder: 'deadline',

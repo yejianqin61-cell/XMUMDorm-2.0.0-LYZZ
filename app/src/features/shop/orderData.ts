@@ -88,6 +88,13 @@ export type OrderLine = { productId: number; nameZh: string; nameEn: string; pri
 export type Order = {
   id: number; status: OrderStatus; totalCents: number; createdAt: string | null; hasProof: boolean;
   lines: readonly OrderLine[]; address: Address; date: string; slotZh: string; slotEn: string; method: PayMethod | null;
+  /** 优惠减免；没用券是 0 */
+  discountCents: number; subtotalCents: number;
+  /** 付款期限（校园时间）；空 = 不会自动取消 */
+  payBy: string; cancelledBy: string; cancelReason: string; refund: 'due' | 'done' | null;
+  /** 一次订多天水：还没核实的有几张、一共多少钱 */
+  batch: { count: number; totalCents: number } | null;
+  store: { slug: string; nameZh: string; nameEn: string; contact: string } | null;
 };
 
 export function readOrder(raw: unknown): Order | null {
@@ -95,6 +102,9 @@ export function readOrder(raw: unknown): Order | null {
   const status = text(data?.status) as OrderStatus;
   if (!data || !int(data.id) || !ORDER_STATUSES.includes(status)) return null;
   const slot = row(data.slot_json);
+  const batch = row(data.batch);
+  const store = row(data.merchant);
+  const refund = text(data.refund_status);
   return {
     id: int(data.id), status, totalCents: int(data.total_cents), createdAt: text(data.created_at) || null,
     hasProof: Boolean(data.has_proof),
@@ -102,6 +112,11 @@ export function readOrder(raw: unknown): Order | null {
     address: readAddress(data.address_json),
     date: text(slot?.delivery_date), slotZh: text(slot?.label_zh), slotEn: text(slot?.label_en),
     method: readMethod(row(data.payment_json)?.selected_method),
+    discountCents: int(data.discount_cents), subtotalCents: int(data.subtotal_cents),
+    payBy: text(data.pay_by), cancelledBy: text(data.cancelled_by), cancelReason: text(data.cancel_reason),
+    refund: refund === 'due' || refund === 'done' ? refund : null,
+    batch: batch && int(batch.count) > 1 ? { count: int(batch.count), totalCents: int(batch.total_cents) } : null,
+    store: store && text(store.slug) ? { slug: text(store.slug), nameZh: text(store.name_zh), nameEn: text(store.name_en), contact: text(store.contact) } : null,
   };
 }
 

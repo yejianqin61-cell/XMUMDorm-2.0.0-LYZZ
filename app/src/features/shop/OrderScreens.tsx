@@ -9,7 +9,7 @@ import { AlertDialog } from '@/components/ui/AlertDialog';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { InlineNotice } from '@/components/ui/InlineNotice';
-import { ListItem } from '@/components/ui/ListItem';
+import { Input } from '@/components/ui/Input';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { offlineRead, useOfflineStale } from '@/shared/offline';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
@@ -23,11 +23,13 @@ import { toToolsError } from '@/features/tools/requestError';
 import { useTheme } from '@/design-system/theme';
 import { useCanteenResource } from '@/features/square/useCanteenResource';
 import { useI18n, type MessageKey } from '@/i18n';
+import { formatWhen } from '@/shared/time';
 import { getUploadUrl } from '../../../../shared/api/config';
-import { createShopApi } from '../../../../shared/api/shop';
+import { createShopApi, shopApi } from '../../../../shared/api/shop';
 import { money } from '../../../../shared/utils/shop';
 import { pick } from './data';
-import { readOrder, readOrderPage, reorderShort, type Order, type OrderStatus } from './orderData';
+import { FIELDS } from './CheckoutScreen';
+import { readOrder, readOrderPage, reorderShort, type Address, type Order, type OrderStatus } from './orderData';
 import { SignInFirst } from './SignInFirst';
 
 const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
@@ -51,10 +53,20 @@ export function ShopOrdersScreen({ slug }: { slug: string }): React.ReactElement
   </Screen>;
 }
 
-function OrderList({ slug }: { slug: string }): React.ReactElement {
-  const { t } = useI18n();
+/** 所有店的订单放在一起；点进去还是各店的详情 */
+export function ShopMyOrdersScreen(): React.ReactElement {
+  const session = useSession();
+  return <Screen testID="screen-shop-my-orders" titleKey="shop.allOrders" bottomMode="own">
+    {session.isSignedIn ? <OrderList /> : <SignInFirst />}
+  </Screen>;
+}
+
+/** 不给 slug = 所有店 */
+function OrderList({ slug }: { slug?: string }): React.ReactElement {
+  const { t, locale } = useI18n();
   const theme = useTheme();
-  const cached = useOfflineStale(`orders:${slug}`);
+  const cacheKey = `orders:${slug ?? '*'}`;
+  const cached = useOfflineStale(cacheKey);
   const router = useRouter();
   const { pagination, dispatch } = useListPagination({ initial: { hasMore: true } });
   const [orders, setOrders] = React.useState<readonly Order[]>([]);
@@ -67,8 +79,8 @@ function OrderList({ slug }: { slug: string }): React.ReactElement {
     const next = mode === 'refresh' ? 1 : page.current + 1;
     dispatch({ type: mode === 'refresh' ? 'refresh:start' : 'append:start' });
     try {
-      const fetchPage = () => createShopApi(slug).orders(next);
-      const data = readOrderPage(next === 1 ? await offlineRead(`orders:${slug}`, fetchPage) : await fetchPage());
+      const fetchPage = () => (slug ? createShopApi(slug).orders(next) : shopApi.myOrders(next));
+      const data = readOrderPage(next === 1 ? await offlineRead(cacheKey, fetchPage) : await fetchPage());
       if (!data) throw new Error('Invalid orders');
       page.current = next;
       setOrders((current) => (mode === 'refresh' ? data.orders : [...current, ...data.orders]));
@@ -78,7 +90,7 @@ function OrderList({ slug }: { slug: string }): React.ReactElement {
     } finally {
       pending.current = false;
     }
-  }, [dispatch, slug]);
+  }, [cacheKey, dispatch, slug]);
 
   useFocusEffect(React.useCallback(() => { void load('refresh'); }, [load]));
 
@@ -86,13 +98,15 @@ function OrderList({ slug }: { slug: string }): React.ReactElement {
     onRefresh={() => void load('refresh')} onRetryRefresh={() => void load('refresh')}
     onEndReached={() => void load('append')} onRetryAppend={() => void load('append')}
     labels={{ retryLabel: t('action.retry'), endLabel: t('screen.list.end'),
-      empty: { kind: 'firstRun', icon: Receipt, title: t('shop.noOrders'), actionLabel: t('shop.browse'), onAction: () => router.replace(`/shop/${slug}` as never) } }}
+      empty: { kind: 'firstRun', icon: Receipt, title: t('shop.noOrders'), actionLabel: t('shop.browse'), onAction: () => router.replace((slug ? `/shop/${slug}` : '/shop') as never) } }}
     renderItem={(order) => <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
       <Card testID={`shop-order-${order.id}`} variant="interactive" padding="space_4" accessibilityLabel={`#${order.id}`}
-        onPress={() => router.push(`/shop/${slug}/orders/${order.id}` as never)}>
+        onPress={() => router.push(`/shop/${slug ?? order.store?.slug}/orders/${order.id}` as never)}>
         <View style={{ gap: theme.space('space_1') }}>
           <Text role="body" emphasis="strong">{`#${order.id} · ${t(statusKey(order.status, order.hasProof))}`}</Text>
+          {!slug && order.store ? <Text role="label">{pick(locale, order.store.nameZh, order.store.nameEn)}</Text> : null}
           <Text role="caption" colorToken="text-secondary">{`${order.date} · ${money(order.totalCents)}`}</Text>
+          {order.refund ? <Text role="caption" colorToken="text-secondary">{t(order.refund === 'due' ? 'shop.refundDue' : 'shop.refundDone')}</Text> : null}
         </View>
       </Card>
     </View>} />;
@@ -116,6 +130,8 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
   const [busy, setBusy] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [version, setVersion] = React.useState(0);
+  const [confirmCancel, setConfirmCancel] = React.useState(false);
+  const [draft, setDraft] = React.useState<Address | null>(null);
 
   // 只在本页聚焦时轮询进度
   const reload = React.useRef(resource.reload);
@@ -149,6 +165,15 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
     resource.reload();
   }, 'shop.failed');
 
+  // 失败多半是商家刚处理了：刷新让用户看到最新状态
+  const cancel = () => run(async () => {
+    try { await api.cancelOrder(Number(orderId)); } finally { resource.reload(); }
+  }, 'shop.cancelFailed');
+
+  const saveAddress = () => run(async () => {
+    try { await api.setOrderAddress(Number(orderId), draft); setDraft(null); } finally { resource.reload(); }
+  }, 'shop.failed');
+
   const again = () => run(async () => {
     const changes = await api.reorder(Number(orderId));
     if (reorderShort(changes)) setNotice('shop.reorderShort');
@@ -166,6 +191,8 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
   const unpaid = order.status === 'pending_verification';
   const proofUri = getUploadUrl(`${api.proofUrl(order.id)}?v=${version}`) as string;
   const block = { gap: theme.space('space_2') };
+  const cancelNote = order.status !== 'cancelled' ? '' : order.cancelledBy === 'system' ? t('shop.cancelledSystem')
+    : order.cancelledBy === 'student' ? t('shop.cancelledStudent') : order.cancelReason ? t('shop.cancelledStore', { reason: order.cancelReason }) : '';
 
   return <ScrollView contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_4') }}>
     {cachedOrder ? <OfflineBanner testID="shop-order-stale" variant="stale" message={t('offline.stale')} actionLabel={t('action.refresh')} onAction={resource.reload} /> : null}
@@ -174,10 +201,23 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
       <Text testID="shop-order-status" role="headline" emphasis="strong">{`#${order.id} · ${t(statusKey(order.status, order.hasProof))}`}</Text>
       <Text role="label" colorToken="text-secondary">{`${order.date} ${pick(locale, order.slotZh, order.slotEn)}`}</Text>
       <Text role="label" colorToken="text-secondary">{`${order.address.contact_name} · ${order.address.contact} · ${order.address.building} ${order.address.room}`}</Text>
+      {unpaid && !order.hasProof && order.payBy ? <Text testID="shop-pay-by" role="label" colorToken="text-danger">{t('shop.payBy', { when: formatWhen(order.payBy, locale, { clock: true }) })}</Text> : null}
+      {cancelNote ? <Text testID="shop-cancel-note" role="label">{cancelNote}</Text> : null}
+      {order.refund ? <Text testID="shop-refund" role="label" emphasis="strong">{t(order.refund === 'due' ? 'shop.refundDue' : 'shop.refundDone')}</Text> : null}
+      {order.store?.contact ? <Text testID="shop-contact" role="label" colorToken="text-secondary">{t('shop.contactStore', { contact: order.store.contact })}</Text> : null}
+      {unpaid && !draft ? <Button testID="shop-edit-address" variant="link" disabled={busy} label={t('shop.editAddress')} onPress={() => setDraft({ ...order.address })} /> : null}
     </View>
+    {unpaid && draft ? <View style={block}>
+      {FIELDS.map((field) => <Input key={field.key} testID={`shop-order-${field.key}`} label={t(field.label)} maxLength={field.max} required value={draft[field.key]} editable={!busy}
+        onChangeText={(next) => setDraft((current) => (current ? { ...current, [field.key]: next } : current))} />)}
+      <Button testID="shop-address-save" loading={busy} disabled={!FIELDS.every((field) => draft[field.key].trim())} label={t('action.save')} onPress={() => void saveAddress()} />
+      <Button testID="shop-address-discard" variant="link" disabled={busy} label={t('action.cancel')} onPress={() => setDraft(null)} />
+    </View> : null}
     <View style={block}>
       {order.lines.map((line) => <Text key={line.productId} role="body">{`${pick(locale, line.nameZh, line.nameEn)} × ${line.quantity} · ${money(line.priceCents * line.quantity)}`}</Text>)}
+      {order.discountCents > 0 ? <Text testID="shop-order-discount" role="label" colorToken="text-secondary">{t('shop.discount', { subtotal: money(order.subtotalCents), discount: money(order.discountCents) })}</Text> : null}
       <Text testID="shop-order-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(order.totalCents) })}</Text>
+      {order.batch ? <InlineNotice testID="shop-order-batch" tone="warning" message={t('shop.batchPay', { n: order.batch.count, amount: money(order.batch.totalCents) })} /> : null}
     </View>
     {order.method && order.status !== 'cancelled' ? <View style={block}>
       <Text role="headline" emphasis="strong">{pick(locale, order.method.nameZh, order.method.nameEn)}</Text>
@@ -188,10 +228,12 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
       resizeMode="contain" accessibilityLabel={t('shop.proof')} style={{ width: '100%', aspectRatio: 1 }} /> : null}
     {unpaid ? <View style={block}>
       <Button testID="shop-upload" fullWidth loading={busy} label={t(order.hasProof ? 'shop.reupload' : 'shop.upload')} onPress={() => void upload()} />
-      {order.hasProof ? <Button testID="shop-proof-delete" variant="link" disabled={busy} label={t('shop.deleteProof')} onPress={() => setConfirmDelete(true)} /> : null}
+      {order.hasProof ? <Button testID="shop-proof-delete" variant="link" disabled={busy} label={t('shop.deleteProof')} onPress={() => setConfirmDelete(true)} /> : <Button testID="shop-cancel" variant="link" disabled={busy} label={t('shop.cancelOrder')} onPress={() => setConfirmCancel(true)} />}
     </View> : null}
     <Button testID="shop-reorder" variant="secondary" disabled={busy} label={t('shop.reorder')} onPress={() => void again()} />
     {notice === 'shop.reorderShort' ? <Button testID="shop-reorder-cart" variant="link" label={t('shop.cart')} onPress={() => router.push(`/shop/${slug}/cart` as never)} /> : null}
+    <AlertDialog testID="shop-cancel-confirm" visible={confirmCancel} title={t('shop.cancelOrder')} body={t('shop.cancelBody')} confirmLabel={t('shop.cancelOrder')} cancelLabel={t('shop.keepOrder')}
+      onConfirm={() => { setConfirmCancel(false); void cancel(); }} onCancel={() => setConfirmCancel(false)} />
     <AlertDialog testID="shop-proof-confirm" visible={confirmDelete} title={t('shop.deleteProof')} confirmLabel={t('shop.deleteProof')} cancelLabel={t('action.cancel')}
       onConfirm={() => { setConfirmDelete(false); void remove(); }} onCancel={() => setConfirmDelete(false)} />
   </ScrollView>;
