@@ -68,13 +68,37 @@ function product(body) {
 }
 // All slot times use campus wall clock explicitly, independent of server timezone.
 function campusNow() { return new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Singapore' }); }
-function isSpecialSlotOpen(slot, now = campusNow()) {
-  const date = String(slot?.delivery_date || '').slice(0, 10);
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** DATETIME 存的是校园墙上时间；mysql2 按进程时区读成 Date，用本地分量还原 */
+function wallClock(value) {
+  if (value == null || value === '') return null;
+  if (!(value instanceof Date)) return String(value).replace('T', ' ').slice(0, 19);
+  const two = n => String(n).padStart(2, '0');
+  return `${value.getFullYear()}-${two(value.getMonth() + 1)}-${two(value.getDate())} ${two(value.getHours())}:${two(value.getMinutes())}:${two(value.getSeconds())}`;
+}
+/**
+ * 接单窗口与配送时段是两回事：窗口内可以下单，配送按 delivery_start–delivery_end。
+ * order_open_at 为空 = 迁移 095 之前的时段：即刻起接单，直到配送时段结束。
+ */
+function orderWindow(slot) {
+  const open = wallClock(slot?.order_open_at);
+  const end = `${String(slot?.delivery_date || '').slice(0, 10)} ${String(slot?.delivery_end || '').slice(0, 5)}:00`;
+  return { open, close: open ? wallClock(slot.cutoff_at) : end };
+}
+/** paused 商家暂停 ｜ upcoming 还没开始接单 ｜ open 接单中 ｜ closed 已截单 */
+function slotState(slot, now = campusNow()) {
   const start = String(slot?.delivery_start || '').slice(0, 5);
   const end = String(slot?.delivery_end || '').slice(0, 5);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start)
-    || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || start >= end) return false;
-  return `${date} ${start}:00` <= now && now < `${date} ${end}:00`;
+  const { open, close } = orderWindow(slot);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(slot?.delivery_date || '').slice(0, 10)) || !HHMM.test(start) || !HHMM.test(end) || start >= end || !close || now >= close) return 'closed';
+  if (!Number(slot.enabled)) return 'paused';
+  return open && now < open ? 'upcoming' : 'open';
+}
+const isSlotOrderable = (slot, now) => slotState(slot, now) === 'open';
+/** 接口返回的时段：带上算好的接单窗口和状态，前端不用自己推 */
+function describeSlot(slot, now = campusNow()) {
+  const { open, close } = orderWindow(slot);
+  return { ...slot, order_open_at: open, order_close_at: close, order_state: slotState(slot, now) };
 }
 function slot(body) {
   const date = text(body.delivery_date, 10);
@@ -87,31 +111,35 @@ function slot(body) {
   return { delivery_date: date, label_zh: text(body.label_zh, 120), label_en: text(body.label_en, 120),
     cutoff_at: cutoff, capacity: integer(body.capacity, 1, 100000), enabled: flag(body.enabled), is_demo: flag(body.is_demo ?? false) };
 }
+const validDate = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
 function specialSlot(body) {
   const date = text(body.delivery_date, 10);
   const start = text(body.delivery_start, 8);
   const end = text(body.delivery_end, 8);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date
-    || !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)
-    || start >= end) fail('日期或配送时间段无效 / Invalid date or delivery period');
+  if (!validDate(date) || !HHMM.test(start) || !HHMM.test(end) || start >= end) fail('日期或配送时间段无效 / Invalid date or delivery period');
+  // 开始接单不填 = 现在就开始；截单不填 = 配送时段结束
+  const open = body.order_open_at == null || body.order_open_at === '' ? campusNow() : wallClock(text(body.order_open_at, 19)).padEnd(19, ':00');
+  if (!/^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(open) || !validDate(open.slice(0, 10))) fail('开始接单时间无效 / Invalid order opening time');
+  const daysBefore = body.order_close_days == null || body.order_close_days === '' ? 0 : integer(Number(body.order_close_days), 0, 30);
+  const closeTime = body.order_close_time == null || body.order_close_time === '' ? end : text(body.order_close_time, 8).slice(0, 5);
+  if (!HHMM.test(closeTime)) fail('截单时间无效 / Invalid order cutoff time');
+  const close = `${new Date(Date.parse(`${date}T00:00:00Z`) - daysBefore * 86400000).toISOString().slice(0, 10)} ${closeTime}:00`;
+  if (close > `${date} ${end}:00`) fail('截单不能晚于配送结束 / Orders must close before delivery ends');
+  if (open >= close) fail(`${date} 的截单时间（${close.slice(0, 16)}）必须晚于开始接单时间 / Orders must close after they open`);
   return { delivery_date: date, delivery_start: `${start}:00`, delivery_end: `${end}:00`,
-    label_zh: text(body.label_zh, 120), label_en: text(body.label_en, 120),
-    capacity: 100000, enabled: 1 };
+    label_zh: `${text(body.label_zh, 100)} ${start}-${end}`, label_en: `${text(body.label_en, 100)} ${start}-${end}`,
+    order_open_at: open, cutoff_at: close, capacity: 100000 };
 }
 function specialSlotRange(body) {
-  const start = specialSlot(body);
-  const endDate = body.delivery_date_end == null || body.delivery_date_end === ''
-    ? start.delivery_date
-    : text(body.delivery_date_end, 10);
-  specialSlot({ ...body, delivery_date: endDate });
-  const firstDay = Date.parse(`${start.delivery_date}T00:00:00Z`);
-  const lastDay = Date.parse(`${endDate}T00:00:00Z`);
-  const dayCount = Math.floor((lastDay - firstDay) / 86400000) + 1;
-  if (!Number.isInteger(dayCount) || dayCount < 1 || dayCount > 90) fail('开放日期范围最多 90 天 / Order date range must be 90 days or less');
-  return Array.from({ length: dayCount }, (_, index) => ({
-    ...start,
-    delivery_date: new Date(firstDay + index * 86400000).toISOString().slice(0, 10),
-  }));
+  const first = text(body.delivery_date, 10);
+  const last = body.delivery_date_end == null || body.delivery_date_end === '' ? first : text(body.delivery_date_end, 10);
+  if (!validDate(first) || !validDate(last)) fail('日期无效 / Invalid date');
+  const dayCount = (Date.parse(last) - Date.parse(first)) / 86400000 + 1;
+  if (dayCount < 1 || dayCount > 90) fail('开放日期范围最多 90 天 / Order date range must be 90 days or less');
+  // 同一次开放共用一个「现在」，每天的截单按各自的配送日往前推
+  const order_open_at = body.order_open_at || campusNow();
+  return Array.from({ length: dayCount }, (_, index) => specialSlot({ ...body, order_open_at,
+    delivery_date: new Date(Date.parse(first) + index * 86400000).toISOString().slice(0, 10) }));
 }
 function decode(row) {
   if (!row) return row;
@@ -155,16 +183,7 @@ async function checkout(userId, body, key, merchantId = 1, options = {}) {
     if ((couponCode || options.quote) && !couponAvailable) throw Object.assign(new Error('优惠券暂未开放，请稍后重试 / Coupons are unavailable'),{status:503,publicCode:'COUPONS_UNAVAILABLE'});
     const [slots] = await conn.execute('SELECT *, CAST(delivery_date AS CHAR) AS delivery_date, CAST(cutoff_at AS CHAR) AS cutoff_at FROM shop_slots WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [slotId]);
     const selected = slots[0];
-    if (!selected || selected.merchant_id !== merchantId || Number(selected.is_special) !== 1 || !selected.enabled || !isSpecialSlotOpen(selected)) fail('当前不在商家开放的下单时段内 / Ordering is currently outside the merchant’s open period', 409);
-    {
-      const start = String(selected.delivery_start || '').slice(0, 5);
-      const end = String(selected.delivery_end || '').slice(0, 5);
-      if (!start || !end || start >= end || selected.cutoff_at !== `${selected.delivery_date} ${start}:00`
-        || selected.label_zh !== `${String(selected.label_zh).replace(/ \d{2}:\d{2}-\d{2}:\d{2}$/, '')} ${start}-${end}`
-        || selected.label_en !== `${String(selected.label_en).replace(/ \d{2}:\d{2}-\d{2}:\d{2}$/, '')} ${start}-${end}`) {
-        fail('指定日期配送时段已变更，请刷新后重新下单 / Special delivery period changed; refresh and retry', 409);
-      }
-    }
+    if (!selected || selected.merchant_id !== merchantId || Number(selected.is_special) !== 1 || !isSlotOrderable(selected)) fail('这个配送时段不在下单时段内，请重新选择 / This delivery period is not taking orders', 409);
     // Current locking read: a plain COUNT under REPEATABLE READ could use the
     // snapshot established before waiting for another user's slot lock.
     const [booked] = await conn.execute("SELECT id FROM shop_orders WHERE slot_id = ? AND status <> 'cancelled' FOR UPDATE", [slotId]);
@@ -208,12 +227,6 @@ async function checkout(userId, body, key, merchantId = 1, options = {}) {
     return { order: decode(orders[0]), replayed: false };
   });
 }
-/** 还能预订的时段：时间窗口没过完（当天正开放的也算） */
-function isSlotBookable(slot, now = campusNow()) {
-  const date = String(slot?.delivery_date || '').slice(0, 10);
-  const end = String(slot?.delivery_end || '').slice(0, 5);
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(end) && now < `${date} ${end}:00`;
-}
 const MAX_DAYS = 14;
 /** 同一批多日订单的下单标识：`<key>-d1`、`<key>-d2`…… */
 const DAY_KEY = /-d\d{1,2}$/;
@@ -245,7 +258,7 @@ async function checkoutDays(userId, body, key, merchantId = 1) {
     for (const slotId of slotIds) {
       const [rows] = await conn.execute('SELECT *, CAST(delivery_date AS CHAR) AS delivery_date, CAST(cutoff_at AS CHAR) AS cutoff_at FROM shop_slots WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [slotId]);
       const slot = rows[0];
-      if (!slot || slot.merchant_id !== merchantId || Number(slot.is_special) !== 1 || !slot.enabled || !isSlotBookable(slot)) fail('有日期已经不能预订，请刷新后重选 / A selected day is no longer available', 409);
+      if (!slot || slot.merchant_id !== merchantId || Number(slot.is_special) !== 1 || !isSlotOrderable(slot)) fail('有日期已经不能预订，请刷新后重选 / A selected day is no longer available', 409);
       const [booked] = await conn.execute("SELECT id FROM shop_orders WHERE slot_id = ? AND status <> 'cancelled' FOR UPDATE", [slotId]);
       if (booked.length >= slot.capacity) fail('时段已满 / Slot full', 409);
       selected.push(slot);
@@ -321,4 +334,4 @@ async function changeStatus(id, next, merchantId = 1) {
     return { ...order, status: next };
   });
 }
-module.exports = { CATEGORIES, TRANSITIONS, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, checkoutDays, proofTargets, changeStatus, campusNow, isSpecialSlotOpen, isSlotBookable };
+module.exports = { CATEGORIES, TRANSITIONS, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, checkoutDays, proofTargets, changeStatus, campusNow, slotState, describeSlot };

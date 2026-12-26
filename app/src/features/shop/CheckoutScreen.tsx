@@ -25,7 +25,7 @@ import { useCanteenResource } from '@/features/square/useCanteenResource';
 import { useI18n, type MessageKey } from '@/i18n';
 import { createShopApi } from '../../../../shared/api/shop';
 import { money } from '../../../../shared/utils/shop';
-import { pick } from './data';
+import { closedMessage, pick } from './data';
 import { emptyAddress, readAddress, readCart, readCheckoutInfo, readQuote, type Quote, type Address, type Cart, type CheckoutInfo } from './orderData';
 import { clearPending, newOrderKey, readPending, writePending, type PendingOrder } from './pendingOrder';
 import { SignInFirst } from './SignInFirst';
@@ -78,6 +78,9 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
     ? current.filter((value) => value !== slot.id)
     // 同一天只留一个时段
     : [...current.filter((value) => upcoming.find((item) => item.id === value)?.date !== slot.date), slot.id].slice(0, 14));
+  // 只有一个时段时直接选上
+  const onlySlot = !byDay && info.data?.slots.length === 1 ? info.data.slots[0].id : null;
+  React.useEffect(() => { if (onlySlot !== null) setSlotId(onlySlot); }, [onlySlot]);
   const quote = applied?.signature === signature ? applied.quote : null;
   const busy = React.useRef(false);
 
@@ -178,7 +181,7 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   return <View style={{ flex: 1 }}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_3') }}>
     {notice ? <InlineNotice testID="shop-checkout-notice" tone="warning" message={t(notice)} /> : null}
-    {byDay || (open && slots.length > 0) ? null : <InlineNotice testID="shop-checkout-closed" tone="warning" message={t('shop.closed')} />}
+    {byDay || (open && slots.length > 0) ? null : <InlineNotice testID="shop-checkout-closed" tone="warning" message={closedMessage({ t, locale }, info.data.nextOpen)} />}
     {/* 配送 */}
     {block(<>
       {byDay ? <View testID="shop-days" style={{ gap: theme.space('space_2') }}>
@@ -190,7 +193,7 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
         {days.length > 1 ? <Text testID="shop-days-summary" role="caption" colorToken="text-secondary">{t('shop.daysSummary', { n: days.length, amount: money(cart.data.totalCents) })}</Text> : null}
       </View> : null}
       {!byDay && slots.length > 0 ? <Checkbox testID="shop-slot" label={t('shop.slot')} groupLabel={t('shop.slot')}
-        options={slots.map((slot) => ({ value: String(slot.id), label: `${slot.date} ${pick(locale, slot.labelZh, slot.labelEn)}`, state: slot.id === slotId ? 'checked' : 'unchecked' }))}
+        options={slots.map((slot) => ({ value: String(slot.id), label: `${slot.date} ${pick(locale, slot.labelZh, slot.labelEn)}${slot.closeAt ? ` · ${t('shop.cutoff', { when: formatWhen(slot.closeAt, locale, { clock: true }) })}` : ''}`, state: slot.id === slotId ? 'checked' : 'unchecked' }))}
         onToggleOption={(value) => setSlotId(Number(value))} /> : null}
       {FIELDS.map((field) => <Input key={field.key} testID={`shop-address-${field.key}`} label={t(field.label)} maxLength={field.max} required
         value={address[field.key]} editable={!pending && !submitting}

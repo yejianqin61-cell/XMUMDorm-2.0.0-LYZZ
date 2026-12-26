@@ -31,10 +31,10 @@ export function readCart(raw: unknown): Cart | null {
   return { lines, totalCents: lines.reduce((sum, line) => sum + (line.unavailable ? 0 : line.priceCents * line.quantity), 0) };
 }
 
-export type Slot = { id: number; date: string; labelZh: string; labelEn: string };
+export type Slot = { id: number; date: string; labelZh: string; labelEn: string; closeAt: string };
 export type PayMethod = { id: string; nameZh: string; nameEn: string; qr: string | null; url: string | null };
 export type CheckoutInfo = {
-  open: boolean; slots: readonly Slot[]; methods: readonly PayMethod[]; coupons: boolean;
+  open: boolean; nextOpen: string; slots: readonly Slot[]; methods: readonly PayMethod[]; coupons: boolean;
   /** 送水多日订购：还能预订的日子（含今天正开放的）和对应的付款方式 */
   upcoming: readonly Slot[]; upcomingMethods: readonly PayMethod[];
 };
@@ -54,13 +54,14 @@ const readMethods = (raw: unknown) => {
   return list(value).map(readMethod).filter((method): method is PayMethod => method !== null);
 };
 
-const readSlot = (slot: Record<string, unknown>): Slot => ({ id: int(slot.id), date: text(slot.delivery_date).slice(0, 10), labelZh: text(slot.label_zh), labelEn: text(slot.label_en) });
+const readSlot = (slot: Record<string, unknown>): Slot => ({ id: int(slot.id), date: text(slot.delivery_date).slice(0, 10), labelZh: text(slot.label_zh), labelEn: text(slot.label_en), closeAt: text(slot.order_close_at) });
 
 export function readCheckoutInfo(raw: unknown): CheckoutInfo | null {
   const data = row(raw);
   if (!data || !Array.isArray(data.slots)) return null;
   return {
     open: data.order_window_open === true,
+    nextOpen: text(data.next_open_at),
     slots: list(data.slots).map(readSlot),
     upcoming: Array.isArray(data.upcoming_slots) ? list(data.upcoming_slots).map(readSlot) : [],
     upcomingMethods: readMethods(data.upcoming_payment_methods),

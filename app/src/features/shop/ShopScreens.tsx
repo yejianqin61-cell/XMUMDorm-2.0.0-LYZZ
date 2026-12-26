@@ -31,7 +31,7 @@ import { money } from '../../../../shared/utils/shop';
 import { AddToCart } from './AddToCart';
 import { CartBar } from './CartBar';
 import { useAddToCart } from './useAddToCart';
-import { matches, pick, readCatalog, readStores, type Catalog, type Product, type Store } from './data';
+import { closedMessage, matches, pick, readCatalog, readStores, type Catalog, type Product, type Store } from './data';
 
 type CategoryKey = keyof typeof SHOP_CATEGORIES;
 
@@ -117,7 +117,7 @@ export function ShopStoreScreen({ slug }: { slug: string }): React.ReactElement 
         {quick.sheet}
         <View style={{ paddingHorizontal: theme.space('space_4'), gap: theme.space('space_2') }}>
           <SearchField testID="shop-search" appearance="full" value={query} onChangeText={setQuery} placeholder={t('shop.search')} clearLabel={t('action.clear')} onSubmit={() => undefined} />
-          {data.open ? null : <InlineNotice testID="shop-closed" tone="warning" message={t('shop.closed')} />}
+          {data.open ? null : <InlineNotice testID="shop-closed" tone="warning" message={closedMessage({ t, locale }, data.nextOpen)} />}
           {quick.result ? <Text testID="shop-add-result" role="label" colorToken={quick.result === 'shop.added' ? 'text-secondary' : 'text-danger'}>{t(quick.result)}</Text> : null}
         </View>
         <View style={{ flex: 1, minHeight: 0, flexDirection: 'row', gap: theme.space('space_2') }}>
@@ -167,7 +167,7 @@ export function ShopProductScreen({ slug, productId }: { slug: string; productId
         <Text role="title" emphasis="strong" colorToken="text-brand">{money(product.priceCents)}</Text>
         <Text role="headline" emphasis="strong">{name}</Text>
         <Text role="label" colorToken="text-secondary">{[pick(locale, product.specZh, product.specEn), product.soldOut ? t('shop.soldOut') : t('shop.stock', { n: product.stock })].filter(Boolean).join(' · ')}</Text>
-        {catalog.data.open ? null : <InlineNotice testID="shop-product-closed" tone="warning" message={t('shop.closed')} />}
+        {catalog.data.open ? null : <InlineNotice testID="shop-product-closed" tone="warning" message={closedMessage({ t, locale }, catalog.data.nextOpen)} />}
         <Text role="body">{pick(locale, product.descriptionZh, product.descriptionEn)}</Text>
       </View>}
   </Screen>;
