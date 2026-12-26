@@ -185,11 +185,11 @@ authDescribe('真实后端契约 · 需登录', () => {
         expect(item).toHaveProperty(key);
       }
       // 真实 `type` 必须能映射到一个**存在**的词条（否则界面会露出原始 key）
-      const { notificationKindKey } = require('@/features/mailbox/notifications');
+      const { noticeKind } = require('@/features/mailbox/feed');
       const { zh, en } = require('@/i18n');
       const seen = new Set<string>();
       for (const row of list.json.data.list) {
-        const key = notificationKindKey(String(row.type));
+        const key = `mailbox.notice.${noticeKind(String(row.type))}`;
         expect(Object.keys(zh)).toContain(key);
         expect(Object.keys(en)).toContain(key);
         seen.add(`${row.type}->${key}`);

@@ -13,7 +13,8 @@ import { useI18n } from '@/i18n';
 import { toAppError } from '@/i18n/toAppError';
 import { post } from '../../../../shared/api/request';
 
-const MAX_IMAGES = 6;
+/** 与后端热搜发帖接口一致（`postImagesUpload`，3 张） */
+const MAX_IMAGES = 3;
 const MAX_CONTENT = 1000;
 
 export function TopicPublishScreen({ topicId }: { topicId: number }): React.ReactElement {
