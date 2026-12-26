@@ -271,6 +271,14 @@ app.listen(PORT, process.env.HOST || undefined, async () => {
       console.warn('账号注销任务未启动:', e.message);
     }
 
+    // 商城：超过付款期限还没上传截图的订单，自动取消并退回库存
+    try {
+      const { runUnpaidExpiry } = require('./services/shopNotify');
+      setInterval(runUnpaidExpiry, 60 * 1000);
+    } catch (e) {
+      console.warn('商城订单过期任务未启动:', e.message);
+    }
+
     // Web Push：课前约 30 分钟提醒（吉隆坡时间，周次由 shared/config/semesters.js 自动跟进）
     try {
       const { runClassReminderTick } = require('./services/classReminderPush');

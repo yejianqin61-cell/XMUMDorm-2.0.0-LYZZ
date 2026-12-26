@@ -104,7 +104,6 @@ export default function NeoDialog({
     <div
       className="fixed inset-0 z-50 bg-neutral-900/80 flex items-start justify-center pt-[10vh]"
       onClick={handleBackdropClick}
-      aria-hidden="true"
     >
       <div
         ref={dialogRef}

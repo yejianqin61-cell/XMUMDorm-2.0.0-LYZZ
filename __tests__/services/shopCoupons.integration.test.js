@@ -11,7 +11,7 @@ integration('coupon transactions against isolated MySQL',()=>{
     const conn=await mysql.createConnection({host:'127.0.0.1',port:3308,user:'root',password:'',multipleStatements:true,dateStrings:true});
     await conn.query(`CREATE DATABASE IF NOT EXISTS \`${schema}\``);await conn.query(`USE \`${schema}\``);
     await conn.query("CREATE TABLE IF NOT EXISTS users(id INT PRIMARY KEY,status VARCHAR(30) NOT NULL DEFAULT 'active',role VARCHAR(30) NOT NULL DEFAULT 'student') ENGINE=InnoDB");
-    for(const file of ['071_campus_shop.sql','072_shop_merchants.sql','073_daily_delivery_schedule.sql','074_special_date_delivery_slots.sql','075_shop_store_soft_delete.sql','077_shop_coupons.sql'])
+    for(const file of ['071_campus_shop.sql','072_shop_merchants.sql','073_daily_delivery_schedule.sql','074_special_date_delivery_slots.sql','075_shop_store_soft_delete.sql','077_shop_coupons.sql','096_shop_order_lifecycle.sql'])
       await conn.query(fs.readFileSync(path.join(__dirname,'../../migrations',file),'utf8'));
     await require('../../scripts/run-migration-077-shop-coupons').apply(conn);
     await conn.end();
@@ -63,7 +63,7 @@ integration('coupon transactions against isolated MySQL',()=>{
   });
   test('cancelling before verification releases exactly once and permits a new order',async()=>{
     const f=await fixture();const first=await s.checkout(f.u1,f.body,'cancel-reserved-key-'+f.u1,f.mid);
-    await s.changeStatus(first.order.id,'cancelled',f.mid);await s.changeStatus(first.order.id,'cancelled',f.mid);
+    await s.changeStatus(first.order.id,'cancelled',f.mid,{reason:'测试'});await s.changeStatus(first.order.id,'cancelled',f.mid,{reason:'测试'});
     expect(await counts(f.coupon.id)).toEqual({reserved_count:0,redeemed_count:0});
     await query('UPDATE shop_cart_items SET deleted_at=NULL WHERE user_id=?',[f.u1]);
     await expect(s.checkout(f.u1,f.body,'after-cancel-key-'+f.u1,f.mid)).resolves.toMatchObject({replayed:false});
@@ -74,7 +74,7 @@ integration('coupon transactions against isolated MySQL',()=>{
     await query("INSERT INTO shop_payment_proofs(order_id,content_type,image) VALUES (?,'image/png',?)",[first.order.id,Buffer.from('synthetic-test-proof')]);
     await s.changeStatus(first.order.id,'confirmed',f.mid);await s.changeStatus(first.order.id,'confirmed',f.mid);
     expect(await counts(f.coupon.id)).toEqual({reserved_count:0,redeemed_count:1});
-    await s.changeStatus(first.order.id,'cancelled',f.mid);expect(await counts(f.coupon.id)).toEqual({reserved_count:0,redeemed_count:1});
+    await s.changeStatus(first.order.id,'cancelled',f.mid,{reason:'测试'});expect(await counts(f.coupon.id)).toEqual({reserved_count:0,redeemed_count:1});
   });
   test('creation retry is idempotent and a different payload with same key conflicts',async()=>{
     const f=await fixture();const second=await c.create(f.mid,f.owner,f.rule,'fixture-create-key-'+f.owner);expect(second.id).toBe(f.coupon.id);

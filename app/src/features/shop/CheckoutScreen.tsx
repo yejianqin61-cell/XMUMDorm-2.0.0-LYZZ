@@ -37,7 +37,7 @@ export function ShopCheckoutScreen({ slug }: { slug: string }): React.ReactEleme
   </Screen>;
 }
 
-const FIELDS: readonly { key: keyof Address; label: MessageKey; max: number }[] = [
+export const FIELDS: readonly { key: keyof Address; label: MessageKey; max: number }[] = [
   { key: 'contact_name', label: 'shop.contactName', max: 100 },
   { key: 'contact', label: 'shop.contact', max: 120 },
   { key: 'building', label: 'shop.building', max: 40 },
@@ -190,6 +190,8 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
           {upcoming.map((slot) => <Chip key={slot.id} testID={`shop-day-${slot.id}`} variant="selectable" disabled={Boolean(pending)} selected={days.includes(slot.id)}
             label={`${formatWhen(slot.date, locale, { dateOnly: true })} ${pick(locale, slot.labelZh, slot.labelEn)}`} onPress={() => toggleDay(slot)} />)}
         </View>
+        {upcoming.filter((slot) => days.includes(slot.id) && slot.closeAt).map((slot) => <Text key={slot.id} testID={`shop-day-cutoff-${slot.id}`} role="caption" colorToken="text-secondary">
+          {`${formatWhen(slot.date, locale, { dateOnly: true })}：${t('shop.cutoff', { when: formatWhen(slot.closeAt, locale, { clock: true }) })}`}</Text>)}
         {days.length > 1 ? <Text testID="shop-days-summary" role="caption" colorToken="text-secondary">{t('shop.daysSummary', { n: days.length, amount: money(cart.data.totalCents) })}</Text> : null}
       </View> : null}
       {!byDay && slots.length > 0 ? <Checkbox testID="shop-slot" label={t('shop.slot')} groupLabel={t('shop.slot')}

@@ -37,6 +37,8 @@ const LOOKS: Partial<Record<NoticeKind, Look>> = {
   deadline: { icon: Calendar, tint: 'primary', fill: 'bg-accent-soft' },
   registered: { icon: CircleCheck, tint: 'success', fill: 'bg-success-soft' },
   errand: { icon: CircleCheck, tint: 'success', fill: 'bg-success-soft' },
+  shop: { icon: Bell, tint: 'primary', fill: 'bg-accent-soft' },
+  shopNew: { icon: Bell, tint: 'primary', fill: 'bg-accent-soft' },
   announcement: NOTICE,
   ban: NOTICE,
   other: { icon: Bell, tint: 'primary', fill: 'bg-sunken' },
@@ -53,7 +55,8 @@ export function NoticeCard({ group, onPress }: { group: NoticeGroup; onPress: ()
   const count = rows.length;
   const look = LOOKS[kind] ?? SOCIAL;
   const openable = resolveTarget(row.target).kind === 'route';
-  const gone = !openable && row.target.type !== 'unknown';
+  // 商家的新订单要到网页后台处理，不是「内容不可查看」
+  const gone = !openable && row.target.type !== 'unknown' && kind !== 'shopNew';
 
   const name = row.fromName ?? t(kind === 'follow' || kind === 'errand' || kind === 'want' ? 'mailbox.somebody' : 'mailbox.someone');
   const many = count > 1 && (kind === 'like' || kind === 'comment' || kind === 'reply');

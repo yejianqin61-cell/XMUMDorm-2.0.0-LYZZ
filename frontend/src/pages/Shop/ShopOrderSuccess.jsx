@@ -25,7 +25,7 @@ export default function ShopOrderSuccess({ order, merchant, isZh, onView, onCont
         <div className="shop-success-detail"><Clock3 size={19} /><div><small>{t('已选配送时段', 'Selected delivery slot')}</small><p>{order.slot_json.delivery_date} · {localized(order.slot_json, 'label', isZh)}</p></div></div>
         <div className="shop-success-detail"><MapPin size={19} /><div><small>{t('送达宿舍', 'Deliver to')}</small><p>{order.address_json.building} / {order.address_json.room}</p></div></div>
       </div>
-      <p className="shop-success-hint">{t('商家接单后会更新订单进度。如需帮助，请联系商家并提供订单号。', 'Your order progress will update once the merchant accepts it. For help, contact the merchant with your order number.')}</p>
+      <p className="shop-success-hint">{t('商家接单后会更新订单进度。', 'Your order progress will update once the merchant accepts it.')}</p>
       <div className="shop-success-actions"><Button className="shop-success-primary" iconRight={<ArrowRight size={18} />} onClick={onView}>{t('查看订单', 'View order')}</Button><Button variant="ghost" onClick={onContinue}>{t('继续逛逛', 'Keep shopping')}</Button></div>
     </div>
   </section>;

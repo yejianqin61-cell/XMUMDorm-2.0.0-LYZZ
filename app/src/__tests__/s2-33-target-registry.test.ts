@@ -10,6 +10,7 @@
  *   · `services/campusNewsNotifications.js`：campus_news（01–05 交付新增）
  *   · 四角色交接口径：club / club_activity / club_post / marketplace_item /
  *     marketplace_thread / handbook_article / course_review
+ *   · `services/shopNotify.js`：shop_order / shop_store
  *   · `routes/canteen.js`：product；`routes/date.js`：date_match（issue 221 逐类型核对）
  */
 import { KNOWN_TARGET_TYPES, resolveTarget } from '@/features/mailbox/targets';
@@ -30,6 +31,8 @@ const SERVER_TARGET_TYPES = [
   'marketplace_thread',
   'post',
   'product',
+  'shop_order',
+  'shop_store',
   'trending_post',
 ];
 
@@ -53,6 +56,11 @@ describe('通知目标类型登记（阶段3）', () => {
 
   it('服务端都没见过的类型仍兜底为待定', () => {
     expect(resolveTarget(target('brand_new_type'))).toEqual({ kind: 'pending', reason: 'missing-route' });
+  });
+
+  it('商城订单：店铺取自路径，路径不对就不跳', () => {
+    expect(resolveTarget({ ...target('shop_order'), path: '/shop/store/water-home/orders/7' })).toEqual({ kind: 'route', href: '/shop/water-home/orders/7' });
+    expect(resolveTarget({ ...target('shop_order'), path: 'https://x.test/shop/store/a/orders/7' }).kind).toBe('pending');
   });
 
   it('可跳的给 href，待定的不给', () => {
