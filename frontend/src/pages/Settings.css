@@ -69,6 +69,29 @@
 .settings-row-chevron { color: #9ca3af; font-size: 22px; line-height: 1; }
 .settings-row--danger { color: #dc2626; }
 
+.settings-switch {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: 13px;
+  background: #6b7280;
+  transition: background 0.2s ease;
+}
+.settings-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s ease;
+}
+[aria-checked='true'] > .settings-switch { background: #173874; }
+[aria-checked='true'] > .settings-switch::after { transform: translateX(18px); }
+
 .settings-language { display: flex; padding: 4px; gap: 4px; }
 .settings-language button {
   flex: 1;

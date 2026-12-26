@@ -35,7 +35,7 @@ frontend/src/pet/engine/          ← 纯逻辑层（无 DOM / React，可单测
 └── config.js    内置默认配置（结构同 config.jsonc）+ /pet/config.json 加载与逐字段收窄合并
 
 frontend/src/components/pet/      ← 渲染层（对应 dsh-pet client/pet.ts）
-├── PetOverlay.jsx  容器：拉配置 → 渲染多只宠物；隐藏态持久化 + 角落召唤星
+├── PetOverlay.jsx  容器：拉配置 → 渲染多只宠物；显示开关默认关，由「设置」控制
 ├── PetCard.jsx     单只宠物：双缓冲交叉淡入、动画链状态机、点击/拖拽/甩抛、
 │                   漫游位移、碎碎念气泡、右键菜单、朝向镜像、reduced-motion 降级
 ├── Mascot.jsx      内置 CSS 吉祥物「星铃」（按人设表：独角/金铃/月牙尾/蕾丝裙）
@@ -73,8 +73,9 @@ frontend/src/components/pet/      ← 渲染层（对应 dsh-pet client/pet.ts�
 ## 4. 页面集成
 
 挂载在 `SiteShellRoute`（桌面与移动主壳共用，登录后的全部主页面可见），z-index 900
-（内容之上、弹层之下）。「隐藏桌宠」写 localStorage（`dorm-pet-hidden`），隐藏后右下角保留
-一颗**召唤星**点击唤回（对应 dsh-pet 的托盘位）。宠物位置拖拽/抛掷结束后持久化
+（内容之上、弹层之下）。**默认不显示**（2026-12-26 所有者要求），在「设置 → 显示 → 显示站娘」打开；
+右键菜单「隐藏桌宠」等同关掉开关，角落不再留召唤星。开关存 localStorage（`dorm-pet-hidden`，
+只在本浏览器生效），登录、注册、重置密码页的站娘也跟随它。关闭时不加载配置和动画。宠物位置拖拽/抛掷结束后持久化
 （`dorm-pet-pos-<petId>`），刷新原地出现；移动端初始位避开底部 TabBar。
 
 ## 5. 测试与验收

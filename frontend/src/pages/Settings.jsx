@@ -1,6 +1,7 @@
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContextState';
 import { useLanguage } from '../context/LanguageContextState';
+import { setPetVisible, usePetVisible } from '../pet/visibility';
 import './Settings.css';
 
 const Row = ({ children, onClick, danger = false }) => (
@@ -13,6 +14,7 @@ export default function Settings() {
   const navigate = useNavigate();
   const { lang, setLang } = useLanguage();
   const { isLoggedIn, logout } = useAuth();
+  const petVisible = usePetVisible();
   const isZh = lang !== 'en';
   if (!isLoggedIn) return <Navigate to="/login" replace state={{ from: { pathname: '/myzone/settings' } }} />;
   return (
@@ -30,6 +32,14 @@ export default function Settings() {
           <div className="settings-group settings-language">
             <button type="button" className={isZh ? 'active' : ''} onClick={() => setLang('zh')}>中文</button>
             <button type="button" className={!isZh ? 'active' : ''} onClick={() => setLang('en')}>English</button>
+          </div>
+        </section>
+        <section className="settings-section">
+          <h2>{isZh ? '显示' : 'Display'}</h2>
+          <div className="settings-group">
+            <button type="button" role="switch" aria-checked={petVisible} className="settings-row" onClick={() => setPetVisible(!petVisible)}>
+              <span>{isZh ? '显示站娘' : 'Show mascot'}</span><span className="settings-switch" aria-hidden="true" />
+            </button>
           </div>
         </section>
         <section className="settings-section">
