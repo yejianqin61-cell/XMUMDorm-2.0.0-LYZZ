@@ -194,33 +194,6 @@ body.mobile-more-open .pet-overlay {
   aspect-ratio: 1;
 }
 
-/* ---------------- 召唤星（隐藏后的唤回入口） ---------------- */
-
-.pet-summon {
-  position: absolute;
-  right: 14px;
-  bottom: calc(14px + env(safe-area-inset-bottom, 0px) + 60px);
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 50%;
-  background: linear-gradient(145deg, #aecbff, #6f9df1);
-  color: #fff;
-  font-size: 16px;
-  line-height: 34px;
-  text-align: center;
-  cursor: pointer;
-  pointer-events: auto;
-  box-shadow: 0 4px 12px rgba(111, 157, 241, 0.4);
-  opacity: 0.75;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.pet-summon:hover {
-  opacity: 1;
-  transform: scale(1.08);
-}
-
 /* ---------------- 无障碍：prefers-reduced-motion ---------------- */
 
 @media (prefers-reduced-motion: reduce) {
