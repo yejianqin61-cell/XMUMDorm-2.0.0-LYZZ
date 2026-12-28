@@ -114,7 +114,7 @@ async function runNativeClassReminders(options = {}) {
       `SELECT m.id AS meeting_id, m.start_time, c.user_id, d.installation_id, d.class_local_until
          FROM timetable_meetings m
          JOIN timetable_courses c ON c.id = m.course_id
-         JOIN push_devices d ON d.user_id = c.user_id AND d.platform = 'android'
+         JOIN push_devices d ON d.user_id = c.user_id AND d.platform IN ('android', 'ios')
               AND d.revoked_at IS NULL AND d.expires_at > NOW() AND d.class_local_until IS NOT NULL
         WHERE m.day_of_week = ?
           AND (m.week_start IS NULL OR m.week_start <= ?)
