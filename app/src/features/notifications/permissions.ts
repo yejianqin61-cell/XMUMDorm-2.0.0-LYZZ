@@ -7,7 +7,7 @@ export type NotificationPermission = 'granted' | 'denied' | 'undetermined' | 'un
 export const REMINDER_CHANNEL_ID = 'reminders';
 const CHANNEL_NAME = 'Reminders';
 
-function readStatus(status: Notifications.NotificationPermissionsStatus, client: NotificationClient): NotificationPermission {
+export function readStatus(status: Notifications.NotificationPermissionsStatus, client: NotificationClient): NotificationPermission {
   if (status.granted) return 'granted';
   if (Platform.OS === 'ios') {
     const value = status.ios?.status;
