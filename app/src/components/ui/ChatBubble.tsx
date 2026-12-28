@@ -46,51 +46,39 @@ export function ChatBubble({
   const theme = useTheme();
 
   return (
-    <View
-      testID={testID}
-      style={{
-        flexDirection: 'row',
-        justifyContent: mine ? 'flex-end' : 'flex-start',
-        paddingHorizontal: theme.space('space_4'),
-        paddingVertical: theme.space('space_1'),
-      }}
-    >
-      <View
-        // 方向本身就是一层非颜色区分；读屏靠下面的标签与文本
-        accessibilityRole="text"
-        accessibilityState={{ busy: pending }}
-        style={{
-          maxWidth: '80%',
-          gap: theme.space('space_1'),
-          paddingHorizontal: theme.space('space_3'),
-          paddingVertical: theme.space('space_2'),
-          borderRadius: theme.radius('radius_medium'),
-          backgroundColor: mine
-            ? theme.color['action-primary'].value
-            : theme.color['bg-surface'].value,
-          borderWidth: mine ? 0 : theme.borderWidth('border_width_hairline'),
-          borderColor: theme.color['border-subtle'].value,
-        }}
-      >
-        {!mine && senderLabel ? (
-          <Text role="label" colorToken="text-secondary">
-            {senderLabel}
-          </Text>
-        ) : null}
-        <Text role="body" colorToken={mine ? 'text-on-fill' : 'text-primary'}>
-          {content}
-        </Text>
-        {timeLabel ? (
-          <Text role="label" colorToken={mine ? 'text-on-fill' : 'text-secondary'}>
-            {timeLabel}
-          </Text>
-        ) : null}
-        {mine && read && readLabel ? (
-          <Text role="label" colorToken="text-on-fill" testID={testID ? `${testID}-read` : undefined}>
-            {readLabel}
-          </Text>
-        ) : null}
+    <View testID={testID} style={{ paddingHorizontal: theme.space('space_4'), paddingVertical: theme.space('space_1'), gap: theme.space('space_1') }}>
+      {/* 时间居中、小而淡：隔一段时间才出现一次（页面决定给不给） */}
+      {timeLabel ? (
+        <View style={{ alignItems: 'center', paddingVertical: theme.space('space_2') }}>
+          <Text role="caption" colorToken="text-muted">{timeLabel}</Text>
+        </View>
+      ) : null}
+      <View style={{ flexDirection: 'row', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+        <View
+          // 方向本身就是一层非颜色区分；读屏靠下面的标签与文本
+          accessibilityRole="text"
+          accessibilityState={{ busy: pending }}
+          style={{
+            maxWidth: '80%',
+            gap: theme.space('space_1'),
+            paddingHorizontal: theme.space('space_3'),
+            paddingVertical: theme.space('space_2'),
+            borderRadius: theme.radius('radius_large'),
+            backgroundColor: theme.color[mine ? 'action-primary' : 'bg-surface'].value,
+          }}
+        >
+          {!mine && senderLabel ? (
+            <Text role="caption" colorToken="text-secondary">{senderLabel}</Text>
+          ) : null}
+          <Text role="body" colorToken={mine ? 'text-on-fill' : 'text-primary'}>{content}</Text>
+        </View>
       </View>
+      {/* 已读在气泡外 */}
+      {mine && read && readLabel ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text role="caption" colorToken="text-muted" testID={testID ? `${testID}-read` : undefined}>{readLabel}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

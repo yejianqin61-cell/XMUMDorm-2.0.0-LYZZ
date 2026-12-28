@@ -1,7 +1,7 @@
 /**
  * P3A5 · 广场首页同页模块 Tab（2026-10-18 集合改造后）
  *
- * 依据：`docs/app/task/广场今日页/T4-广场骨架改造.md`
+ * 依据：`docs/archive/app/task/广场今日页/T4-广场骨架改造.md`
  *   · 默认落到「今日」；打开 App 无参数 = 今日；
  *   · Tab 集合 = 今日 / 树洞 / 万能墙 / 食堂 / 跑腿（攻略 / 二手 / 社团已移出）；
  *   · 品牌头与 4 个模块入口常驻所有 Tab；入口点击 push 独立路由，不切 Tab、不新增路由。
@@ -11,6 +11,7 @@ import { Button, ScrollView } from 'react-native';
 import { fireEvent } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
 import { SquareHome } from '@/features/square/SquareHome';
+import { SquareModuleEntries } from '@/features/square/SquareModuleEntries';
 import { getSecondaryTabs } from '@/features/navigation/secondaryTabs';
 
 function mockModule(name: string) {
@@ -28,6 +29,7 @@ function mockModule(name: string) {
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, setParams: mockSetParams }),
   useLocalSearchParams: () => mockParams,
+  usePathname: () => '/',
 }));
 jest.mock('@/features/square/TodayPane', () => ({ TodayPane: mockModule('today') }));
 jest.mock('@/features/square/CanteenHome', () => ({ CanteenHome: mockModule('canteen') }));
@@ -88,16 +90,18 @@ describe('首页同页模块 Tab（2026-10-18 集合）', () => {
     expect(view.getByTestId('feed-wall')).toBeTruthy();
   });
 
-  it('品牌头与 4 个模块入口常驻所有 Tab；入口直达独立路由', async () => {
-    const view = await renderApp(<SquareHome tabBarHeight={60} />);
-    expect(view.getByText('XMUM Dorm')).toBeTruthy();
-    expect(view.getByTestId('square-module-schedule')).toBeTruthy();
-    await fireEvent.press(view.getByTestId('top-tab-wall'));
-    expect(view.getByTestId('square-module-market')).toBeTruthy();
+  it('品牌头常驻，模块入口不再常驻在 Tab 条上方', async () => {
+    const home = await renderApp(<SquareHome tabBarHeight={60} />);
+    expect(home.getByText('XMUM Dorm')).toBeTruthy();
+    expect(home.queryByTestId('square-module-market')).toBeNull();
+  });
+
+  it('4 个模块入口（今日内容里，时间轴之下）直达独立路由', async () => {
+    const view = await renderApp(<SquareModuleEntries />);
+    expect(view.queryByTestId('square-module-schedule')).toBeNull();
     await fireEvent.press(view.getByTestId('square-module-market'));
     expect(mockPush).toHaveBeenLastCalledWith('/market');
-    await fireEvent.press(view.getByTestId('square-module-schedule'));
-    expect(mockPush).toHaveBeenLastCalledWith('/tools/timetable');
+    expect(view.queryByTestId('square-module-agent')).toBeNull();
   });
 
   it('切换后保留输入，隐藏模块不进入读屏或可见元素树', async () => {
@@ -169,7 +173,7 @@ describe('首页同页模块 Tab（2026-10-18 集合）', () => {
       nativeEvent: { layout: { x: 620, y: 0, width: 100, height: 48 } },
     });
     expect(scrollTo).toHaveBeenCalledWith({ x: expect.any(Number), animated: false });
-    const offset = scrollTo.mock.calls.at(-1)?.[0];
+    const offset = scrollTo.mock.calls.at(-1)?.[0] as { x?: number } | undefined;
     expect(typeof offset === 'object' && offset?.x).toBeGreaterThan(0);
     expect(typeof offset === 'object' && offset?.x).toBeLessThan(620);
   });

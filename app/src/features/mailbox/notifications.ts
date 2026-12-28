@@ -6,12 +6,11 @@
  *   1. **规范化**列表（形状不对的行丢掉，⛔ 不画半截页面）；
  *   2. **分批**：`read-batch` 的服务端硬上限是 **100**（`MAX_READ_BATCH_SIZE`），前端必须自己分批；
  *   3. **可点性 / 可清空性**：`target.available === false` 要置灰；**公告永不可清**；
- *   4. **类型 → 词条**：通知类型有几十种，界面上只需要 5 个说法（不逐类型造 key）。
+ *
+ * 类型 → 说法与合并规则在 `./feed`。
  *
  * ⛔ 本文件不 import 任何 UI 组件。
  */
-
-import type { MessageKey } from '@/i18n';
 
 export type NotificationCategory = 'interaction' | 'transaction' | 'system';
 
@@ -34,6 +33,8 @@ export type NotificationTarget = {
   title: string | null;
   path: string;
   available: boolean;
+  /** 阶段3-01：评论定位 ID（null 也返回；服务端固定带这个字段） */
+  comment_id?: number | null;
 };
 
 export type NotificationRow = {
@@ -46,6 +47,14 @@ export type NotificationRow = {
   module: string | null;
   fromName: string | null;
   createdAt: string | null;
+  /** 阶段3-01：来源正文摘要（帖子类由服务端 JOIN 给；其余域未注册时为 null） */
+  sourceExcerpt?: string | null;
+  /** 阶段3-01：被回复评论摘要（评论类才有；⛔ 不是新评论内容） */
+  replyExcerpt?: string | null;
+  /** 对方写的内容（评论/公告正文）；目标失效时为 null */
+  content?: string | null;
+  /** 公告标题 */
+  headline?: string | null;
 };
 
 export type NotificationPage = {
@@ -63,6 +72,7 @@ const asString = (value: unknown): string | null =>
 
 function normalizeTarget(raw: unknown): NotificationTarget {
   const target = isObject(raw) ? raw : {};
+  const commentId = Number(target.comment_id);
   return {
     type: asString(target.type) ?? 'unknown',
     id: Number(target.id) || 0,
@@ -70,7 +80,25 @@ function normalizeTarget(raw: unknown): NotificationTarget {
     path: asString(target.path) ?? '#',
     // ⚠️ `available` 只在帖子类目标上出现；**缺失按可用**处理（后端只用 false 表达不可用）
     available: target.available !== false,
+    comment_id: Number.isSafeInteger(commentId) && commentId > 0 ? commentId : null,
   };
+}
+
+/**
+ * `GET /api/notifications/unread-summary` 的载荷 → 分类未读数（纯函数）。
+ *
+ * 阶段D-01 起有第二个消费方：信箱「交易」分类列的是会话，不再加载通知页，
+ * 所以它的分类角标改读这个端点（契约 L83-85：分类角标读未读汇总）。
+ * ⛔ 拿不到/形状不对就返回空对象（页面显示 0），不猜一个数字。
+ */
+export function unreadCountsByCategory(payload: unknown): Record<string, number> {
+  const summary = isObject(payload) ? payload : {};
+  const byCategory = isObject(summary.byCategory) ? summary.byCategory : {};
+  const counts: Record<string, number> = {};
+  for (const [key, value] of Object.entries(byCategory)) {
+    counts[key] = Math.max(0, Number(value) || 0);
+  }
+  return counts;
 }
 
 /** 列表载荷 → 行（`id` 不是正整数就整行丢掉：没有 id 就标不了已读） */
@@ -84,6 +112,7 @@ export function normalizeNotificationPage(payload: unknown): NotificationPage {
     if (!Number.isInteger(id) || id <= 0) continue;
     const fromUser = isObject(entry.from_user) ? entry.from_user : null;
     const target = normalizeTarget(entry.target);
+    const extra = isObject(entry.extra) ? entry.extra : {};
     list.push({
       id,
       type: asString(entry.type) ?? 'unknown',
@@ -94,15 +123,16 @@ export function normalizeNotificationPage(payload: unknown): NotificationPage {
       module: asString(entry.module),
       fromName: fromUser ? asString(fromUser.nickname) ?? asString(fromUser.username) : null,
       createdAt: asString(entry.created_at),
+      // 阶段3-01：摘要缺失即为 null（页面回退到类型/标题）
+      sourceExcerpt: asString(entry.source_excerpt),
+      replyExcerpt: asString(entry.reply_to_excerpt),
+      content: target.available ? asString(extra.content) ?? asString(extra.message) : null,
+      headline: asString(extra.title),
     });
   }
 
   const summary = isObject(body.unreadSummary) ? body.unreadSummary : null;
-  const byCategory = summary && isObject(summary.byCategory) ? summary.byCategory : {};
-  const unreadByCategory: Record<string, number> = {};
-  for (const [key, value] of Object.entries(byCategory)) {
-    unreadByCategory[key] = Math.max(0, Number(value) || 0);
-  }
+  const unreadByCategory = unreadCountsByCategory(summary);
 
   return {
     list,
@@ -135,17 +165,4 @@ export function isClearable(type: string): boolean {
 /** 这一行能不能点：目标不可用、或没有落点（`#`）→ 置灰（宪法 10.4：不可点的要给得出原因） */
 export function canOpenNotification(row: NotificationRow): boolean {
   return row.target.available && row.target.path !== '#';
-}
-
-/**
- * 通知类型 → 界面上的一个说法。
- * ⚠️ 后端有几十种 `type`（`treehole_like`/`trending_comment`/`marketplace_chat`/…），
- *    ⛔ 不给每一种造一个词条 —— 按**后缀语义**收敛到 5 个。
- */
-export function notificationKindKey(type: string): MessageKey {
-  if (ANNOUNCEMENT_TYPES.includes(type)) return 'mailbox.kind.announcement';
-  if (type === 'marketplace_chat') return 'mailbox.kind.chat';
-  if (type.endsWith('_like') || type === 'like') return 'mailbox.kind.like';
-  if (type.endsWith('_comment') || type === 'comment') return 'mailbox.kind.comment';
-  return 'mailbox.kind.other';
 }

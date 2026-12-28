@@ -21,6 +21,7 @@ import { Image } from 'expo-image';
 import ImagePlus from 'lucide-react-native/icons/image-plus';
 
 import { useTheme } from '@/design-system/theme';
+import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
 import { Text } from './Text';
@@ -47,6 +48,8 @@ export type MediaPickerProps = {
   allowGif?: boolean;
   /** 按钮文案（页面给词条） */
   pickLabel: string;
+  /** 标题；不给就和按钮同字 */
+  label?: string;
   failureLabel?: string;
   /** 替换文案（已有图时） */
   replaceLabel?: string;
@@ -58,6 +61,8 @@ export type MediaPickerProps = {
   tooLargeLabel?: string;
   gifNotAllowedLabel?: string;
   disabled?: boolean;
+  /** 头像形态：居中圆形预览（没图或图坏了显示首字），下面一个换图按钮 */
+  avatarFallback?: string;
   testID?: string;
 };
 
@@ -95,6 +100,7 @@ export function MediaPicker({
   maxBytes = IMAGE_MAX_BYTES,
   allowGif = true,
   pickLabel,
+  label,
   failureLabel,
   replaceLabel,
   removeLabel,
@@ -102,6 +108,7 @@ export function MediaPicker({
   tooLargeLabel,
   gifNotAllowedLabel,
   disabled = false,
+  avatarFallback,
   testID,
 }: MediaPickerProps): React.ReactElement {
   const theme = useTheme();
@@ -135,11 +142,24 @@ export function MediaPicker({
 
   const hasImage = value !== null;
 
+  if (avatarFallback !== undefined) {
+    return (
+      <View testID={testID} style={{ alignItems: 'center', gap: theme.space('space_2') }}>
+        <Avatar size="space_12" uri={value?.uri} fallbackText={avatarFallback} />
+        <Button testID={testID ? `${testID}-pick` : undefined} label={pickLabel} variant="link" size="small"
+          loading={busy} disabled={disabled || !onPick} onPress={() => void pick()} />
+        {message ? (
+          <Text role="caption" colorToken="state-danger" testID={testID ? `${testID}-error` : undefined}>{message}</Text>
+        ) : null}
+      </View>
+    );
+  }
+
   return (
     <View testID={testID} style={{ gap: theme.space('space_2') }}>
       {hasImage ? <Image source={{ uri: value.uri }} accessibilityLabel={replaceLabel ?? pickLabel} contentFit="contain" style={{ width: '100%', aspectRatio: 1 }} /> : null}
       <Text role="label" colorToken="text-secondary" testID={testID ? `${testID}-label` : undefined}>
-        {hasImage ? (replaceLabel ?? pickLabel) : (onPick ? pickLabel : (unavailableLabel ?? pickLabel))}
+        {label ?? (hasImage ? (replaceLabel ?? pickLabel) : (onPick ? pickLabel : (unavailableLabel ?? pickLabel)))}
       </Text>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_2') }}>

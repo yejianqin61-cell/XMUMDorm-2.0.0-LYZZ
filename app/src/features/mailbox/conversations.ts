@@ -10,6 +10,7 @@
  * ⛔ 本文件不 import 任何 UI 组件。
  */
 
+import { toAppError } from '@/i18n/toAppError';
 import type { AppError } from '@/i18n/errors';
 
 export type ChatThreadRow = {
@@ -67,15 +68,36 @@ export function normalizeThreadRows(payload: unknown): ChatThreadRow[] {
   return rows;
 }
 
-/** 同一条会话只留一条（列表刷新与追加重叠时会发生），并按 `thread_id` 稳定排序 */
-export function mergeThreadRows(
-  previous: readonly ChatThreadRow[],
+/**
+ * 会话列表的一页（阶段B-03）：行 + 是否还有下一页 + 服务端游标。
+ * ⚠️ 游标**只从服务端拿**；它缺失时客户端就必须停止请求，⛔ 不自己拼。
+ */
+export type ThreadPage = {
+  rows: ChatThreadRow[];
+  hasMore: boolean;
+  nextCursor: string | null;
+};
+
+export function readThreadPage(payload: unknown): ThreadPage {
+  const meta = isObject(payload) ? payload : {};
+  const nextCursor = typeof meta.nextCursor === 'string' && meta.nextCursor !== '' ? meta.nextCursor : null;
+  // 游标是"还能不能翻"的唯一依据：服务端没给游标就必须停，⛔ 不拿 hasMore 硬翻
+  return { rows: normalizeThreadRows(payload), hasMore: nextCursor !== null, nextCursor };
+}
+
+/** 同一条会话只留一条，并按服务端最后消息时间排序。 */
+export function mergeThreadRows(  previous: readonly ChatThreadRow[],
   incoming: readonly ChatThreadRow[]
 ): ChatThreadRow[] {
   const byId = new Map<number, ChatThreadRow>();
   for (const row of previous) byId.set(row.thread_id, row);
   for (const row of incoming) byId.set(row.thread_id, row);
-  return [...byId.values()].sort((a, b) => b.thread_id - a.thread_id);
+  return [...byId.values()].sort((a, b) => {
+    const timeA = a.last_message_at ? Date.parse(a.last_message_at) : 0;
+    const timeB = b.last_message_at ? Date.parse(b.last_message_at) : 0;
+    if (timeA !== timeB) return timeB - timeA;
+    return b.thread_id - a.thread_id;
+  });
 }
 
 /** 会话标题：商品名可能为空（商品被删/老数据）→ 兜底词条，⛔ 不显示 `undefined` */
@@ -98,15 +120,7 @@ export function hasUnread(row: ChatThreadRow): boolean {
   return row.unread_count > 0;
 }
 
-/**
- * 错误 → `AppError`。
- * ⚠️ 与 `features/square/useCanteenResource.ts:24` 的 `toResourceError` **同语义**：
- *    两处都在等一次收敛（Phase D 把它提到 `i18n/errors.ts`）。
- *    ⛔ 本轮不跨轨 import 乙的 feature —— 那会把两条轨道的目录绑在一起。
- */
+/** 错误 → `AppError`（分类规则见 `i18n/toAppError`） */
 export function toMailboxError(error: unknown): AppError {
-  if (error !== null && typeof error === 'object' && 'kind' in error) {
-    return error as AppError;
-  }
-  return { kind: 'unknown' };
+  return toAppError(error);
 }

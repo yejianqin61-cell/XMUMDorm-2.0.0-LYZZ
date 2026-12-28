@@ -1,0 +1,53 @@
+=== 1. 硬编码密钥 / 凭据 ===
+  [PASS] 未发现硬编码密钥 / 私钥
+
+=== 2. 环境变量文件是否入库 ===
+  [PASS] .env / .env.* 未被提交（仅 .example 允许）
+
+=== 3. SQL 注入面（值拼接构造 SQL） ===
+  [PASS] 未发现用户可控值直接拼入 SQL（字面量片段 102 处、模板+占位符 32 处，均为安全模式）
+
+=== 4. 危险动态求值 API ===
+  [PASS] 未使用 eval / new Function / execSync
+
+=== 5. 日志泄漏密码 / Token ===
+  [WARN] 疑似日志输出凭据（需人工确认是否为变量名而非真值）
+         scripts/createAdmin.js:41
+
+=== 6. 路由鉴权中间件挂载 ===
+  [INFO] 模块级鉴权文件：academicDirectory.js、admin.js、advertisements.js、agent.js、campusNews.js、date.js、shop.js
+  [WARN] 已解析 347 个路由：258 个有鉴权，89 个需人工确认为公开接口
+         advertisements.js（2）→ GET /public/:postId、POST /public/:postId/click
+         agentPersonal.js（1）→ GET <动态路径>
+         auth.js（5）→ POST /send-verification-code、POST /send-reset-code、POST /reset-password、POST /register、POST /login
+         canteen.js（20）→ GET /regions、GET /regions/code/:regionCode/top-products、GET /regions/:regionId/top-products、GET /regions/:regionId/shops、GET /shops/:shopId、GET /shops/:shopId/categories …
+         clubs.js（11）→ GET /tabs、POST /views、GET /feed、GET /activities、GET /list、GET /posts …
+         confessions.js（4）→ GET /window、GET /meta、GET /:id、GET /:id/comments
+         contribute.js（1）→ GET /leaderboard
+         errands.js（1）→ GET /
+         …另有 10 处（加 --all 查看全部）
+
+
+=== 7. 文件上传白名单 ===
+  [PASS] 上传中间件含扩展名 / 类型 / 大小限制
+
+=== 8. helmet 与限流中间件 ===
+  [PASS] server.js 已挂载 helmet 与限流
+
+=== 9. 依赖已知漏洞 ===
+  [PASS] 三个工程的关键依赖版本均满足安全下限
+
+=== 10. 限流生效条件 ===
+  [WARN] 限流仅在 NODE_ENV=production 时启用
+         server.js 用 IS_PROD 决定是否挂 rateLimit；未设置 NODE_ENV=production 的部署将完全没有限流
+         部署平台（Railway / Render / Docker）需显式配置 NODE_ENV=production，否则登录接口可被无限次暴力尝试
+
+=== 11. 跨域（CORS）配置 ===
+  [WARN] CORS 使用默认全开放配置
+         server.js: app.use(cors()) → Access-Control-Allow-Origin: *
+         当前鉴权走 Authorization 头（Bearer JWT）而非 Cookie，全开放不会直接导致凭据泄漏
+         若将来改用 Cookie / Session 鉴权，必须改成白名单 origin，否则任何站点都能带凭据调用接口
+
+=== 汇总 ===
+  高危 FAIL: 0
+  提示 WARN: 4

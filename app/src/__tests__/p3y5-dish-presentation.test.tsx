@@ -20,14 +20,25 @@ it('offers a labelled heart favorite action with a visible state', async () => {
   expect(view.getByTestId('favorite-heart-glyph').props.fill).toBe('none');
   expect(view.getByTestId('dish-favorite').props.accessibilityLabel).toBe('收藏');
 });
-it('keeps review outside the scrolling content with reserved measured space and missing-image fallback', async () => {
+it('puts the favorite heart by the name and floats the review button over the content', async () => {
   const view = await renderApp(<DishDetail />);
   await waitFor(() => expect(view.getByText('Rice')).toBeTruthy());
-  const overlay = view.getByTestId('dish-actions-overlay');
-  expect(within(view.getByTestId('dish-scroll')).queryByTestId('dish-actions-overlay')).toBeNull();
-  await fireEvent(overlay, 'layout', { nativeEvent: { layout: { height: 100 } } });
-  expect(StyleSheet.flatten(view.getByTestId('dish-scroll').props.contentContainerStyle).paddingBottom).toBeGreaterThan(100);
+  expect(within(view.getByTestId('dish-scroll')).getByTestId('dish-favorite')).toBeTruthy();
+  expect(within(view.getByTestId('dish-scroll')).queryByTestId('dish-review')).toBeNull();
+  expect(view.getByTestId('dish-review').props.accessibilityLabel).toBeTruthy();
+  const scrollStyle = StyleSheet.flatten(view.getByTestId('dish-scroll').props.contentContainerStyle);
+  expect(scrollStyle.paddingBottom).toBeGreaterThan(0);
   expect(view.getByTestId('dish-images-placeholder')).toBeTruthy();
+});
+it('keeps dish images readable when one image fails to load', async () => {
+  jest.mocked(getProduct).mockResolvedValue({ id: 7, name: 'Rice', images: [{ url: '/good.png' }, { url: '/bad.png' }],
+    comments: { list: [], page: 1, pageSize: 10, hasMore: false } });
+  const view = await renderApp(<DishDetail />);
+  await waitFor(() => expect(view.getByTestId('dish-images-1-image')).toBeTruthy());
+  await fireEvent(view.getByTestId('dish-images-1-image'), 'error', { nativeEvent: { error: 'unavailable' } });
+  expect(view.getByTestId('dish-images-1-placeholder')).toBeTruthy();
+  expect(view.getByTestId('dish-images-0-image')).toBeTruthy();
+  expect(view.getByTestId('dish-review')).toBeTruthy();
 });
 it('uses one image entry until the review limit and enables it again after removal', async () => {
   const pick = jest.fn().mockResolvedValue({ ok: true, image: { uri: 'file:///meal.png', mimeType: 'image/png', sizeBytes: 10 } });

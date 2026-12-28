@@ -31,7 +31,8 @@ it('requests only the selected category and opens the existing shop detail', asy
   const view = await renderApp(<CanteenRankings tabs={[{ key: 'hotProducts', labelKey: 'canteen.dishes' }, { key: 'busyShops', labelKey: 'canteen.shopsTitle' }]} />);
   await waitFor(() => expect(view.getByTestId('canteen-ranking-product-7')).toBeTruthy());
   expect(api.getRankingsBusyShops).not.toHaveBeenCalled();
-  await fireEvent.press(view.getByTestId('top-tab-busyShops'));
+  await fireEvent.press(view.getByTestId('canteen-ranking-select'));
+  await fireEvent.press(view.getByText('区域店铺'));
   await waitFor(() => expect(view.getByTestId('canteen-ranking-shop-8')).toBeTruthy());
   await fireEvent.press(view.getByTestId('canteen-ranking-shop-8'));
   expect(mockTargets).toEqual([{ pathname: '/canteen/shop/[id]', params: { id: '8' } }]);
@@ -50,5 +51,6 @@ it('keeps search text on submit and removes unrelated service entries', async ()
   expect(view.queryByTestId('square-services')).toBeNull();
   await waitFor(() => expect(view.getByTestId('canteen-regions-1')).toBeTruthy());
   await fireEvent.press(view.getByTestId('canteen-pick'));
+  await fireEvent.press(await waitFor(() => view.getByTestId('canteen-picked-open')));
   await waitFor(() => expect(mockTargets).toContainEqual({ pathname: '/canteen/product/[id]', params: { id: '7' } }));
 });

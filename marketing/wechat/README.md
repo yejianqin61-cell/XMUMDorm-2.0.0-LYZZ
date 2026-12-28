@@ -80,7 +80,7 @@ marketing/wechat/
 | 建议给 `<img>` 加 `data-w`（图片原始像素宽） | 吉祥物写了 `data-w="503"` |
 | Dark Mode 下**不要用渐变做文字背景** | 顶部品牌条用纯色 `#C9E0FA`（原来是渐变，已改） |
 
-依据同样在 `docs/06-Analyze/content-research/` 的调研文档里，逐条标了出处。
+依据同样在 `docs/archive/06-Analyze/content-research/` 的调研文档里，逐条标了出处。
 
 ### 已用微信官方校验器跑过
 
@@ -98,7 +98,7 @@ PUPPETEER_EXECUTABLE_PATH="/path/to/chrome" npx tsx src/index.ts ./article.html 
 
 本模板跑完的结果：**只剩一条 `line-height` 报警，且已确认是该校验器自身的误报**
 （它把 `<strong>` 的文字算了两遍，行数虚高）。逐帧测量的证据在
-`docs/07-Implement/公众号推文模板与微信号统一.md`。
+`docs/records/implement/公众号推文模板与微信号统一.md`。
 
 > 跑之前记得只取「复制范围」——本文件里 `#articleBody` 到「复制范围到这里结束」
 > 之间那一段才等于真正会进公众号的 HTML。外层工具栏和手机壳带 `<style>` 和 class，
@@ -165,7 +165,7 @@ PUPPETEER_EXECUTABLE_PATH="/path/to/chrome" npx tsx src/index.ts ./article.html 
 ## 已知限制
 
 - **只能手动改文字**，没有可视化编辑器。要更省事就去看
-  `docs/06-Analyze/content-research/公众号推文排版模板与编辑器调研.md` 里推荐的
+  `docs/archive/06-Analyze/content-research/公众号推文排版模板与编辑器调研.md` 里推荐的
   Markdown 排版工具（写 Markdown 一键转换）。
 - **图片必须重传**，见上。
 - 复制用的 `navigator.clipboard.write` 需要安全上下文。**双击打开（`file://`）这条路

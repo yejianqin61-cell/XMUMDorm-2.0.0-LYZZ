@@ -9,9 +9,11 @@
 // 引入 JWT 库
 const jwt = require('jsonwebtoken');
 const { query } = require('../database');
+const { loadAccountState } = require('../services/accountState');
+const { getJwtSecret } = require('../utils/jwtSecret');
 
 // 从环境变量获取 JWT 密钥
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
+
 
 /**
  * JWT 验证中间件
@@ -32,7 +34,7 @@ function authenticateToken(req, res, next) {
   }
 
   // 4. 验证令牌
-  jwt.verify(token, JWT_SECRET, async (err, decoded) => {
+  jwt.verify(token, getJwtSecret(), async (err, decoded) => {
     if (err) {
       return res.status(403).json({
         status: -1,
@@ -50,8 +52,16 @@ function authenticateToken(req, res, next) {
 
     try {
       // Token 签发后账号也可能被停用；每个受保护入口都必须复查数据库事实。
-      const rows = await query('SELECT status FROM users WHERE id = ? LIMIT 1', [userId]);
-      if (!rows || rows.length !== 1 || rows[0].status === 'deactivated') {
+      const state = await loadAccountState(query, userId);
+      if (state?.pendingDeletion && !state.deactivated) {
+        return res.status(403).json({
+          status: -1,
+          code: 'ACCOUNT_PENDING_DELETION',
+          message: '账号正在等待注销，请恢复账号后重新登录',
+          accountDeactivated: true
+        });
+      }
+      if (!state || state.deactivated) {
         return res.status(403).json({
           status: -1,
           message: '该账号已注销，请重新登录',

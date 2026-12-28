@@ -6,7 +6,7 @@
  *   S-1 渲染：空集合**不占位**（不回退成空条）；
  *   S-5 源码扫描：集合与它的词条只声明在**一处**。
  *
- * 依据：`docs/app/task/phase-2/P2A-03-二级Tab集合收成一处配置.md`、骨架规范 §4.2 / §2.1。
+ * 依据：`docs/archive/app/task/phase-2/P2A-03-二级Tab集合收成一处配置.md`、骨架规范 §4.2 / §2.1。
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -99,13 +99,6 @@ describe('P2A-03 二级 Tab 集合收成一处配置', () => {
         nowhere: [{ key: 'wall', labelKey: 'secondary.wall' }],
       };
       expect(() => assertSecondaryTabInvariants(DICT_KEYS, bad)).toThrow(/不存在的格/);
-    });
-
-    it('⛔ 动作型格位（中央"发布"）不得有二级 Tab —— 它没有内容区', () => {
-      const bad: SecondaryTabRegistry = {
-        publish: [{ key: 'wall', labelKey: 'secondary.wall' }],
-      };
-      expect(() => assertSecondaryTabInvariants(DICT_KEYS, bad)).toThrow(/动作型格位/);
     });
   });
 

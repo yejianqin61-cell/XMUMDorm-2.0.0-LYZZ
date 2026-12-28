@@ -16,7 +16,7 @@ jest.mock('@/features/tools/moodle/WorkspaceHost', () => ({
   MoodleWorkspaceHost: (props: any) => {
     moodleProps.current = props;
     const { View, Text } = require('react-native');
-    return <View testID="moodle-host-integration"><Text>{props.labels.nativeWorkspace}</Text></View>;
+    return <View testID="moodle-host-integration"><Text>{props.labels.login}</Text></View>;
   },
 }));
 jest.mock('@/features/tools/SchoolSystemWebView', () => ({
@@ -41,7 +41,7 @@ describe('P3A-Y public integration', () => {
     const view = await renderApp(<Screen />);
     expect(view.getByTestId('moodle-host-integration')).toBeTruthy();
     expect(view.queryByTestId('plain-school-webview')).toBeNull();
-    expect(typeof moodleProps.current.labels.nativeWorkspace).toBe('string');
+    expect(typeof moodleProps.current.labels.login).toBe('string');
     expect(typeof moodleProps.current.onOpenOriginal).toBe('function');
     expect(typeof moodleProps.current.onReminderPlan).toBe('function');
     expect(typeof moodleProps.current.onClearReminders).toBe('function');
@@ -60,7 +60,7 @@ describe('P3A-Y public integration', () => {
   it('only forwards a trusted Moodle original URL to the host callback', async () => {
     const Screen = require('../app/system/[id]').default as () => React.ReactElement;
     await renderApp(<Screen />);
-    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     moodleProps.current.onOpenOriginal('https://example.com/not-moodle');
     expect(openURL).not.toHaveBeenCalled();
     moodleProps.current.onOpenOriginal('https://l.xmu.edu.my/mod/forum/view.php?id=42');

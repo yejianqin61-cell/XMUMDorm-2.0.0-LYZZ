@@ -1,7 +1,7 @@
 /**
  * P3A6 · 广场「今日」pane 渲染
  *
- * 依据：`docs/app/task/广场今日页/T3-今日pane.md`
+ * 依据：`docs/archive/app/task/广场今日页/T3-今日pane.md`
  *   · 今日课表全量（不截断）+ 四态；
  *   · Moodle 只展示 3 条（由数据层截断），未同步给同步入口；
  *   · 点课程去课表页、点待交去 Moodle 系统页。
@@ -18,6 +18,9 @@ import type { AppError } from '@/i18n/errors';
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('@/features/square/useTodayTimetable', () => ({ useTodayTimetable: () => mockTimetable }));
 jest.mock('@/features/square/useMoodleAgenda', () => ({ useMoodleAgenda: () => mockAgenda }));
+jest.mock('@/features/todos/useTodayTodos', () => ({ useTodayTodos: () => ({ data: mockTodos, loading: false, error: null, reload: jest.fn() }) }));
+jest.mock('@/features/todos/todoApi', () => ({ toggleTodo: jest.fn(async () => ({})) }));
+let mockTodos: { top: readonly { id: number; title: string }[] } | null = null;
 
 const mockPush = jest.fn();
 
@@ -59,6 +62,7 @@ function deadline(title: string, dueAt: number): AgendaDeadline {
 beforeEach(() => {
   mockTimetable = { week: weekWith([]), source: 'remote', loading: false, error: null, reload: jest.fn() };
   mockAgenda = { synced: true, deadlines: [] };
+  mockTodos = null;
 });
 
 describe('P3A6 今日 pane', () => {
@@ -101,10 +105,67 @@ describe('P3A6 今日 pane', () => {
     expect(mockPush).toHaveBeenCalledWith('/system/moodle');
   });
 
+  it('今天截止的作业按时间插进课程之间；开课 15 分钟内给「去签到」', async () => {
+    // 马来西亚时间 2026-11-26 10:10
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask', 'nextTick'] });
+    jest.setSystemTime(new Date('2026-11-26T02:10:00Z'));
+    try {
+      mockTimetable.week = weekWith([
+        { ...meeting('10:00:00', 'CS101'), endTime: '12:00:00' },
+        meeting('18:00:00', 'CS102'),
+      ]);
+      mockAgenda = { synced: true, deadlines: [deadline('Lab 3', Date.parse('2026-11-26T06:00:00Z'))] };
+      const view = await renderApp(<TodayPane />);
+      const text = JSON.stringify(view.toJSON());
+      expect(text.indexOf('CS101')).toBeLessThan(text.indexOf('Lab 3'));
+      expect(text.indexOf('Lab 3')).toBeLessThan(text.indexOf('CS102'));
+      expect(view.queryByTestId('today-deadlines')).toBeNull();
+      expect(view.queryByTestId('today-course-1-checkin')).toBeNull();
+      await fireEvent.press(view.getByTestId('today-course-0-checkin'));
+      expect(mockPush).toHaveBeenCalledWith('/system/checkin');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('今日待办并入时间轴，点勾调用完成接口', async () => {
+    mockTodos = { top: [{ id: 5, title: '取快递' }] };
+    const view = await renderApp(<TodayPane />);
+    expect(view.getByTestId('today-todos')).toBeTruthy();
+    await fireEvent.press(view.getByTestId('today-todo-5'));
+    expect(jest.requireMock('@/features/todos/todoApi').toggleTodo).toHaveBeenCalledWith(5);
+  });
+
   it('课表首次加载：显示 LoadingState，不显示空态', async () => {
     mockTimetable = { week: null, source: null, loading: true, error: null, reload: jest.fn() };
     const view = await renderApp(<TodayPane />);
     expect(view.getByTestId('today-courses-loading')).toBeTruthy();
     expect(view.queryByText('今天没有课')).toBeNull();
+  });
+
+  it('游客：登录引导之外，今天截止的作业仍排在时间轴上', async () => {
+    mockTimetable = { week: null, source: null, loading: false, error: { kind: 'signin', target: '课表' }, reload: jest.fn() };
+    mockAgenda = { synced: true, deadlines: [deadline('Lab 4', Date.now())] };
+    const view = await renderApp(<TodayPane />);
+    expect(view.getByTestId('today-courses-signin')).toBeTruthy();
+    expect(view.getByTestId('today-deadline-0')).toBeTruthy();
+  });
+
+  it('进行中显示剩余分钟，下一节显示多久后开始', async () => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask', 'nextTick'] });
+    jest.setSystemTime(new Date('2026-11-26T02:12:00Z'));
+    try {
+      mockTimetable.week = weekWith([
+        { ...meeting('10:00:00', 'CS101'), endTime: '11:00:00' },
+        meeting('12:30:00', 'CS102'),
+        meeting('18:00:00', 'CS103'),
+      ]);
+      const view = await renderApp(<TodayPane />);
+      expect(view.getByText('进行中 · 还剩 48 分钟')).toBeTruthy();
+      expect(view.getByText(/2 小时后/)).toBeTruthy();
+      expect(view.queryByText(/8 小时后/)).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

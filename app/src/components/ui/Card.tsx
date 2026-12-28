@@ -64,6 +64,7 @@ export function Card({
   return (
     <Pressable
       testID={testID}
+      contentAlign="stretch"
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
       style={[{ borderRadius: theme.radius('radius_large') }, style]}

@@ -1,4 +1,5 @@
 const { query } = require('../database');
+const userBlocks = require('./userBlocks');
 
 async function safeQuery(label, sql, params = [], fallback = []) {
   try {
@@ -140,6 +141,8 @@ async function getInterestPosts(userId, tags) {
     excludeClause = 'AND p.user_id <> ?';
     params.push(userId);
   }
+  const excluded = userBlocks.excludeSql('p.user_id', await userBlocks.blockedIds(userId));
+  params.push(...excluded.params);
   const rows = await safeQuery(
     'interest_posts',
     `SELECT p.id, p.title, p.content, p.created_at,
@@ -163,7 +166,7 @@ async function getInterestPosts(userId, tags) {
         AND p.hidden_by_admin = 0
         AND p.type = 'normal'
         AND ptm.tag_id IN (${placeholders})
-        ${excludeClause}
+        ${excludeClause}${excluded.sql}
       GROUP BY p.id, p.title, p.content, p.created_at, pl.like_count, cc.comment_count
       ORDER BY match_count DESC,
                (COALESCE(pl.like_count, 0) * 2 + COALESCE(cc.comment_count, 0)) DESC,
@@ -183,7 +186,8 @@ async function getInterestPosts(userId, tags) {
   }));
 }
 
-async function getCollegeCampusTopics(college) {
+async function getCollegeCampusTopics(college, hidden = []) {
+  const excluded = userBlocks.excludeSql('cp.author_user_id', hidden);
   const keyword = String(college || '').trim();
   if (!keyword) return [];
   const like = `%${keyword}%`;
@@ -195,10 +199,10 @@ async function getCollegeCampusTopics(college) {
       WHERE cp.deleted_at IS NULL
         AND cp.hidden_by_admin = 0
         AND o.type = 'College'
-        AND (o.name LIKE ? OR cp.title LIKE ?)
+        AND (o.name LIKE ? OR cp.title LIKE ?)${excluded.sql}
       ORDER BY cp.created_at DESC
       LIMIT 3`,
-    [like, like],
+    [like, like, ...excluded.params],
     []
   );
   return rows.map((row) => ({
@@ -293,7 +297,7 @@ async function getSquarePersonalizedSummary(userId) {
     getHotTags(8),
   ]);
   const [collegeTopics, clubActivities, interestPosts, fallbackTopics] = await Promise.all([
-    getCollegeCampusTopics(profile?.college || ''),
+    userBlocks.blockedIds(userId).then((hidden) => getCollegeCampusTopics(profile?.college || '', hidden)),
     getClubActivities(clubs),
     getInterestPosts(userId, interestTags),
     getHotTopicsFallback(),

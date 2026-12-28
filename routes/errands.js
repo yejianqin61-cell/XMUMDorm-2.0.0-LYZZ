@@ -4,16 +4,21 @@
  * ============================================
  * - Tabs: all / delivery / purchase / urgent
  * - Status: open / taken / done
- * - No private chat core: contact_info is returned in detail
+ * - No private chat core: contact_info 只给发布者、接单人和管理员（接单后可见）
+ * - 接单：发布者/管理员可切换状态（旧行为）；其他登录用户可认领待接单任务、也可放弃自己认领的
  */
 const express = require('express');
 const router = express.Router();
 const { query } = require('../database');
 const authenticateToken = require('../middleware/auth');
+const optionalAuth = require('../middleware/optionalAuth');
 const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
+const { publishLimitError } = require('../utils/publishLimits');
 const { requireCurrentTerms } = require('../services/termsAcceptance');
 const sanitizeHtml = require('sanitize-html');
+const userBlocks = require('../services/userBlocks');
+const pushEvents = require('../services/pushEvents');
 
 // ponytail: Keep this CommonJS route self-contained; sync these values if shared enums change, until they expose a CommonJS entrypoint.
 const TYPES = new Set(['delivery', 'purchase', 'urgent']);
@@ -72,6 +77,12 @@ router.get('/', async (req, res, next) => {
     if (status) {
       where.push('e.status = ?');
       params.push(status);
+    }
+
+    const excluded = userBlocks.excludeSql('e.owner_user_id', await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
+    if (excluded.params.length) {
+      where.push(excluded.sql.replace(/^ AND /, ''));
+      params.push(...excluded.params);
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -195,7 +206,7 @@ router.get('/me', authenticateToken, async (req, res, next) => {
 // Detail
 // GET /api/errands/:id
 // =========================
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', optionalAuth, async (req, res, next) => {
   try {
     const id = toInt(req.params.id, 0);
     if (!id) {
@@ -217,10 +228,16 @@ router.get('/:id', async (req, res, next) => {
       [id]
     );
 
-    const r = rows && rows[0];
+    let r = rows && rows[0];
+    if (r && (await userBlocks.blockedIds(req.user?.id)).includes(Number(r.owner_user_id))) r = null;
     if (!r) {
       return res.status(404).json({ status: -1, message: '任务不存在' });
     }
+
+    const viewerId = req.user ? Number(req.user.id) : null;
+    const canSeeContact = !!req.user
+      && (isAdmin(req) || Number(r.owner_id) === viewerId || (!!r.taker_id && Number(r.taker_id) === viewerId));
+    res.set('Cache-Control', 'private, no-store');
 
     res.json({
       status: 0,
@@ -233,7 +250,8 @@ router.get('/:id', async (req, res, next) => {
         location: r.location,
         type: r.type,
         status: r.status,
-        contactInfo: r.contact_info || '',
+        contactInfo: canSeeContact ? r.contact_info || '' : '',
+        contactHidden: !canSeeContact,
         takenAt: r.taken_at,
         doneAt: r.done_at,
         createdAt: r.created_at,
@@ -272,6 +290,8 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiv
 
     if (!userId) return res.status(401).json({ status: -1, message: '请先登录' });
     if (!title) return res.status(400).json({ status: -1, message: '标题不能为空' });
+    const limit = publishLimitError({ title, amount: reward });
+    if (limit) return res.status(400).json({ status: -1, message: limit });
     if (!contactInfo) return res.status(400).json({ status: -1, message: '联系方式不能为空' });
 
     const deadlineValue = deadline && !Number.isNaN(deadline.getTime()) ? deadline : null;
@@ -296,25 +316,55 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiv
 // Take task
 // POST /api/errands/:id/take
 // =========================
-router.post('/:id/take', authenticateToken, async (req, res, next) => {
+router.post('/:id/take', authenticateToken, checkSanction, async (req, res, next) => {
   try {
     const id = toInt(req.params.id, 0);
     const userId = req.user && req.user.id;
     if (!id) return res.status(400).json({ status: -1, message: '参数错误' });
     if (!userId) return res.status(401).json({ status: -1, message: '请先登录' });
 
-    const rows = await query('SELECT id, owner_user_id, status, taken_by_user_id FROM errands WHERE id = ? LIMIT 1', [id]);
+    const rows = await query('SELECT id, owner_user_id, status, taken_by_user_id, title FROM errands WHERE id = ? LIMIT 1', [id]);
     const e = rows && rows[0];
     if (!e) return res.status(404).json({ status: -1, message: '任务不存在' });
+    if (await userBlocks.hasBlocked(e.owner_user_id, userId)) return res.status(403).json(userBlocks.REJECTED);
     const status = String(e.status);
     const ownerId = Number(e.owner_user_id);
     const canToggle = ownerId === Number(userId) || isAdmin(req);
 
     // toggle behavior:
-    // - open <-> taken (only owner/admin)
+    // - open <-> taken（发布者/管理员，不记录接单人）
+    // - open -> taken（其他用户认领，记录接单人）；taken -> open（仅认领者本人放弃）
     // - done: disallow toggle here
     if (status === 'done') return res.status(409).json({ status: -1, message: '该任务已完成，无法操作接单' });
-    if (!canToggle) return res.status(403).json({ status: -1, message: '仅发布者或管理员可切换接单状态' });
+
+    if (!canToggle) {
+      if (status === 'open') {
+        const r = await query(
+          `
+          UPDATE errands
+          SET status = 'taken', taken_by_user_id = ?, taken_at = NOW()
+          WHERE id = ? AND status = 'open';
+          `,
+          [userId, id]
+        );
+        if (!r.affectedRows) return res.status(409).json({ status: -1, message: '接单失败，请刷新后重试' });
+        void pushEvents.errandTaken({ ownerId, takerId: Number(userId), errandId: id, title: e.title });
+        return res.json({ status: 0, message: '已接单' });
+      }
+      if (status === 'taken' && Number(e.taken_by_user_id) === Number(userId)) {
+        const r = await query(
+          `
+          UPDATE errands
+          SET status = 'open', taken_by_user_id = NULL, taken_at = NULL
+          WHERE id = ? AND status = 'taken' AND taken_by_user_id = ?;
+          `,
+          [id, userId]
+        );
+        if (!r.affectedRows) return res.status(409).json({ status: -1, message: '取消接单失败，请刷新后重试' });
+        return res.json({ status: 0, message: '已取消接单' });
+      }
+      return res.status(403).json({ status: -1, message: '该任务已被接单' });
+    }
 
     if (status === 'open') {
       const r = await query(

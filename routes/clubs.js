@@ -18,30 +18,22 @@ const { pool, query } = require('../database');
 const sanitizeHtml = require('sanitize-html');
 const authenticateToken = require('../middleware/auth');
 const { checkSanction } = require('../middleware/checkSanction');
+const { requireCurrentTerms } = require('../services/termsAcceptance');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const { createNotification, createNotificationBatch } = require('../services/notificationService');
-const jwt = require('jsonwebtoken');
+const { parseOptionalUser } = require('../utils/parseOptionalUser');
 const { assetUrl } = require('../utils/assets');
 const { uploadBuffer, isObjectStorageConfigured } = require('../services/objectStorage');
 const { prepareImageUpload } = require('../services/imageProcessing');
 const multer = require('multer');
+const { withImageSignatureCheck } = require('../utils/imageSignature');
 const path = require('path');
 const fs = require('fs');
 const ExcelJS = require('exceljs');
+const userBlocks = require('../services/userBlocks');
 
 const CLUB_CATEGORIES = new Set(['music', 'tech', 'culture', 'sport', 'art']);
 const ACTIVITY_STATUS = new Set(['upcoming', 'ongoing', 'ended']);
-
-function parseOptionalUser(req) {
-  if (!req.headers.authorization) return null;
-  try {
-    const token = (req.headers.authorization || '').split(' ')[1];
-    if (!token) return null;
-    return jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
-  } catch (_) {
-    return null;
-  }
-}
 
 function viewerIsSiteAdmin(viewer) {
   return !!(viewer && String(viewer.role || '') === 'admin');
@@ -100,6 +92,12 @@ function computeActivityStatus2(row) {
   return computeActivityStatus(row?.start_time, row?.end_time);
 }
 
+/** 两个可空时间取较新者（社团最近动态） */
+function latestOf(...values) {
+  const times = values.filter(Boolean).map((v) => new Date(v).getTime()).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)).toISOString() : null;
+}
+
 function normalizeClubCategory(x) {
   const s = String(x || '').toLowerCase();
   return CLUB_CATEGORIES.has(s) ? s : null;
@@ -143,7 +141,7 @@ function parseJsonImageArray(raw, maxLen) {
   }
 }
 
-const clubLogoUpload = multer({
+const clubLogoUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
@@ -153,7 +151,7 @@ const clubLogoUpload = multer({
     if (!okMime || !okExt) return cb(new Error('仅支持 jpg / png / webp / gif 格式'));
     cb(null, true);
   },
-}).single('logo');
+}).single('logo'));
 
 async function saveClubLogo(file, clubId) {
   if (!file || !file.buffer) return null;
@@ -219,7 +217,7 @@ function activityMediaForClient(row) {
   };
 }
 
-const activityImagesUpload = multer({
+const activityImagesUpload = withImageSignatureCheck(multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
@@ -229,7 +227,7 @@ const activityImagesUpload = multer({
     if (!okMime || !okExt) return cb(new Error('仅支持 jpg / png / webp / gif 格式'));
     cb(null, true);
   },
-}).array('images', 4);
+}).array('images', 4));
 
 async function getStatsForTargets(targetType, ids) {
   if (!ids.length) return new Map();
@@ -447,6 +445,11 @@ async function insertClubComment(req, res, next, targetType, targetId) {
       if (parentRow[0].parent_id != null) {
         return res.status(400).json({ status: -1, message: '仅支持二级评论，不能回复回复' });
       }
+    }
+
+    if (parentIdNum) {
+      const [parent] = (await query('SELECT user_id FROM club_comments WHERE id = ?', [parentIdNum])) || [];
+      if (await userBlocks.hasBlocked(parent?.user_id, userId)) return res.status(403).json(userBlocks.REJECTED);
     }
 
     const result = await query(
@@ -851,7 +854,7 @@ router.delete('/:id/members/:userId', authenticateToken, async (req, res, next) 
 // POST /api/clubs/:id/activities
 // JSON body 或 multipart/form-data（字段 + 最多 4 张 images）
 // =========================
-router.post('/:id/activities', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/:id/activities', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   const ct = String(req.headers['content-type'] || '');
   if (ct.toLowerCase().includes('multipart/form-data')) {
     return activityImagesUpload(req, res, (err) => {
@@ -860,7 +863,7 @@ router.post('/:id/activities', authenticateToken, checkSanction, sensitiveWordFi
     });
   }
   next();
-}, async (req, res, next) => {
+}, sensitiveWordFilter, async (req, res, next) => {
   try {
     const clubId = toInt(req.params.id, 0);
     const userId = Number(req.user?.id);
@@ -920,7 +923,7 @@ router.post('/:id/activities', authenticateToken, checkSanction, sensitiveWordFi
 // Create club post (club admin or site admin)
 // POST /api/clubs/:id/posts — JSON 或 multipart（最多 4 张 images）
 // =========================
-router.post('/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/:id/posts', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   const ct = String(req.headers['content-type'] || '');
   if (ct.toLowerCase().includes('multipart/form-data')) {
     return activityImagesUpload(req, res, (err) => {
@@ -929,7 +932,7 @@ router.post('/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter,
     });
   }
   next();
-}, async (req, res, next) => {
+}, sensitiveWordFilter, async (req, res, next) => {
   try {
     const clubId = toInt(req.params.id, 0);
     const userId = Number(req.user?.id);
@@ -963,6 +966,25 @@ router.post('/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter,
   }
 });
 
+// 浏览去重窗口（进程内；多实例下各记一次，可接受）
+const VIEW_WINDOW_MS = 10 * 60 * 1000;
+const VIEW_KEYS_MAX = 10000;
+const viewSeen = new Map(); // key -> 过期时间
+
+function recentlyViewed(key) {
+  return (viewSeen.get(key) || 0) > Date.now();
+}
+
+function markViewed(key) {
+  if (viewSeen.size >= VIEW_KEYS_MAX) {
+    const now = Date.now();
+    for (const [k, exp] of viewSeen) if (exp <= now) viewSeen.delete(k);
+    // 仍然满（被刷）就整体清掉：宁可多记几次，也不让内存无限长
+    if (viewSeen.size >= VIEW_KEYS_MAX) viewSeen.clear();
+  }
+  viewSeen.set(key, Date.now() + VIEW_WINDOW_MS);
+}
+
 // =========================
 // Track view
 // POST /api/clubs/views { targetType: 'activity'|'post', targetId }
@@ -975,10 +997,21 @@ router.post('/views', async (req, res, next) => {
     if (!targetId) return res.status(400).json({ status: -1, message: '参数错误' });
     const u = parseOptionalUser(req);
     const viewerId = u?.id ? Number(u.id) : null;
+    // 同一人（或同一 IP 的游客）对同一目标，窗口期内只记一次
+    const viewKey = `${targetType}:${targetId}:${viewerId ? `u${viewerId}` : `ip${req.ip}`}`;
+    if (recentlyViewed(viewKey)) return res.json({ status: 0, message: 'ok' });
+    const target = await query(
+      targetType === 'activity'
+        ? 'SELECT id FROM club_activities WHERE id = ? LIMIT 1'
+        : 'SELECT id FROM club_posts WHERE id = ? LIMIT 1',
+      [targetId]
+    );
+    if (!target || target.length === 0) return res.status(404).json({ status: -1, message: '内容不存在' });
     await query(
       'INSERT INTO club_views (target_type, target_id, viewer_user_id) VALUES (?, ?, ?)',
       [targetType, targetId, viewerId]
     );
+    markViewed(viewKey);
     return res.json({ status: 0, message: 'ok' });
   } catch (e) {
     next(e);
@@ -1095,6 +1128,21 @@ router.get('/me/clubs', authenticateToken, async (req, res, next) => {
       isSiteAdmin ? [] : [userId]
     );
 
+    // include=followed：App 社团首页要把「只关注、没加入」的也排出来；单独一个字段，list 的含义不变
+    let followed;
+    if (req.query.include === 'followed') {
+      const followedRows = await query(
+        `SELECT c.id, c.name, c.avatar
+           FROM club_follows f
+           JOIN clubs c ON c.id = f.club_id
+          WHERE f.user_id = ?
+          ORDER BY c.id DESC
+          LIMIT 100`,
+        [userId]
+      );
+      followed = (followedRows || []).map((r) => ({ id: r.id, name: r.name, avatar: r.avatar ? assetUrl(r.avatar) : null }));
+    }
+
     res.json({
       status: 0,
       data: {
@@ -1106,6 +1154,7 @@ router.get('/me/clubs', authenticateToken, async (req, res, next) => {
           followers: Number(r.followers || 0),
           role: r.member_role,
         })),
+        ...(followed ? { followed } : {}),
       },
     });
   } catch (e) {
@@ -1124,33 +1173,58 @@ router.get('/feed', async (req, res, next) => {
     const page = Math.max(1, toInt(req.query.page, 1));
     const pageSize = Math.min(30, Math.max(5, toInt(req.query.pageSize, 10)));
     const offset = (page - 1) * pageSize;
+    // clubId 可选：社团主页的动态流只看本社团；不传则看全站动态。
+    const rawClubId = req.query.clubId;
+    const clubId = rawClubId === undefined || rawClubId === '' ? null : toInt(rawClubId, 0);
+    if (clubId !== null && clubId <= 0) {
+      return res.status(400).json({ status: -1, message: '无效社团ID' });
+    }
+    const clubFilter = (alias) => (clubId === null ? '' : `WHERE ${alias}.club_id = ?`);
+    const clubParams = clubId === null ? [] : [clubId];
+    // 每类各取 offset+pageSize 条前缀，合并后再切页：保证跨页顺序稳定，
+    // 不会像「两类各取一页再拼」那样在第 2 页漏掉或重复条目。
+    const prefixLimit = offset + pageSize;
 
-    // Simple strategy: take latest activities + latest posts then merge by created_at.
     const [actRows, postRows] = await Promise.all([
       query(
         `
-      SELECT a.*, c.name AS club_name, c.category AS club_category
+      SELECT a.*, c.name AS club_name, c.category AS club_category, c.avatar AS club_avatar
       FROM club_activities a
       JOIN clubs c ON c.id = a.club_id
-      ORDER BY a.created_at DESC
-      LIMIT ${pageSize} OFFSET ${offset};
-      `
+      ${clubFilter('a')}
+      ORDER BY a.created_at DESC, a.id DESC
+      LIMIT ${prefixLimit};
+      `,
+        clubParams
       ),
       query(
         `
       SELECT p.id, p.title,
              SUBSTRING(COALESCE(p.content, ''), 1, 800) AS content,
-             p.images, p.created_at, p.club_id, c.name AS club_name, c.category AS club_category
+             p.images, p.created_at, p.club_id, c.name AS club_name, c.category AS club_category, c.avatar AS club_avatar
       FROM club_posts p
       JOIN clubs c ON c.id = p.club_id
-      ORDER BY p.created_at DESC
-      LIMIT ${pageSize} OFFSET ${offset};
-      `
+      ${clubFilter('p')}
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT ${prefixLimit};
+      `,
+        clubParams
       ),
     ]);
 
-    const actIds = (actRows || []).map((r) => Number(r.id));
-    const postIds = (postRows || []).map((r) => Number(r.id));
+    const merged = [
+      ...(actRows || []).map((row) => ({ type: 'activity', row })),
+      ...(postRows || []).map((row) => ({ type: 'post', row })),
+    ].sort((left, right) => {
+      const byTime = new Date(right.row.created_at).getTime() - new Date(left.row.created_at).getTime();
+      if (byTime !== 0) return byTime;
+      // 同一时刻用类型和 id 兜底，保证同一页在两次请求里顺序一致。
+      if (left.type !== right.type) return left.type === 'activity' ? -1 : 1;
+      return Number(right.row.id) - Number(left.row.id);
+    });
+    const pageRows = merged.slice(offset, offset + pageSize);
+    const actIds = pageRows.filter((entry) => entry.type === 'activity').map((entry) => Number(entry.row.id));
+    const postIds = pageRows.filter((entry) => entry.type === 'post').map((entry) => Number(entry.row.id));
     // 分类型 IN 可走 (target_type,target_id) / 主键；大 OR 在部分 MySQL 版本上计划较差，故四路并行
     const [actStats, postStats, actLiked, postLiked] = await Promise.all([
       getStatsForTargets('activity', actIds),
@@ -1159,48 +1233,51 @@ router.get('/feed', async (req, res, next) => {
       getViewerLikedMap(viewerId, 'post', postIds),
     ]);
 
-    const items = [
-      ...(actRows || []).map((r) => {
-        const media = activityMediaForClient(r);
+    const items = pageRows.map(({ type, row }) => {
+      if (type === 'activity') {
+        const media = activityMediaForClient(row);
         return {
           type: 'activity',
-          id: r.id,
+          id: row.id,
           cover: media.cover,
           images: media.images,
-          title: r.title,
-          summary: r.summary || '',
-          clubId: r.club_id,
-          clubName: r.club_name,
-          clubCategory: r.club_category || null,
-          tag: r.tag || null,
-          status: computeActivityStatus2(r),
-          createdAt: r.created_at,
-          stats: actStats.get(Number(r.id)) || { likes: 0, views: 0 },
-          viewer: { liked: !!actLiked.get(Number(r.id)) },
+          title: row.title,
+          summary: row.summary || '',
+          clubId: row.club_id,
+          clubName: row.club_name,
+          clubCategory: row.club_category || null,
+          clubAvatar: row.club_avatar ? assetUrl(row.club_avatar) : null,
+          time: row.start_time || null,
+          location: row.location || null,
+          tag: row.tag || null,
+          status: computeActivityStatus2(row),
+          createdAt: row.created_at,
+          stats: actStats.get(Number(row.id)) || { likes: 0, views: 0 },
+          viewer: { liked: !!actLiked.get(Number(row.id)) },
         };
-      }),
-      ...(postRows || []).map((r) => ({
+      }
+      return {
         type: 'post',
-        id: r.id,
+        id: row.id,
         cover: (() => {
-          const keys = parseJsonImageArray(r.images, 4);
+          const keys = parseJsonImageArray(row.images, 4);
           const first = keys[0];
           return first ? assetUrl(String(first)) : null;
         })(),
-        title: r.title || cleanText(r.content, 40),
-        summary: cleanText(r.content, 90),
-        clubId: r.club_id,
-        clubName: r.club_name,
-        clubCategory: r.club_category || null,
-        createdAt: r.created_at,
-        stats: postStats.get(Number(r.id)) || { likes: 0, views: 0 },
-        viewer: { liked: !!postLiked.get(Number(r.id)) },
-      })),
-    ]
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, pageSize);
+        title: row.title || cleanText(row.content, 40),
+        summary: cleanText(row.content, 90),
+        images: parseJsonImageArray(row.images, 4).map((k) => assetUrl(String(k))).filter(Boolean),
+        clubAvatar: row.club_avatar ? assetUrl(row.club_avatar) : null,
+        clubId: row.club_id,
+        clubName: row.club_name,
+        clubCategory: row.club_category || null,
+        createdAt: row.created_at,
+        stats: postStats.get(Number(row.id)) || { likes: 0, views: 0 },
+        viewer: { liked: !!postLiked.get(Number(row.id)) },
+      };
+    });
 
-    res.json({ status: 0, data: { list: items, page, pageSize } });
+    res.json({ status: 0, data: { list: items, page, pageSize, hasMore: merged.length > offset + pageSize } });
   } catch (e) {
     next(e);
   }
@@ -1302,7 +1379,9 @@ router.get('/list', async (req, res, next) => {
     const rows = await query(
       `
       SELECT c.*,
-        (SELECT COUNT(*) FROM club_follows f WHERE f.club_id = c.id) AS followers
+        (SELECT COUNT(*) FROM club_follows f WHERE f.club_id = c.id) AS followers,
+        (SELECT MAX(a.created_at) FROM club_activities a WHERE a.club_id = c.id) AS last_activity_created_at,
+        (SELECT MAX(p.created_at) FROM club_posts p WHERE p.club_id = c.id) AS last_post_created_at
       FROM clubs c
       ${whereSql}
       ORDER BY followers DESC, c.id DESC
@@ -1332,6 +1411,7 @@ router.get('/list', async (req, res, next) => {
           avatar: r.avatar ? assetUrl(r.avatar) : null,
           description: r.description || '',
           followers: Number(r.followers || 0),
+          lastActiveAt: latestOf(r.last_activity_created_at, r.last_post_created_at),
           viewer: { following: !!followingMap.get(Number(r.id)) },
         })),
         page,
@@ -1574,6 +1654,17 @@ router.get('/activities/:id/registration-status', authenticateToken, async (req,
       return res.status(404).json({ status: -1, message: '活动不存在' });
     }
     const registration = await getActivityRegistrationMap([activityId], userId);
+    // 迁移 090 之前没有这张表：不给 reminding 字段，客户端就不显示开关
+    let reminding;
+    try {
+      const rows = await query(
+        'SELECT 1 AS ok FROM club_activity_reminders WHERE user_id = ? AND activity_id = ? LIMIT 1',
+        [userId, activityId]
+      );
+      reminding = !!rows?.[0];
+    } catch (error) {
+      if (error.code !== 'ER_NO_SUCH_TABLE') throw error;
+    }
     return res.json({
       status: 0,
       data: {
@@ -1581,8 +1672,42 @@ router.get('/activities/:id/registration-status', authenticateToken, async (req,
         registered: !!registration.viewer.get(activityId),
         count: registration.counts.get(activityId) || 0,
         deadline: actRows[0].end_time || null,
+        ...(reminding === undefined ? {} : { reminding }),
       },
     });
+  } catch (e) {
+    return next(e);
+  }
+});
+
+// 「提醒我」：报名截止前 24 小时推送一次（#225），默认关闭
+router.put('/activities/:id/reminder', authenticateToken, async (req, res, next) => {
+  try {
+    const activityId = toInt(req.params.id, 0);
+    if (!activityId) return res.status(400).json({ status: -1, message: '参数错误' });
+    const rows = await query('SELECT id, end_time FROM club_activities WHERE id = ? LIMIT 1', [activityId]);
+    if (!rows?.[0]) return res.status(404).json({ status: -1, message: '活动不存在' });
+    const deadline = rows[0].end_time ? new Date(rows[0].end_time).getTime() : NaN;
+    if (!(deadline - Date.now() > 24 * 60 * 60 * 1000)) {
+      return res.status(400).json({ status: -1, message: '距报名截止不足 24 小时，无法设置提醒' });
+    }
+    await query(
+      `INSERT INTO club_activity_reminders (user_id, activity_id) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE activity_id = VALUES(activity_id)`,
+      [req.user.id, activityId]
+    );
+    return res.json({ status: 0, data: { reminding: true } });
+  } catch (e) {
+    return next(e);
+  }
+});
+
+router.delete('/activities/:id/reminder', authenticateToken, async (req, res, next) => {
+  try {
+    const activityId = toInt(req.params.id, 0);
+    if (!activityId) return res.status(400).json({ status: -1, message: '参数错误' });
+    await query('DELETE FROM club_activity_reminders WHERE user_id = ? AND activity_id = ?', [req.user.id, activityId]);
+    return res.json({ status: 0, data: { reminding: false } });
   } catch (e) {
     return next(e);
   }
@@ -1794,7 +1919,7 @@ router.get('/activity/:id/comments', async (req, res, next) => {
   try {
     const id = toInt(req.params.id, 0);
     if (!id) return res.status(400).json({ status: -1, message: '参数错误' });
-    const list = await fetchClubCommentsTree('activity', id);
+    const list = userBlocks.filterComments(await fetchClubCommentsTree('activity', id), await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
     res.json({ status: 0, data: list });
   } catch (e) {
     next(e);
@@ -1906,7 +2031,7 @@ router.get('/post/:id/comments', async (req, res, next) => {
   try {
     const id = toInt(req.params.id, 0);
     if (!id) return res.status(400).json({ status: -1, message: '参数错误' });
-    const list = await fetchClubCommentsTree('post', id);
+    const list = userBlocks.filterComments(await fetchClubCommentsTree('post', id), await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
     res.json({ status: 0, data: list });
   } catch (e) {
     next(e);

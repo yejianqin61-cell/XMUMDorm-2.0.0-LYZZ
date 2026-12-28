@@ -36,7 +36,7 @@ import {
   useSchoolSessions,
   writeSchoolSession,
 } from '@/features/tools/schoolSession';
-import { SchoolSystemList } from '@/features/tools/SchoolSystemList';
+import { SchoolLoginRows } from '@/features/tools/SchoolLoginRows';
 import { SchoolSystemWebView } from '@/features/tools/SchoolSystemWebView';
 import { assertNotCredential } from '@/shared/storage';
 jest.mock('@/features/auth/session', () => ({ useSession: () => ({ handleAuthFailure: async () => ({ kind: 'unknown' }) }) }));
@@ -106,10 +106,9 @@ beforeEach(async () => {
 
 describe('TC-P1-14-1A · 文件齐备', () => {
   it('会话模块 / 列表页 / 两个路由都在', () => {
-    for (const file of ['schoolSession.ts', 'SchoolSystemList.tsx']) {
+    for (const file of ['schoolSession.ts', 'SchoolLoginRows.tsx']) {
       expect(fs.existsSync(path.join(TOOLS_DIR, file))).toBe(true);
     }
-    expect(fs.existsSync(path.join(APP_DIR, 'tools', 'school-systems.tsx'))).toBe(true);
     expect(fs.existsSync(path.join(APP_DIR, 'system', '[id].tsx'))).toBe(true);
   });
 });
@@ -232,38 +231,20 @@ describe('TC-P1-14-6A · 会话状态在页面上真的会变', () => {
   });
 });
 
-describe('TC-P1-14-7A · T-04 列表页（三张 D27 卡）', () => {
-  it('渲染三个系统、域名与"打开"；点打开 → 推 T-05', async () => {
-    const view = await renderApp(<SchoolSystemList testID="list" />);
-    await waitFor(() => expect(view.getByTestId('list-ac')).toBeTruthy());
-    expect(view.getByTestId('list-moodle')).toBeTruthy();
-    expect(view.getByTestId('list-checkin')).toBeTruthy();
-    expect(view.getByText('ac.xmu.edu.my')).toBeTruthy();
-
-    const user = require('@testing-library/react-native').userEvent.setup();
-    // 三张卡各有一个"打开"，所以按卡片的 testID 点，⛔ 不按文案点
-    await user.press(view.getByTestId('list-ac-open'));
-    expect(routerState.pushed[0]).toEqual({ pathname: '/system/[id]', params: { id: 'ac' } });
-  });
-
-  it('未登录时**没有**"清除会话"；已登录时才有', async () => {
-    await writeSchoolSession('ac', 'signedIn');
-    const view = await renderApp(<SchoolSystemList testID="list" />);
-    const { within } = require('@testing-library/react-native');
-    await waitFor(() => expect(within(view.getByTestId('list-ac')).getByText('已登录')).toBeTruthy());
-    expect(view.getByTestId('list-ac-clear')).toBeTruthy();
+describe('TC-P1-14-7A · 设置里的校方系统登录', () => {
+  it('三个系统各一行；未登录时**没有**"清除会话"', async () => {
+    const view = await renderApp(<SchoolLoginRows />);
+    for (const id of SCHOOL_SESSION_IDS) await waitFor(() => expect(view.getByTestId(`school-login-${id}`)).toBeTruthy());
+    expect(view.queryByTestId('school-login-ac-clear')).toBeNull();
   });
 
   it('清除会话 → 状态回到未登录', async () => {
     await writeSchoolSession('ac', 'signedIn');
-    const view = await renderApp(<SchoolSystemList testID="list" />);
-    await waitFor(() => expect(view.getByTestId('list-ac-clear')).toBeTruthy());
+    const view = await renderApp(<SchoolLoginRows />);
+    await waitFor(() => expect(view.getByTestId('school-login-ac-clear')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();
-    await user.press(view.getByTestId('list-ac-clear'));
-    const { within } = require('@testing-library/react-native');
-    await waitFor(() =>
-      expect(within(view.getByTestId('list-ac')).getByText('未登录')).toBeTruthy()
-    );
+    await user.press(view.getByTestId('school-login-ac-clear'));
+    await waitFor(() => expect(view.queryByTestId('school-login-ac-clear')).toBeNull());
     expect(await getItem(schoolSessionKey('ac'))).toBeNull();
   });
 });
@@ -309,26 +290,25 @@ describe('TC-P1-14-8A · T-05 宿主页：会话探测 + 读表工具栏', () =>
 });
 
 describe('TC-P1-14-9A · T-01 入口（§5-1：切片一律从首页进）', () => {
-  it('三个校方系统一键直达 + 一个"会话管理"入口', async () => {
+  it('三个校方系统一键直达；工具页不再有第二个"会话管理"入口', async () => {
     const view = await renderApp(<ToolsScreen />);
     await waitFor(() => expect(view.getByTestId('tools-school-actions')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('tools-school-actions-ac'));
     expect(routerState.pushed[0]).toEqual({ pathname: '/system/[id]', params: { id: 'ac' } });
-
-    await user.press(view.getByTestId('tools-school-sessions'));
-    expect(routerState.pushed[1]).toBe('/tools/school-systems');
+    expect(view.getByTestId('tools-school-actions-aska')).toBeTruthy();
+    expect(view.queryByTestId('tools-school-sessions')).toBeNull();
   });
 });
 
 describe('TC-P1-14-10A · 结构约束', () => {
   it('⛔ 去注释后 0 处中文字面量（文案走词条）', () => {
     const offenders: string[] = [];
-    for (const file of ['schoolSession.ts', 'SchoolSystemList.tsx']) {
+    for (const file of ['schoolSession.ts', 'SchoolLoginRows.tsx']) {
       const code = stripComments(readTools(file));
       if (/['"`][^'"`]*[\u4e00-\u9fff]/.test(code)) offenders.push(file);
     }
-    for (const file of ['system/[id].tsx', 'tools/school-systems.tsx', '(tabs)/tools.tsx']) {
+    for (const file of ['system/[id].tsx', '(tabs)/tools.tsx']) {
       const code = stripComments(readApp(file));
       if (/['"`][^'"`]*[\u4e00-\u9fff]/.test(code)) offenders.push(file);
     }
@@ -336,7 +316,7 @@ describe('TC-P1-14-10A · 结构约束', () => {
   });
 
   it('⛔ 0 处 hex / 数字字号 / 自造浮层', () => {
-    for (const file of ['schoolSession.ts', 'SchoolSystemList.tsx']) {
+    for (const file of ['schoolSession.ts', 'SchoolLoginRows.tsx']) {
       const src = readTools(file);
       expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
       expect(src).not.toMatch(/fontSize\s*:\s*[0-9]/);
@@ -348,7 +328,7 @@ describe('TC-P1-14-10A · 结构约束', () => {
     const files = fs.readdirSync(TOOLS_DIR);
     expect(files.some((f) => f.toLowerCase().includes('sessionbadge'))).toBe(false);
     // 三态徽标由 `D27` own
-    expect(readTools('SchoolSystemList.tsx')).toContain('SchoolSystemCard');
+    expect(readTools('SchoolLoginRows.tsx')).toContain('SESSION_STATE_SPEC');
   });
 
   it('⛔ 不新建第二套会话机制：状态类型复用 `D27` 导出的那一个', () => {

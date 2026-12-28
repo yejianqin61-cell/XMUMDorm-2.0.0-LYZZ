@@ -27,6 +27,8 @@ export type QuickAction = {
   label: string;
   /** 第 1 层 Lucide 组件（逐图标子路径导入，见 §16.2） */
   icon: IconComponent;
+  /** 字母牌（食堂区域）：给了就用它代替图标 */
+  glyph?: string;
   /** 未读/数量角标（`A08` 的口径） */
   badgeCount?: number;
   onPress: () => void;
@@ -39,12 +41,16 @@ export function quickActionColumns(count: number, variant: QuickActionVariant): 
   if (count <= 0) return 0;
   if (count <= 3) return count;
   if (count === 4) return 2;
+  // 5、6 个按 3 列排（4 列会留下一个孤零零的尾项，如食堂的 5 个区域）
+  if (count <= 6) return 3;
   return 4;
 }
 
 export type QuickActionGridProps = {
   actions: readonly QuickAction[];
   variant?: QuickActionVariant;
+  /** 覆盖按项数推出的列数 */
+  columns?: number;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -52,11 +58,12 @@ export type QuickActionGridProps = {
 export function QuickActionGrid({
   actions,
   variant = 'grid',
+  columns: fixedColumns,
   style,
   testID,
 }: QuickActionGridProps): React.ReactElement {
   const theme = useTheme();
-  const columns = quickActionColumns(actions.length, variant);
+  const columns = fixedColumns ?? quickActionColumns(actions.length, variant);
   if (columns === 0) return <View testID={testID} style={style} />;
 
   return (
@@ -78,7 +85,8 @@ export function QuickActionGrid({
           accessibilityLabel={action.label}
           accessibilityState={{ disabled: action.disabled === true }}
           style={{
-            flexBasis: `${100 / columns}%`,
+            // 扣掉列间 gap 的占位，否则 3 列 = 3×33.3% + 2 个 gap > 100% 会折成 2+1
+            flexBasis: `${columns === 1 ? 100 : 100 / columns - 3}%`,
             flexGrow: 1,
             // 网格项：图标 + 标题纵排；`list` 时横排（行式入口）
             flexDirection: variant === 'list' ? 'row' : 'column',
@@ -91,11 +99,17 @@ export function QuickActionGrid({
             backgroundColor: theme.color['bg-sunken'].value,
           }}
         >
-          <Icon
-            source={action.icon}
-            size={variant === 'list' ? 'body' : 'large'}
-            tint={action.disabled ? 'disabled' : 'brand'}
-          />
+          {action.glyph ? (
+            <Text role="headline" emphasis="strong" colorToken="text-brand" numberOfLines={1}>
+              {action.glyph}
+            </Text>
+          ) : (
+            <Icon
+              source={action.icon}
+              size={variant === 'list' ? 'body' : 'large'}
+              tint={action.disabled ? 'disabled' : 'brand'}
+            />
+          )}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}>
             <Text
               role="label"

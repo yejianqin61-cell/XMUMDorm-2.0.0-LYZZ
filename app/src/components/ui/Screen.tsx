@@ -15,6 +15,7 @@
  */
 
 import * as React from 'react';
+import { useRouter } from 'expo-router';
 import {
   Keyboard,
   ScrollView,
@@ -24,6 +25,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarScroll } from '@/features/navigation/tabBarState';
 
 import type { MessageKey } from '@/i18n';
 import { useTheme } from '@/design-system/theme';
@@ -50,6 +52,15 @@ export function useScreenInsets(): ResolvedInsets {
   return value;
 }
 
+/**
+ * 覆盖层的**可选**取用入口（S7）：在 `Screen` 内返回容器算好的 insets，
+ * 不在 `Screen` 内返回 `null` —— 覆盖层可据此退回纯主题间距，而不是整屏崩掉。
+ * ⚠️ 与 `useScreenInsets` 一样，**不得**用它绕开唯一容器去自己读原生 insets。
+ */
+export function useOptionalScreenInsets(): ResolvedInsets | null {
+  return React.useContext(ScreenInsetsContext);
+}
+
 /** 键盘高度（S6 的输入来源）。⛔ 不使用 `KeyboardAvoidingView` 的隐式行为，避免两端不一致 */
 function useKeyboardHeight(): number {
   const [height, setHeight] = React.useState(0);
@@ -69,6 +80,7 @@ function useKeyboardHeight(): number {
 export type ScreenProps = {
   /** 顶栏标题（一级 Tab 用格名） */
   titleKey?: MessageKey;
+  titleText?: string;
   topMode?: TopMode;
   bottomMode?: BottomMode;
   /** 顶栏是否显示旧信箱动作（默认不显示；消息格是唯一一级入口） */
@@ -113,8 +125,14 @@ export function resolveFooterBottomPadding(keyboardHeight: number, bottomInset: 
   return Number.isFinite(bottomInset) && bottomInset > 0 ? bottomInset : 0;
 }
 
+/** 测试环境或导航未就绪时没有路由可问，按"回不去"处理 */
+function canGoBack(router: ReturnType<typeof useRouter> | undefined): boolean {
+  try { return router?.canGoBack?.() === true; } catch { return false; }
+}
+
 export function Screen({
   titleKey,
+  titleText,
   topMode,
   bottomMode = 'none',
   showMailbox = false,
@@ -134,6 +152,10 @@ export function Screen({
   const { width } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight();
   const theme = useTheme();
+  const tabBar = useTabBarScroll();
+  // 不少用例只部分替身 expo-router；取不到就当没有上一页
+  const router = typeof useRouter === 'function' ? useRouter() : undefined;
+  const underTabBar = bottomMode === 'tabbar';
   const hasFooter = footer !== undefined && footer !== null;
   const hasHeader = header !== undefined && header !== null;
   // 「要顶栏」的两种来源：有标题（默认 TopBar）或有自定义头；显式 topMode 仍然优先
@@ -175,7 +197,7 @@ export function Screen({
     <ScreenInsetsContext.Provider value={resolved}>
       <View
         testID={testID}
-        style={[{ flex: 1, minHeight: 0, backgroundColor: theme.color['bg-canvas'].value }, style]}
+        style={[{ flex: 1, minHeight: 0, backgroundColor: theme.color['bg-canvas']['value'] }, style]}
       >
       {resolvedTopMode === 'topbar' && hasHeader ? (
         // 自定义头：背景同样铺到屏幕顶边，内容从真实 inset 之下开始（S1 / 17.2-1）
@@ -183,7 +205,7 @@ export function Screen({
           testID="screen-header"
           style={{
             paddingTop: resolved.headerPaddingTop,
-            backgroundColor: theme.color['bg-canvas'].value,
+            backgroundColor: theme.color['bg-canvas']['value'],
           }}
         >
           {header}
@@ -191,12 +213,18 @@ export function Screen({
       ) : resolvedTopMode === 'topbar' && titleKey ? (
         <TopBar
           titleKey={titleKey}
+          titleText={titleText}
           headerPaddingTop={resolved.headerPaddingTop}
           showMailbox={showMailbox}
           unreadCount={unreadCount}
           onMailboxPress={onMailboxPress}
           rightActions={topBarActions}
+          // 二级页统一给返回；一级 Tab（底栏页）没有上一页
+          onBack={bottomMode !== 'tabbar' && canGoBack(router) ? () => router?.back() : undefined}
         />
+      ) : resolvedTopMode === 'topbar' ? (
+        // 要顶栏却没给标题/自定义头：仍然要让出状态栏（否则内容直接画进状态栏）
+        <View testID="screen-top-inset" style={{ height: resolved.headerPaddingTop }} />
       ) : null}
       {topMode === 'overlay' && headerOverlay ? (
         // S7：覆盖层自己处理 insets —— 但**由本容器注入**，覆盖层不自己读（S2）
@@ -208,7 +236,9 @@ export function Screen({
             contentInsetAdjustmentBehavior="never"
             keyboardShouldPersistTaps="handled"
             style={{ flex: 1, minHeight: 0 }}
-            contentContainerStyle={{ flexGrow: 1 }}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: underTabBar ? tabBar.clearance : 0 }}
+            onScroll={underTabBar ? (event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y) : undefined}
+            scrollEventThrottle={16}
           >
             {content}
           </ScrollView>

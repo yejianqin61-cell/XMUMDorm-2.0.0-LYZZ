@@ -7,13 +7,14 @@
  *   S-1 树洞：删帖确认后**立刻消失**（服务端 profile 有 10s 缓存，⛔ 不等它过期）；
  *   S-4 状态键位：滚动位置与分页游标按 `(me, <tab>)` 存取（R2）。
  *
- * 依据：`docs/app/task/phase3-yps/y7/01-Me模块四Tab提升计划.md`（R-M3）。
+ * 依据：`docs/archive/app/task/phase3-yps/y7/01-Me模块四Tab提升计划.md`（R-M3）。
  */
 import * as React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, waitFor } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
 import { zh } from '@/i18n';
+import { emitPostRemoved } from '@/features/campus/postRemoved';
 import { MeContentPane } from '@/features/me/ContentPanes';
 import { secondaryTabStore } from '@/features/navigation/secondaryTabs';
 
@@ -23,14 +24,14 @@ jest.mock('expo-router', () => ({
 jest.mock('../../../shared/api/users', () => ({ getMe: jest.fn(), getProfile: jest.fn() }));
 jest.mock('../../../shared/api/posts', () => ({ deletePost: jest.fn() }));
 jest.mock('../../../shared/api/canteen', () => ({ getMyProductReviews: jest.fn() }));
-jest.mock('../../../shared/api/marketplace', () => ({ listMarketplaceMyItems: jest.fn() }));
+jest.mock('../../../shared/api/marketplace', () => ({ listMarketplaceMyItems: jest.fn(), listMarketplaceMyWants: jest.fn() }));
 jest.mock('../../../shared/api/errands', () => ({ listMyErrands: jest.fn() }));
 
 const api = {
   users: require('../../../shared/api/users') as { getMe: jest.Mock; getProfile: jest.Mock },
   posts: require('../../../shared/api/posts') as { deletePost: jest.Mock },
   canteen: require('../../../shared/api/canteen') as { getMyProductReviews: jest.Mock },
-  marketplace: require('../../../shared/api/marketplace') as { listMarketplaceMyItems: jest.Mock },
+  marketplace: require('../../../shared/api/marketplace') as { listMarketplaceMyItems: jest.Mock; listMarketplaceMyWants: jest.Mock },
   errands: require('../../../shared/api/errands') as { listMyErrands: jest.Mock },
 };
 
@@ -62,6 +63,7 @@ beforeEach(() => {
   api.users.getProfile.mockResolvedValue(PROFILE_PAYLOAD);
   api.posts.deletePost.mockResolvedValue({ status: 0 });
   api.marketplace.listMarketplaceMyItems.mockResolvedValue({ items: [], page: 1, hasMore: false });
+  api.marketplace.listMarketplaceMyWants.mockResolvedValue({ list: [], hasMore: false });
   api.errands.listMyErrands.mockResolvedValue({ items: [], page: 1, hasMore: false });
   api.canteen.getMyProductReviews.mockResolvedValue({ items: [], page: 1, hasMore: false });
   secondaryTabStore.clear();
@@ -69,17 +71,13 @@ beforeEach(() => {
 
 describe('P2C-07 「我的」四个内容分页', () => {
   describe('TC-P2C-07-1A · 树洞分页：取数与删帖', () => {
-    it('取数后渲染行；删帖确认后该行**立刻**消失', async () => {
+    it('行上没有删除按钮；整卡进详情；详情删掉后该行**立刻**消失', async () => {
       const view = await renderApp(<MeContentPane kind="posts" active />);
       await waitFor(() => expect(view.getByTestId('me-post-31')).toBeTruthy());
+      expect(view.queryByTestId('me-post-delete-31')).toBeNull();
 
-      fireEvent.press(view.getByTestId('me-post-delete-31'));
-      await waitFor(() => expect(view.getByText(zh['me.posts.delete.confirm'])).toBeTruthy());
-      fireEvent.press(view.getByText(zh['me.posts.delete.confirm']));
-
-      await waitFor(() => expect(api.posts.deletePost).toHaveBeenCalledWith(31));
-      // 本地先移除：⛔ 不等服务端那 10s 缓存
-      await waitFor(() => expect(view.queryByTestId('me-post-31')).toBeNull());
+      await act(async () => emitPostRemoved(31));
+      expect(view.queryByTestId('me-post-31')).toBeNull();
     });
 
     it('两步取数：先拿自己的 id，⛔ 不猜 id', async () => {
@@ -102,6 +100,25 @@ describe('P2C-07 「我的」四个内容分页', () => {
       const view = await renderApp(<MeContentPane kind="marketplace" active />);
       await waitFor(() => expect(api.marketplace.listMarketplaceMyItems).toHaveBeenCalled());
       expect(view.getByTestId('me-content-pane-marketplace')).toBeTruthy();
+    });
+  });
+
+  describe('TC-P2C-07-4A · 二手面板内切「我的想要」（阶段B-05）', () => {
+    it('切到想要才调用想要接口，且不改内容 Tab 集合', async () => {
+      const view = await renderApp(<MeContentPane kind="marketplace" active />);
+      await waitFor(() => expect(view.getByTestId('me-content-marketplace')).toBeTruthy());
+      expect(api.marketplace.listMarketplaceMyItems).toHaveBeenCalled();
+      expect(api.marketplace.listMarketplaceMyWants).not.toHaveBeenCalled();
+
+      await fireEvent.press(view.getByTestId('me-market-mode-wants'));
+      await waitFor(() =>
+        expect(api.marketplace.listMarketplaceMyWants).toHaveBeenCalledWith({ page: 1, pageSize: 20 })
+      );
+
+      await fireEvent.press(view.getByTestId('me-market-mode-items'));
+      await waitFor(() =>
+        expect(api.marketplace.listMarketplaceMyItems).toHaveBeenCalledTimes(2)
+      );
     });
   });
 

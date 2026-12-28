@@ -6,26 +6,48 @@
  *   S-1 页面：`MediaPicker` 的注入式选图（不注入时不可用）、离开确认、提交走 `PATCH`
  *   S-5 结构约束：`M-02` **不自己包 `Screen`**（`K01 Form` 已 own 唯一容器，宪法 17.1-S2）
  *
- * 依据：`docs/app/task/phase-2/P2C-06-M02资料编辑(补切).md`、`routes/users.js:297,351`。
+ * 依据：`docs/archive/app/task/phase-2/P2C-06-M02资料编辑(补切).md`、`routes/users.js:297,351`。
  */
 import * as fs from 'fs';
 import * as path from 'path';
 
 import * as React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SessionProvider } from '@/features/auth/session';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
 import { stripComments } from './helpers/sourceScan';
 import { zh } from '@/i18n';
 import { IMAGE_MAX_BYTES, MediaPicker, validatePickedImage } from '@/components/ui/MediaPicker';
-import { avatarUploadFile, EditProfileScreen, PROFILE_MAX_LENGTH, formValuesToProfileBody, profileToFormValues } from '@/features/me/EditProfileScreen';
+import { avatarUploadFile, EditProfileScreen, PROFILE_MAX_LENGTH, formValuesToProfileBody, gradeOptions, profileToFormValues, readAcademic, withAcademic } from '@/features/me/EditProfileScreen';
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
+  useNavigation: () => ({ dispatch: jest.fn() }),
 }));
-jest.mock('../../../shared/api/users', () => ({ getMe: jest.fn(), updateProfileInfo: jest.fn() }));
+jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: jest.fn() }));
+/** 资料取数自阶段2-03 起有会话门：这些用例只关心页面，直接给一个已登录会话 */
+jest.mock('@/features/auth/session', () => ({
+  SessionProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSession: () => ({
+    status: 'signedIn', identifier: 'tester', isSignedIn: true,
+    login: jest.fn(), register: jest.fn(), logout: jest.fn(), markExpired: jest.fn(), handleAuthFailure: jest.fn(),
+  }),
+}));
+jest.mock('../../../shared/api/users', () => ({
+  getMe: jest.fn(), updateProfileInfo: jest.fn(),
+  getAcademicColleges: jest.fn().mockResolvedValue([]), getAcademicProgrammes: jest.fn().mockResolvedValue([]),
+}));
 
 const api = require('../../../shared/api/users') as { getMe: jest.Mock; updateProfileInfo: jest.Mock };
+
+/** 页面自阶段2-03 起走「单一取数点」：需要会话与缓存 Provider（与真实根布局同口径） */
+const withProviders = (node: React.ReactElement): React.ReactElement => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
+    <SessionProvider>{node}</SessionProvider>
+  </QueryClientProvider>
+);
 
 const SRC_ROOT = path.resolve(__dirname, '..');
 const PROFILE = {
@@ -140,7 +162,7 @@ describe('P2C-06 M-02 资料编辑 / C20 MediaPicker', () => {
 
   describe('TC-P2C-06-4A · 页面：表单可填、提交走 PATCH、失败不跳转', () => {
     it('拉不到资料也不白屏；拉到后表单出现', async () => {
-      const view = await renderApp(<EditProfileScreen />);
+      const view = await renderApp(withProviders(<EditProfileScreen />));
       await waitFor(() => expect(view.getByTestId('me-edit-form')).toBeTruthy());
       expect(view.getByTestId('me-edit-form-nickname')).toBeTruthy();
       expect(view.getByTestId('me-edit-avatar')).toBeTruthy();
@@ -175,5 +197,20 @@ describe('P2C-06 M-02 资料编辑 / C20 MediaPicker', () => {
       expect(raw).toContain('依赖准入');
       expect(zh['me.edit.avatarUnavailable']).toBeTruthy();
     });
+  });
+});
+
+describe('学院 / 专业选择器', () => {
+  it('资料带目录身份时提交标识，不再带旧的文字字段', () => {
+    const value = readAcademic({ academicIdentity: { available: true }, collegeId: 'xmum-soc', programmeId: null });
+    expect(value).toEqual({ collegeId: 'xmum-soc', programmeId: '' });
+    expect(withAcademic({ nickname: 'a', college: '旧', major: '旧' }, value)).toEqual({ nickname: 'a', collegeId: 'xmum-soc', programmeId: null });
+    expect(withAcademic({ nickname: 'a', college: '旧', major: '旧' }, { collegeId: '', programmeId: '' })).toEqual({ nickname: 'a' });
+  });
+
+  it('老后端没有目录身份时保留文本框；年级保留老数据', () => {
+    expect(readAcademic({ college: '信息学院' })).toBeNull();
+    expect(withAcademic({ college: '信息学院' }, null)).toEqual({ college: '信息学院' });
+    expect(gradeOptions('大二', new Date('2026-12-24'))[0]).toEqual({ value: '大二', label: '大二' });
   });
 });

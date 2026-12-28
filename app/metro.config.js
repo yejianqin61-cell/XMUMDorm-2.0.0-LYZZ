@@ -31,7 +31,18 @@ config.resolver.extraNodeModules = {
   '@babel/runtime': path.resolve(projectRoot, 'node_modules', '@babel', 'runtime'),
 };
 
-module.exports = withUniwindConfig(config, {
+const uniwindConfig = withUniwindConfig(config, {
   cssEntryFile: './global.css',
   dtsFile: './src/uniwind.d.ts',
 });
+
+// Uniwind 把 `react-native` 换成自己的导出表，表里没有 `AssetRegistry`；expo-asset 要用它，
+// 缺了底栏图标字体就加载失败（`Cannot read property 'getAssetByID' of undefined`）。
+// 只让 expo-asset 绕过替换，其余引用照旧。升级 Uniwind 后若导出表已补齐，删掉这段。
+const uniwindResolve = uniwindConfig.resolver.resolveRequest;
+uniwindConfig.resolver.resolveRequest = (context, moduleName, platform) =>
+  moduleName === 'react-native' && context.originModulePath.includes(`${path.sep}expo-asset${path.sep}`)
+    ? context.resolveRequest(context, moduleName, platform)
+    : uniwindResolve(context, moduleName, platform);
+
+module.exports = uniwindConfig;

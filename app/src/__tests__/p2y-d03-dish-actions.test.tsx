@@ -1,14 +1,14 @@
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 import { renderApp } from './helpers/renderApp';
-import { DishActions } from '@/features/square/DishActions';
+import { DishActions, DishReviewButton } from '@/features/square/DishActions';
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn((target) => require('expo-router').__targets.push(target)) }), __targets: [] }));
 jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: 'signedIn', handleAuthFailure: async (error: unknown) => error ?? { kind: 'unknown' } }) }));
 jest.mock('../../../shared/api/canteen', () => ({ getProductFavoriteStatus: jest.fn(), addFavoriteProduct: jest.fn(), removeFavoriteProduct: jest.fn() }));
 const api = require('../../../shared/api/canteen') as Record<string, jest.Mock>;
 beforeEach(() => { jest.clearAllMocks(); api.getProductFavoriteStatus.mockResolvedValue({ favorited: false }); api.addFavoriteProduct.mockResolvedValue({ favorited: true }); api.removeFavoriteProduct.mockResolvedValue({ favorited: false }); require('expo-router').__targets.length = 0; });
 it('offers a single review entry with the product id', async () => {
-  const view = await renderApp(<DishActions productId={7} />);
+  const view = await renderApp(<DishReviewButton productId={7} />);
   await fireEvent.press(view.getByTestId('dish-review'));
   expect(require('expo-router').__targets).toContainEqual({ pathname: '/canteen/review/[id]', params: { id: '7' } });
 });

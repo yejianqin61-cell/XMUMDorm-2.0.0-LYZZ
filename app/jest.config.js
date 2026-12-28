@@ -17,12 +17,18 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/jest.lifecycle.setup.js'],
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts', '**/__tests__/**/*.test.tsx'],
+  // iOS 专用文件的用例走 jest.ios.config.js
+  testPathIgnorePatterns: ['/node_modules/', '\\.ios\\.test\\.tsx?$'],
   // ⚠️ P1-08：`@ronradtke/react-native-markdown-display` 的 `dist/` **带着未编译的 JSX**
   //    （Metro 会编，Jest 不会）→ 必须把它加进 preset 的**例外**名单，否则
   //    `SyntaxError: Unexpected token '<'`。⛔ 必须展开 preset 自己的正则，
   //    只追加一项；手写一份完整名单会随 preset 升级静默过期。
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@ronradtke/react-native-markdown-display|heroui-native|uniwind))',
+    // `@shopify/flash-list`（SDK 58 升到 2.3.2 后）同样必须跟着一起转译，否则报
+    // "Unexpected token 'export'"。⛔ 同样只追加这一项，其余沿用 preset。
+    // （原先为 `decode-uri-component` 追加的那一项已删：SDK 58 的上游不再依赖它，
+    //   该包已不在 app 依赖树里 —— 见 docs/engineering/依赖overrides维护清单.md）
+    '/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@ronradtke/react-native-markdown-display|heroui-native|uniwind|@shopify/flash-list))',
     '/node_modules/react-native-reanimated/plugin/',
     '/node_modules/@react-native/babel-preset/',
   ],

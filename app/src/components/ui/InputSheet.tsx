@@ -20,6 +20,7 @@ import { Pressable, TextInput, View, type StyleProp, type ViewStyle } from 'reac
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
 import X from 'lucide-react-native/icons/x';
 
+import { FONT_FAMILY } from '@/design-system/typography';
 import { useTheme } from '@/design-system/theme';
 import { useScreenInsets } from './Screen';
 import { counterLabel, counterState } from './TextArea';
@@ -30,6 +31,8 @@ export type InputSheetProps = {
   value: string;
   onChangeText?: (next: string) => void;
   placeholder?: string;
+  /** Accessible name independent of visible placeholder text. */
+  accessibilityLabel?: string;
   /** 发送键文案（动词开头，≤6 汉字） */
   sendLabel: string;
   onSend: () => void;
@@ -57,6 +60,7 @@ export function InputSheet({
   value,
   onChangeText,
   placeholder,
+  accessibilityLabel,
   sendLabel,
   onSend,
   maxLength,
@@ -134,12 +138,13 @@ export function InputSheet({
           multiline
           maxLength={maxLength}
           allowFontScaling
-          accessibilityLabel={placeholder}
+          accessibilityLabel={accessibilityLabel ?? placeholder}
           accessibilityState={{ disabled }}
           style={{
+            fontFamily: FONT_FAMILY,
             flex: 1,
             color: theme.color['text-primary'].value,
-            backgroundColor: theme.color['bg-sunken'].value,
+            backgroundColor: theme.color['bg-input'].value,
             borderRadius: theme.radius('radius_medium'),
             paddingHorizontal: theme.space('space_3'),
             paddingVertical: theme.space('space_2'),
@@ -162,7 +167,7 @@ export function InputSheet({
           <Text
             role="label"
             emphasis="strong"
-            colorToken={sendBlocked ? 'text-disabled' : 'text-brand'}
+            colorToken={sendBlocked ? 'text-muted' : 'text-brand'}
           >
             {sendLabel}
           </Text>

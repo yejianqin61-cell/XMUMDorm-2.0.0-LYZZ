@@ -2,7 +2,7 @@
  * TreeholeSearchBar —— 树洞搜索的**就地展开**（负责人 2026-10-18 裁决）
  *
  * 形态：
- * - 收起态 = 一个 48dp 的"搜索框外观"（图标 + 占位文案），点它**在本页展开**；
+ * - 收起态 = 不画；点广场右上角的搜索图标**在本页展开**；
  * - 展开态 = 真输入框（`C06 SearchField`）+ 取消；空查询时列出最近搜索；
  * - ⛔ 不再跳独立搜索页（旧实现是整行全宽文字按钮 + 另一个页面，违反所有者 A3）。
  *
@@ -23,7 +23,6 @@ export type TreeholeSearchBarProps = {
   value: string;
   onChangeText: (next: string) => void;
   expanded: boolean;
-  onExpand: () => void;
   onCancel: () => void;
   onSubmit?: () => void;
   placeholder: string;
@@ -41,7 +40,6 @@ export function TreeholeSearchBar({
   value,
   onChangeText,
   expanded,
-  onExpand,
   onCancel,
   onSubmit,
   placeholder,
@@ -53,35 +51,11 @@ export function TreeholeSearchBar({
   onPickHistory,
   onClearHistory,
   testID,
-}: TreeholeSearchBarProps): React.ReactElement {
+}: TreeholeSearchBarProps): React.ReactElement | null {
   const theme = useTheme();
 
-  if (!expanded) {
-    return (
-      <View style={{ paddingHorizontal: theme.space('space_4'), paddingVertical: theme.space('space_2') }}>
-        <Pressable
-          testID={testID ? `${testID}-toggle` : undefined}
-          onPress={onExpand}
-          accessibilityRole="search"
-          accessibilityLabel={placeholder}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.space('space_2'),
-            paddingHorizontal: theme.space('space_3'),
-            minHeight: theme.touchTarget,
-            backgroundColor: theme.color['bg-sunken'].value,
-            borderRadius: theme.radius('radius_full'),
-          }}
-        >
-          <Icon source={Search} size="body" tint="secondary" />
-          <Text role="body" colorToken="text-muted" numberOfLines={1}>
-            {placeholder}
-          </Text>
-        </Pressable>
-      </View>
-    );
-  }
+  // 收起时什么都不画：入口只有广场右上角的搜索图标（所有者 2026-12-24：功能入口唯一）
+  if (!expanded) return null;
 
   return (
     <View

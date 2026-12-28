@@ -92,9 +92,7 @@ describe('全站只能出现 xmumdorm666 这一个联系方式', () => {
   it('官方微信号出现在所有对外的联系落点', () => {
     const mustContain = [
       'frontend/src/pages/JoinUs.jsx',
-      'frontend/src/pages/PrivacyPolicy.jsx',
-      'frontend/src/pages/TermsOfService.jsx',
-      'public/privacy-policy.html',
+      'shared/constants/legalText.js',
     ];
     for (const file of mustContain) {
       const content = fs.readFileSync(path.resolve(ROOT, file), 'utf8');

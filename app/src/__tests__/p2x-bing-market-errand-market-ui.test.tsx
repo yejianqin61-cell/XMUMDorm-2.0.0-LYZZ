@@ -3,18 +3,19 @@ import {act,fireEvent,waitFor} from '@testing-library/react-native';
 import {renderApp} from './helpers/renderApp';
 import {within} from '@testing-library/react-native';
 import {MarketListScreen,MarketDetailScreen} from '@/features/marketplace/MarketScreens';
-import {listMarketplaceItems,getMarketplaceItemDetail,toggleMarketplaceWant} from '../../../shared/api/marketplace';
+import {listMarketplaceItems,getMarketplaceItemDetail,toggleMarketplaceWant,updateMarketplaceItemStatus} from '../../../shared/api/marketplace';
 import {getQueryClient} from '@/shared/queryClient';
 import type {ListScreenProps} from '@/components/ui/ListScreen';
 const mockPush=jest.fn();const mockSession={isSignedIn:true,handleAuthFailure:jest.fn()};let mockListProps:ListScreenProps<unknown>;
 jest.mock('expo-router',()=>({useRouter:()=>({push:mockPush,back:jest.fn(),replace:jest.fn(),canGoBack:()=>false})}));
 jest.mock('@/features/auth/session',()=>({useSession:()=>mockSession}));
-jest.mock('../../../shared/api/marketplace',()=>({listMarketplaceItems:jest.fn(),getMarketplaceItemDetail:jest.fn(),toggleMarketplaceWant:jest.fn()}));
+jest.mock('../../../shared/api/marketplace',()=>({listMarketplaceItems:jest.fn(),getMarketplaceItemDetail:jest.fn(),toggleMarketplaceWant:jest.fn(),updateMarketplaceItemStatus:jest.fn()}));
 jest.mock('@/components/ui/ListScreen',()=>{const actual=jest.requireActual('@/components/ui/ListScreen'),React=require('react');return {...actual,ListScreen:(p:ListScreenProps<unknown>)=>{mockListProps=p;return React.createElement(actual.ListScreen,{...p,onEndReached:()=>undefined});}};});
 const list=listMarketplaceItems as jest.Mock,detail=getMarketplaceItemDetail as jest.Mock,want=toggleMarketplaceWant as jest.Mock;
+const markSoldApi=updateMarketplaceItemStatus as jest.Mock;
 const row={id:1,title:'Book',description:'Used',price:12,status:'on_sale',category:'books',sellerName:'Alice'};
 const full={...row,sellerInfo:{name:'Seller'},viewer:{want:false},actions:{want:true},images:[],wants_count:2};
-beforeEach(()=>{getQueryClient().clear();jest.clearAllMocks();list.mockReset();detail.mockReset();want.mockReset();mockSession.isSignedIn=true;});
+beforeEach(()=>{getQueryClient().clear();jest.clearAllMocks();list.mockReset();detail.mockReset();want.mockReset();markSoldApi.mockReset();mockSession.isSignedIn=true;});
 afterEach(()=>getQueryClient().clear());
 it('列表到详情，并带修剪查询及价格筛选',async()=>{
  list.mockResolvedValue({list:[row],hasMore:false});const v=await renderApp(<MarketListScreen/>);
@@ -97,7 +98,7 @@ it('英文空态与详情404显示业务返回入口',async()=>{
 });
 it('商品详情首屏显示媒体和交易摘要',async()=>{
  detail.mockResolvedValue({...full,images:[{url:'https://example.com/book.jpg'}]});
- const v=await renderApp(<MarketDetailScreen itemId="1"/>);await waitFor(()=>expect(v.getByText('Seller')).toBeTruthy());
+ const v=await renderApp(<MarketDetailScreen itemId="1"/>);await waitFor(()=>expect(v.getAllByText('Seller').length).toBeGreaterThan(0));
  expect(v.getByTestId('market-media')).toBeTruthy();expect(v.getByTestId('market-detail-summary')).toBeTruthy();
  expect(v.getByText('RM 12.00')).toBeTruthy();expect(v.getByText('在售')).toBeTruthy();
 });
@@ -108,14 +109,15 @@ it('商品交易动作位于独立操作区',async()=>{
 });
 it('想要响应缺少计数时重读详情，不重复切换',async()=>{
  detail.mockResolvedValueOnce(full).mockResolvedValue({...full,viewer:{want:true},wants_count:3});want.mockResolvedValue({want:true});
- const v=await renderApp(<MarketDetailScreen itemId="1"/>);await waitFor(()=>expect(v.getByText('Seller')).toBeTruthy());
+ const v=await renderApp(<MarketDetailScreen itemId="1"/>);await waitFor(()=>expect(v.getAllByText('Seller').length).toBeGreaterThan(0));
  await fireEvent.press(v.getByTestId('market-want'));await waitFor(()=>expect(v.getByText('已想要 · 3')).toBeTruthy());
  expect(want).toHaveBeenCalledTimes(1);expect(detail).toHaveBeenCalledTimes(2);
 });
 it('游客想要只提示登录，不调用写接口',async()=>{
  mockSession.isSignedIn=false;detail.mockResolvedValue({...full,actions:{want:false}});
  const v=await renderApp(<MarketDetailScreen itemId="1"/>);await waitFor(()=>expect(v.getByTestId('market-want')).toBeTruthy());
- await fireEvent.press(v.getByTestId('market-want'));expect(v.getByText('登录后操作')).toBeTruthy();expect(want).not.toHaveBeenCalled();
+ await fireEvent.press(v.getByTestId('market-want'));// issue 160：先弹提示层说清原因
+ expect(v.getByText('登录后可以标记想要')).toBeTruthy();expect(v.getByTestId('login-sheet-login')).toBeTruthy();expect(want).not.toHaveBeenCalled();
 });
 it('切换分类后旧请求晚到不会覆盖新分类',async()=>{
  let finish:(x:unknown)=>void=()=>{};list.mockReturnValueOnce(new Promise(r=>{finish=r;})).mockResolvedValue({list:[{...row,id:2}],hasMore:false});
@@ -143,8 +145,32 @@ it('想要响应丢失后下一次操作先读权威状态，不能反向切换'
  await fireEvent.press(v.getByTestId('market-want'));await waitFor(()=>expect(v.getByText('已想要 · 3')).toBeTruthy());expect(want).toHaveBeenCalledTimes(1);
 });
 
-it('二手列表卸载时解绑查询缓存订阅',async()=>{
- const unsubscribe=jest.fn();
+it('卖家可标记已售：只发一次写请求并刷新为已售',async()=>{
+ detail.mockResolvedValueOnce({...full,viewer:{want:false,canEdit:true},actions:{want:true,markSold:true}})
+  .mockResolvedValue({...full,status:'sold',viewer:{want:false,canEdit:true},actions:{want:true,markSold:false}});
+ markSoldApi.mockResolvedValue({});
+ const v=await renderApp(<MarketDetailScreen itemId="1"/>);
+ await waitFor(()=>expect(v.getByTestId('market-mark-sold')).toBeTruthy());
+ await fireEvent.press(v.getByTestId('market-mark-sold'));
+ await waitFor(()=>expect(markSoldApi).toHaveBeenCalledWith(1,'sold'));
+ expect(markSoldApi).toHaveBeenCalledTimes(1);
+ await waitFor(()=>expect(v.getByText('已售')).toBeTruthy());
+});
+it('买家没有标记已售入口',async()=>{
+ detail.mockResolvedValue(full);
+ const v=await renderApp(<MarketDetailScreen itemId="1"/>);
+ await waitFor(()=>expect(v.getByTestId('market-want')).toBeTruthy());
+ expect(v.queryByTestId('market-mark-sold')).toBeNull();
+});
+it('卖家可从详情进入编辑；买家没有入口（阶段B-06）',async()=>{
+ detail.mockResolvedValue({...full,viewer:{want:false,canEdit:true}});
+ const v=await renderApp(<MarketDetailScreen itemId="1"/>);
+ await waitFor(()=>expect(v.getByTestId('market-edit')).toBeTruthy());
+ await fireEvent.press(v.getByTestId('market-edit'));
+ expect(mockPush).toHaveBeenCalledWith('/market/1/edit');
+});
+
+it('二手列表卸载时解绑查询缓存订阅',async()=>{ const unsubscribe=jest.fn();
  const subscribe=jest.spyOn(getQueryClient().getQueryCache(),'subscribe').mockReturnValue(unsubscribe);
  try{
   list.mockResolvedValue({list:[row],hasMore:false});

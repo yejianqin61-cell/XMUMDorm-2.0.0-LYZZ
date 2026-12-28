@@ -18,6 +18,7 @@ import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 
 import { useTheme } from '@/design-system/theme';
+import { useI18n, type MessageKey } from '@/i18n';
 import { Pressable } from './Pressable';
 import { Surface } from './Surface';
 import { Text } from './Text';
@@ -27,7 +28,7 @@ export type EntityCardDomain = 'post' | 'food' | 'review' | 'listing' | 'errand'
 /** `price` / `reward` 为 null 时**不下结论** */
 export function formatNullablePrice(value: number | null | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '暂无价格';
-  return `¥${value}`;
+  return `RM ${value}`;
 }
 
 /** 评分：null 走"暂无评分"，⛔ 不是 0 分 */
@@ -48,6 +49,12 @@ export const ENTITY_STATUS_LABEL: Record<string, string> = {
   open: '待接',
   taken: '已接',
   done: '已完成',
+};
+
+/** 界面上的状态文案跟随语言 */
+const STATUS_KEY: Record<string, MessageKey> = {
+  on_sale: 'screen.market.on_sale', sold: 'screen.market.sold',
+  open: 'screen.errand.open', taken: 'screen.errand.taken', done: 'screen.errand.done',
 };
 
 export type EntityCardProps = {
@@ -87,9 +94,9 @@ export type EntityCardProps = {
 export function entityMetrics(props: Pick<
   EntityCardProps,
   'domain' | 'price' | 'reward' | 'score' | 'reviewCount' | 'status'
->): readonly string[] {
+>, label: (status: string) => string = (value) => ENTITY_STATUS_LABEL[value] ?? value): readonly string[] {
   const { domain, price, reward, score, reviewCount, status } = props;
-  const statusLabel = status ? (ENTITY_STATUS_LABEL[status] ?? status) : null;
+  const statusLabel = status ? label(status) : null;
 
   switch (domain) {
     case 'food':
@@ -130,9 +137,13 @@ export function EntityCard({
 }: EntityCardProps): React.ReactElement {
   const theme = useTheme();
   const hasMedia = typeof mediaUri === 'string' && mediaUri.length > 0;
-  const metrics = injectedMetrics ?? entityMetrics({ domain, price, reward, score, reviewCount, status });
+  const { t } = useI18n();
+  const metrics = injectedMetrics ?? entityMetrics({ domain, price, reward, score, reviewCount, status },
+    (value) => (STATUS_KEY[value] ? t(STATUS_KEY[value]) : value));
   const isPost = domain === 'post';
   const isListing = domain === 'listing';
+  // 价格/报酬是这类卡片的第一信息：放大加粗并用品牌色（原先与状态同字号挤在一起）
+  const emphasizeFirst = isListing || domain === 'errand' || domain === 'food';
   const media = hasMedia ? (
     <Image
       source={{ uri: mediaUri }}
@@ -186,13 +197,15 @@ export function EntityCard({
               style={{
                 flexDirection: 'row',
                 flexWrap: 'wrap',
+                alignItems: 'baseline',
+                justifyContent: emphasizeFirst ? 'space-between' : 'flex-start',
                 gap: theme.space('space_2'),
                 marginTop: theme.space('space_1'),
               }}
             >
                 {metrics.map((metric, index) => (
                 // 指标串可能重复（如两条都是"暂无价格"）→ key 里带上位置
-                <Text key={`metric-${index}`} role={isListing && index === 0 ? 'body' : 'caption'} emphasis={isListing && index === 0 ? 'strong' : 'regular'} colorToken={isListing && index === 0 ? 'text-primary' : 'text-secondary'}>
+                <Text key={`metric-${index}`} role={emphasizeFirst && index === 0 ? 'headline' : 'caption'} emphasis={emphasizeFirst && index === 0 ? 'strong' : 'regular'} colorToken={emphasizeFirst && index === 0 ? 'text-brand' : 'text-secondary'}>
                   {metric}
                 </Text>
               ))}
@@ -200,7 +213,7 @@ export function EntityCard({
           ) : null}
         </View>
       </Pressable>
-      {isPost && postActions ? <View style={{ flexDirection: 'row', borderTopWidth: theme.borderWidth('border_width_hairline'), borderColor: theme.color['border-subtle'].value, paddingHorizontal: theme.space('space_3'), gap: theme.space('space_3') }}>{postActions}</View> : null}
+      {isPost && postActions ? <View style={{ flexDirection: 'row', paddingHorizontal: theme.space('space_3'), gap: theme.space('space_3') }}>{postActions}</View> : null}
     </Surface>
   );
 }

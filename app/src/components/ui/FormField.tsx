@@ -67,6 +67,8 @@ export type FormFieldDescriptor = {
   /** 标签（≤6 汉字，§3.6） */
   labelKey: MessageKey;
   placeholderKey?: MessageKey;
+  /** `textarea`：用大输入框 */
+  tall?: boolean;
   /** 帮助文案（`K03` 补的那一行） */
   helpKey?: MessageKey;
   required?: boolean;
@@ -78,7 +80,7 @@ export type FormFieldDescriptor = {
   /** `tags` 的枚举白名单（给了就是 `enum` 形态） */
   enumTags?: readonly string[];
   /** `custom` 的渲染函数 */
-  render?: (api: { value: unknown; onChange: (next: unknown) => void; disabled: boolean }) => React.ReactNode;
+  render?: (api: { value: unknown; onChange: (next: unknown) => void; disabled: boolean; errorText?: string }) => React.ReactNode;
   /** 自定义控件需要非字符串初始值时显式提供；默认仍按 kind 推导。 */
   initialValue?: unknown;
   /**
@@ -143,7 +145,7 @@ export function inputKindFor(kind: FormFieldKind): InputKind {
 export function createInitialValues(fields: readonly FormFieldDescriptor[]): FormValues {
   const values: FormValues = {};
   for (const field of fields) {
-    values[field.name] = field.initialValue ?? (
+    values[field.name] = field.initialValue ??
       field.kind === 'checkbox'
         ? false
         : field.kind === 'switch'
@@ -152,7 +154,7 @@ export function createInitialValues(fields: readonly FormFieldDescriptor[]): For
             ? []
             : field.kind === 'segmented' || field.kind === 'select'
               ? (field.source?.options[0]?.value ?? null)
-              : '');
+              : '';
   }
   return values;
 }
@@ -177,7 +179,7 @@ export type FormFieldProps = {
   /** 字段级错误（**已渲染成文案**；词条渲染在 `K01`） */
   errorText?: string;
   /** 字段注册：`K01` 提供，`K04` 用它把焦点移过来 */
-  onRegisterRef?: (name: string, ref: View | null) => void;
+  onRegisterRef?: (name: string, ref: React.ComponentRef<typeof View> | null) => void;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 };
@@ -227,6 +229,7 @@ export function FormField({
       control = (
         <TextArea
           testID={testID}
+          tall={field.tall}
           label={label}
           placeholder={placeholder}
           value={typeof value === 'string' ? value : ''}
@@ -319,7 +322,7 @@ export function FormField({
       );
       break;
     case 'custom':
-      control = field.render?.({ value, onChange: set, disabled }) ?? null;
+      control = field.render?.({ value, onChange: set, disabled, errorText }) ?? null;
       break;
     default:
       control = null;

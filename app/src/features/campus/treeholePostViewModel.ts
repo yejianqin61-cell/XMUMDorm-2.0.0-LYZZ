@@ -1,11 +1,7 @@
-import { normalizePostRepostSource } from '../../../../shared/constants/postAttribution';
-
 export type TreeholePostSource = {
   id: number;
   title?: string | null;
   content: string;
-  content_origin?: string | null;
-  repost_source?: string | null;
   created_at?: string;
   liked?: boolean;
   user_liked?: boolean;
@@ -13,7 +9,7 @@ export type TreeholePostSource = {
   comment_count?: number;
   author?: { id?: number; avatar?: string; nickname?: string; username?: string; level?: number; badge?: string } | null;
   tags?: readonly { id?: number; slug?: string; name_zh?: string; name_en?: string }[] | null;
-  images?: readonly { url?: string | null }[] | null;
+  images?: readonly { url?: string | null; thumb_url?: string | null }[] | null;
 };
 
 export type TreeholePostTag = {
@@ -27,8 +23,6 @@ export type TreeholePostViewModel = {
   readonly id: number;
   readonly title: string;
   readonly content: string;
-  readonly contentOrigin: 'original' | 'repost' | null;
-  readonly repostSource: string | null;
   readonly authorName: string | null;
   readonly authorId: number | null;
   readonly authorLevel: number | null;
@@ -39,6 +33,7 @@ export type TreeholePostViewModel = {
   readonly likeCount: number | null;
   readonly commentCount: number | null;
   readonly mediaUrls: readonly string[];
+  readonly mediaThumbs?: readonly (string | null)[];
   readonly tags: readonly TreeholePostTag[];
 };
 
@@ -78,15 +73,10 @@ function treeholeTags(value: TreeholePostSource['tags']): readonly TreeholePostT
 /** Maps a validated treehole API row to presentation-only, nullable-safe values. */
 export function toTreeholePostViewModel(post: TreeholePostSource): TreeholePostViewModel {
   const authorName = post.author?.nickname?.trim() || post.author?.username?.trim() || null;
-  const repostSource = normalizePostRepostSource(post.repost_source);
-  const contentOrigin = post.content_origin === 'original' ? 'original'
-    : post.content_origin === 'repost' && repostSource !== null ? 'repost' : null;
   return {
     id: post.id,
     title: post.title?.trim() || '',
     content: post.content,
-    contentOrigin,
-    repostSource: contentOrigin === 'repost' ? repostSource : null,
     authorName,
     authorId: positiveIdOrNull(post.author?.id),
     authorLevel: authorLevelOrNull(post.author?.level),
@@ -100,6 +90,8 @@ export function toTreeholePostViewModel(post: TreeholePostSource): TreeholePostV
       const url = urlOrNull(image?.url);
       return url ? [url] : [];
     }),
+    // 与 mediaUrls 一一对应：列表先用缩略图
+    mediaThumbs: (post.images ?? []).flatMap(image => (urlOrNull(image?.url) ? [urlOrNull(image?.thumb_url)] : [])),
     tags: treeholeTags(post.tags),
   };
 }

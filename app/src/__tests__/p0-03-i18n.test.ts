@@ -115,6 +115,7 @@ describe('P0-03 双语词条层与错误文案', () => {
       'offline',
       'unreachable',
       'timeout',
+      'certificate',
       'validation',
       'permission',
       'content',
@@ -122,7 +123,7 @@ describe('P0-03 双语词条层与错误文案', () => {
       'unknown',
     ];
     const ZH_VERB = /^(打开|连上|稍后|修改|切换|刷新|返回|重试)/;
-    const EN_VERB = /^(Turn|Join|Retry|Edit|Switch|Refresh|Go)/;
+    const EN_VERB = /^(Turn|Join|Retry|Edit|Switch|Refresh|Go|Open)/;
 
     it.each(KINDS)('%s：三要素齐全且 fix 动词开头', (kind) => {
       const copy = toErrorCopy({ kind, target: '二手标题' }, (k, p) => translate('zh', k, p));
@@ -236,7 +237,19 @@ describe('P0-03 双语词条层与错误文案', () => {
       }
       // key 命名空间必须收敛在已知前缀里，防止出现无归属的散 key
       const knownPrefixes = [
-        'tab.',
+        'news.',
+        'wish.',
+        'push.',
+      'info.',
+      'calendar.',
+      'offline.',
+      'contribute.',
+      'users.',
+      'date.',
+      'topics.',
+      'diary.',
+      'malay.',
+      'tab.',
         'topbar.',
         'a11y.',
         'publish.',
@@ -257,6 +270,16 @@ describe('P0-03 双语词条层与错误文案', () => {
         'mailbox.',
         // 我的 / 仪表盘（P2C-03 起由甲引入）
         'me.',
+        // 万能墙两卡信息流（阶段 1，2026-11-02 由丙引入）：示例标识、类型标签、招募结构化字段
+        'wall.',
+        // 帖子 / 评论 / 点评 AI 翻译（2026-11-16 由 wx 引入，任务管理表 #17）
+        'translate.',
+        // 校园商城（issue 236）
+        'shop.',
+        // 远端推送（issue 224）
+        'push.',
+        // 首次启动引导（issue 162）
+        'onboarding.',
       ];
       const stray = Object.keys(zh).filter((k) => !knownPrefixes.some((p) => k.startsWith(p)));
       expect(stray).toEqual([]);

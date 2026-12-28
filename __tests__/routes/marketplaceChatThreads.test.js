@@ -1,7 +1,7 @@
 /**
  * P2B-02 · 跨商品私信会话列表（买家 + 卖家两侧合并）—— 后端集成用例
  *
- * 依据：`docs/app/task/phase-2/P2B-02-后端跨商品会话列表接口.md`
+ * 依据：`docs/archive/app/task/phase-2/P2B-02-后端跨商品会话列表接口.md`
  *      · 缺口 G1（原状：唯一的线程列表是 per-item 且仅卖家）
  *      · `migrations/029_marketplace_chat.sql:13-14` 的两个索引已就位 → **无迁移**
  *
@@ -10,6 +10,14 @@
 const express = require('express');
 const supertest = require('supertest');
 
+// 屏蔽过滤（#210）另有专门用例；这里按「谁也没屏蔽谁」处理，不占用 query 的调用序列
+jest.mock('../../services/userBlocks', () => ({
+  ...jest.requireActual('../../services/userBlocks'),
+  blockedIds: async () => [],
+  blockedEitherIds: async () => [],
+  hasBlocked: async () => false,
+  blockedEitherWay: async () => false,
+}));
 jest.mock('../../database', () => ({ query: jest.fn() }));
 jest.mock('../../services/termsAcceptance', () => ({ requireCurrentTerms: (_req, _res, next) => next() }));
 jest.mock('../../middleware/auth', () => (req, _res, next) => {
@@ -110,7 +118,7 @@ describe('P2B-02 跨商品私信会话列表', () => {
 
     await supertest(app()).get('/api/marketplace/chat/threads');
 
-    expect(lastSql()).toMatch(/WHERE\s+t\.seller_user_id\s*=\s*\?\s*OR\s+t\.buyer_user_id\s*=\s*\?/);
+    expect(lastSql()).toMatch(/WHERE\s+\(t\.seller_user_id\s*=\s*\?\s*OR\s+t\.buyer_user_id\s*=\s*\?\)/);
     expect(lastParams()).toEqual([7, 7, 7, 7]);
   });
 
@@ -118,13 +126,13 @@ describe('P2B-02 跨商品私信会话列表', () => {
     query.mockResolvedValue([]);
 
     await supertest(app()).get('/api/marketplace/chat/threads?limit=999');
-    expect(lastSql()).toMatch(/LIMIT 100$/);
+    expect(lastSql()).toMatch(/LIMIT 101$/);
 
     await supertest(app()).get('/api/marketplace/chat/threads?limit=abc');
-    expect(lastSql()).toMatch(/LIMIT 50$/);
+    expect(lastSql()).toMatch(/LIMIT 51$/);
 
     await supertest(app()).get('/api/marketplace/chat/threads?limit=3');
-    expect(lastSql()).toMatch(/LIMIT 3$/);
+    expect(lastSql()).toMatch(/LIMIT 4$/);
   });
 
   it('6A · 数据库报错 → 500 且不泄露内部信息', async () => {
@@ -136,5 +144,45 @@ describe('P2B-02 跨商品私信会话列表', () => {
     expect(res.status).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain('ER_NO_SUCH_TABLE');
     warn.mockRestore();
+  });
+
+  it('7A · 会话列表支持复合游标，兼容旧 limit 调用', async () => {
+    const cursor = Buffer.from(JSON.stringify({ lastMessageAt: '2026-10-06 10:00:00', id: 11 })).toString('base64url');
+    query.mockResolvedValueOnce([thread({ id: 10, last_message_at: '2026-10-06 09:00:00' })]);
+
+    const res = await supertest(app()).get(`/api/marketplace/chat/threads?limit=1&cursor=${cursor}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ hasMore: false, nextCursor: null });
+    expect(query.mock.calls[0][0]).toContain('t.last_message_at < ? OR (t.last_message_at = ? AND t.id < ?) OR t.last_message_at IS NULL');
+    expect(query.mock.calls[0][1]).toEqual([7, 7, 7, 7, '2026-10-06 10:00:00', '2026-10-06 10:00:00', 11]);
+  });
+
+  it('7B · 空时间游标合法，并只继续空时间行', async () => {
+    const cursor = Buffer.from(JSON.stringify({ lastMessageAt: null, id: 11 })).toString('base64url');
+    query.mockResolvedValueOnce([thread({ id: 10, last_message_at: null })]);
+
+    const res = await supertest(app()).get(`/api/marketplace/chat/threads?limit=1&cursor=${cursor}`);
+
+    expect(res.status).toBe(200);
+    expect(query.mock.calls[0][0]).toContain('t.last_message_at IS NULL AND t.id < ?');
+    expect(query.mock.calls[0][1]).toEqual([7, 7, 7, 7, 11]);
+  });
+
+  it('8A · 非法会话游标返回 400，不访问数据库', async () => {
+    const res = await supertest(app()).get('/api/marketplace/chat/threads?cursor=bad');
+    expect(res.status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('9A · 卖家单商品咨询列表保留当前 200 条上限', async () => {
+    query
+      .mockResolvedValueOnce([{ id: 5, title: '二手键盘', seller_user_id: 7 }])
+      .mockResolvedValueOnce([]);
+
+    const res = await supertest(app()).get('/api/marketplace/items/5/chat/threads');
+
+    expect(res.status).toBe(200);
+    expect(query.mock.calls[1][0]).toMatch(/LIMIT 200/);
   });
 });

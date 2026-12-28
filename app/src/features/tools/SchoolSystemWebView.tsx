@@ -1,7 +1,7 @@
 /**
  * 校方系统内嵌容器（R3 的落地）
  *
- * **R3 已核实的四条**（`react-native-webview@13.16.1`，Expo SDK 57 钉版）：
+ * **R3 已核实的四条**（对 `react-native-webview@13.16.1` / SDK 57 核实；v1.6 升级后实际为 `14.0.1`，**四条结论须对 14.0.1 复核**）：
  *   1. **会话默认就是持久的**：iOS `defaultDataStore`（只要不开无痕模式）/ Android 的 cookie 单例是进程级
  *      → 但 ⚠️ 两个开关会**静默摧毁**会话：
  *        · 无痕模式（Android 上还会 `removeAllCookies` + `clearCache`，**不可逆**）→ ⛔ 本文件不启用它
@@ -20,24 +20,39 @@
  */
 
 import * as React from 'react';
-import { View } from 'react-native';
-import WebView, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
+import { Linking, StyleSheet, View } from 'react-native';
+import WebViewComponent, { type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import { useTheme } from '@/design-system/theme';
+import { useI18n } from '@/i18n';
 import { useScreenInsets } from '@/components/ui/Screen';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { classifyWebViewError } from './webViewError';
 import { buildInsetBootstrapScript, buildScheduleScrapeScript, buildSessionProbeScript,
-  parseWebViewMessage } from './injectedScripts';
+  buildViewportScript, parseWebViewMessage } from './injectedScripts';
+import { newWindowAction } from './schoolNavigation';
+import { Text } from '@/components/ui/Text';
 import type { SchoolSystem } from './schoolSystems';
 import { buildMoodleReadScript, isMoodleOrigin, parseMoodleBridgeMessage,
   type MoodleReadRequest, type MoodleBridgeResult } from './moodle/bridge';
 import type { MoodleStateResponse } from './moodle/contract';
 import { beginMoodleCourseSync, clearMoodleCache, moodleCacheGeneration, writeMoodleCache,
   confirmMoodleSchoolIdentity, confirmedMoodleSchoolIdentity, prepareMoodlePage,
-  closeMoodleCache, subscribeMoodleInvalidation } from './moodle/cache';
+  closeMoodleCache, subscribeMoodleInvalidation, suspendMoodleCache } from './moodle/cache';
 import { buildMoodleIdentityProbeScript, parseMoodleIdentityMessage, type MoodleIdentityResult } from './moodle/identity';
 import { authorizeMoodleDetail, buildMoodleDetailReadScript, parseMoodleDetailMessage,
   type MoodleDetailRequest, type MoodleDetailResult } from './moodle/detail';
 
+/**
+ * ⛔ react-native-webview@14.0.1 的 `index.d.ts` 把默认泛型写成 `P = undefined`，
+ * 于是 `WebViewProps & P` 塌成 `never`，JSX 上每个 prop 都报错（库的类型声明缺陷，
+ * npm 上最新版仍是 14.0.1，没有修复补丁）。
+ * 这里用**实例化表达式**把 P 固定成 `object`，props 恢复成 `WebViewProps`；
+ * 运行时用的还是同一个组件，行为不变。
+ */
+const WebView = WebViewComponent<object>;
+
 export type SchoolSystemWebViewHandle = {
+  reload?: () => void;
   readSchedule: () => void;
   probeSession: () => void;
   readMoodle: (request: MoodleReadRequest) => string | null;
@@ -53,6 +68,7 @@ export type SchoolSystemWebViewProps = {
   onMoodleResponse?: (response: MoodleBridgeResult, generation: number) => void;
   onMoodleIdentity?: (identity: MoodleIdentityResult) => void;
   onMoodleDetail?: (detail: MoodleDetailResult, generation: number) => void;
+  onMoodleLoadFailureChange?: (failed: boolean) => void;
   /** Opt-in workspace mode; only a fresh confirmed identity can preserve on close. */
   preserveSnapshotOnClose?: boolean;
   onSessionProbe?: (probe: { hasPasswordField: boolean }) => void;
@@ -70,8 +86,9 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
     const { system, scrapeSchedule = false, preserveSnapshotOnClose = false, testID } = props;
     const callbacks = React.useRef(props); callbacks.current = props;
     const theme = useTheme();
+    const { t } = useI18n();
     const { insets } = useScreenInsets();
-    const webRef = React.useRef<WebView>(null);
+    const webRef = React.useRef<InstanceType<typeof WebView>>(null);
     const currentUrl = React.useRef<string | null>(null);
     const sequence = React.useRef(0);
     const initialPage = React.useRef(true);
@@ -89,8 +106,8 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
     }, []);
     const invalidateMoodleData = React.useCallback(() => {
       cancelMoodleReads(); identity.current = null; discovered.current.clear(); initialPage.current = false;
-      if (system.id === 'moodle') clearMoodleCache();
-    }, [cancelMoodleReads, system.id]);
+      if (system.id === 'moodle') { if (preserveSnapshotOnClose) suspendMoodleCache(); else clearMoodleCache(); }
+    }, [cancelMoodleReads, system.id, preserveSnapshotOnClose]);
     React.useEffect(() => {
       currentUrl.current = null; initialPage.current = true;
       if (system.id === 'moodle') {
@@ -101,8 +118,11 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
       });
       return () => {
         unsubscribe(); cancelMoodleReads();
-        if (system.id === 'moodle') closeMoodleCache(preserveSnapshotOnClose
-          && identity.current?.userId === confirmedMoodleSchoolIdentity());
+        // 没连上学校就关掉：磁盘里上次的内容照样留着
+        if (system.id === 'moodle') {
+          const confirmed = identity.current !== null && identity.current.userId === confirmedMoodleSchoolIdentity();
+          if (preserveSnapshotOnClose && !confirmed) prepareMoodlePage(); else closeMoodleCache(preserveSnapshotOnClose);
+        }
         identity.current = null;
       };
     }, [system.id, preserveSnapshotOnClose, cancelMoodleReads]);
@@ -127,6 +147,7 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
     }, [system.id, invalidateMoodleData]);
 
     React.useImperativeHandle(ref, () => ({
+      reload: () => webRef.current?.reload(),
       readSchedule: () => { webRef.current?.injectJavaScript(scrapeScript); },
       probeSession: () => { webRef.current?.injectJavaScript(probeScript); },
       probeMoodleIdentity: probeIdentity,
@@ -234,10 +255,11 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
     }, [system.id, invalidateMoodleData]);
 
     const handleLoadEnd = React.useCallback(() => {
+      if (system.id === 'ac') webRef.current?.injectJavaScript(buildViewportScript());
       webRef.current?.injectJavaScript(probeScript);
       if (scrapeSchedule) webRef.current?.injectJavaScript(scrapeScript);
       if (callbacks.current.onMoodleIdentity) probeIdentity();
-    }, [scrapeSchedule, scrapeScript, probeScript, probeIdentity]);
+    }, [system.id, scrapeSchedule, scrapeScript, probeScript, probeIdentity]);
     const handleNavigation = React.useCallback((event: WebViewNavigation) => {
       if (event.loading || event.url !== currentUrl.current) {
         if (system.id === 'moodle' && preserveSnapshotOnClose && initialPage.current && isMoodleOrigin(event.url)) {
@@ -252,16 +274,45 @@ export const SchoolSystemWebView = React.forwardRef<SchoolSystemWebViewHandle, S
       }
     }, [system.id, preserveSnapshotOnClose, cancelMoodleReads, invalidateMoodleData, probeScript, probeIdentity]);
 
+    // 替代库自带的技术性错误页（宪法 10.4）；证书错的出路是系统浏览器（它有自己的根库），其余重试
+    const renderError = React.useCallback((domain: string | undefined, code: number, description: string) => {
+      const kind = classifyWebViewError({ domain, code, description });
+      // 库把错误视图排在原生 WebView 之后（同一容器），⛔ 不能用 flex:1 —— 会和底下 Chromium 的错误页平分高度
+      return <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', backgroundColor: theme.color['bg-canvas'].value }]}>
+        <ErrorState testID={`school-system-error-${kind}`} error={{ kind, target: t(system.titleKey) }}
+          onAction={() => {
+            if (kind === 'certificate') void Linking.openURL(system.startUrl);
+            else webRef.current?.reload();
+          }} />
+        {/* 校园网之外常见的就是这几类失败（issue 183）；证书错与网络位置无关 */}
+        {kind === 'certificate' ? null : (
+          <Text testID="school-network-hint" role="caption" colorToken="text-secondary" align="center">
+            {t('tools.system.network')}
+          </Text>
+        )}
+      </View>;
+    }, [theme, t, system.titleKey, system.startUrl]);
+
     return <View testID={testID} style={{ flex: 1, backgroundColor: theme.color['bg-canvas'].value }}>
       <WebView ref={webRef} source={{ uri: system.startUrl }} style={{ flex: 1, backgroundColor: 'transparent' }}
         sharedCookiesEnabled cacheEnabled thirdPartyCookiesEnabled domStorageEnabled javaScriptEnabled
         applicationNameForUserAgent="XMUMDorm/1.0" injectedJavaScriptBeforeContentLoaded={insetScript}
         injectedJavaScript={probeScript} onMessage={handleMessage} onLoadStart={() => {
+          if (system.id === 'moodle') callbacks.current.onMoodleLoadFailureChange?.(false);
           currentUrl.current = null;
           if (system.id === 'moodle' && preserveSnapshotOnClose && initialPage.current) {
             cancelMoodleReads(); identity.current = null; prepareMoodlePage();
           } else invalidateMoodleData();
+        }} onError={() => {
+          if (system.id === 'moodle') callbacks.current.onMoodleLoadFailureChange?.(true);
         }} onLoadEnd={handleLoadEnd} onNavigationStateChange={handleNavigation}
+        renderError={renderError}
+        onOpenWindow={(event) => {
+          const url = event.nativeEvent.targetUrl;
+          const action = newWindowAction(url);
+          if (action === 'same') webRef.current?.injectJavaScript(`window.location.href = ${JSON.stringify(url)}; true;`);
+          else if (action === 'external') void Linking.openURL(url);
+        }}
         allowsBackForwardNavigationGestures={false} />
     </View>;
   });

@@ -18,13 +18,24 @@ export const PROTECTED_ROUTE_PREFIXES: readonly string[] = [
   '/me',
   '/mailbox',
   '/publish',
-  '/publish-center',
+];
+
+const PUBLIC_ME_PATHS: readonly string[] = [
+  '/me',
+  '/me/settings',
+  '/me/legal',
+  '/me/legal/terms',
+  '/me/legal/privacy',
+  // 注销结果页在登出之后仍要留在原地；游客态由页面自己给登录入口
+  '/me/delete-account',
 ];
 
 /** 这个路径需要身份吗？ */
 export function routeRequiresAuth(pathname: string): boolean {
   // 登录页上的两份静态法务文档必须匿名可读；其余 /me 路径仍受保护。
-  if (pathname === '/me/legal/terms' || pathname === '/me/legal/privacy') return false;
+  // 「我的」是游客也要能进的一级 Tab：游客看到的是登录入口 + 设置 + 关于（不再先白屏再跳登录）。
+  // 其余 /me/* 子路径（资料编辑、私信）仍要身份。
+  if (PUBLIC_ME_PATHS.includes(pathname)) return false;
   return PROTECTED_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
@@ -37,6 +48,16 @@ export type GateAction =
   | 'allow'
   /** 送去登录页 */
   | 'toLogin';
+
+/** 原目标的地址：路径之外的查询参数一并带回（已经在路径里的动态段不重复） */
+export function returnTarget(pathname: string, params: Record<string, string | string[] | undefined>): string {
+  const segments = pathname.split('/').map((segment) => decodeURIComponent(segment));
+  const query = Object.entries(params).flatMap(([key, value]) =>
+    [value].flat().filter((item): item is string => typeof item === 'string' && !segments.includes(item))
+      .map((item) => `${encodeURIComponent(key)}=${encodeURIComponent(item)}`)
+  );
+  return query.length ? `${pathname}?${query.join('&')}` : pathname;
+}
 
 /** 门的动作（纯函数）：这是"不闪屏"的唯一判据处 */
 export function resolveGateAction(

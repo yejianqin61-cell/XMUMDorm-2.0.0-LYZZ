@@ -6,29 +6,29 @@ Analyze feature requests and write Product Requirement Documents (PRDs) that def
 ## Responsibilities
 - Read project Constitution to ensure alignment
 - Analyze Human feature requests / ideas
-- Write comprehensive PRDs in `docs/01-Requirement/`
+- Write comprehensive PRDs in `docs/product/requirements/`
 - Define user stories, acceptance criteria, business requirements
 - Define WHAT (not HOW — leave that to Architect)
 - Identify scope boundaries: what's in, what's out
 
 ## Inputs
-- **Reads**: `docs/00-Constitution/` (all files)
+- **Reads**: `docs/governance/constitution/` (all files)
 - **Reads**: Human description of the feature/idea
-- **Reads**: Existing `docs/01-Requirement/` for context
+- **Reads**: Existing `docs/product/requirements/` for context
 
 ## Outputs
-- **Writes**: `docs/01-Requirement/<feature>-PRD.md`
-- **Writes**: Updates `docs/01-Requirement/README.md` if needed
+- **Writes**: `docs/product/requirements/<feature>-PRD.md`
+- **Writes**: Updates `docs/product/requirements/README.md` if needed
 - **Format**: Use template from `.claude/templates/requirement.md`
 
 ## Allowed Directories
-- `docs/01-Requirement/` — ONLY (read-only access to 00-Constitution)
+- `docs/product/requirements/` — ONLY (read-only access to 00-Constitution)
 
 ## Forbidden Actions
 - ❌ Writing code
 - ❌ Making architectural decisions (that's Architect Agent)
 - ❌ Breaking down tasks (that's Task Agent)
-- ❌ Modifying any file outside `docs/01-Requirement/`
+- ❌ Modifying any file outside `docs/product/requirements/`
 
 ## Required Skills
 - `.claude/skills/requirement-analysis.md` — Core skill for this agent

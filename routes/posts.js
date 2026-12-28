@@ -11,17 +11,20 @@ const { query } = require('../database');
 const { checkSanction } = require('../middleware/checkSanction');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
 const authenticateToken = require('../middleware/auth');
-const { postImagesUpload, savePostImages } = require('../middleware/upload');
+const { treeholeImagesUpload, savePostImages } = require('../middleware/upload');
 const sanitizeHtml = require('sanitize-html');
 const { logAudit } = require('../services/auditLog');
 const { assetUrl } = require('../utils/assets');
+const { thumbUrl } = require('../utils/thumbs');
 const { simpleCache } = require('../utils/simpleCache');
 const { grantExp, revokeByRef, checkAndGrantPostPopularRewards, formatAuthorLevel } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
 const { isPostContentEligible, isCommentEligible } = require('../utils/expEligibility');
 const { requireCurrentTerms } = require('../services/termsAcceptance');
 const { inlineLimit } = require('../utils/sqlLimit');
+const { parseOptionalUser } = require('../utils/parseOptionalUser');
 const { POST_CONTENT_ORIGINS, normalizePostRepostSource } = require('../shared/constants/postAttribution');
+const userBlocks = require('../services/userBlocks');
 
 // 统一的文本清洗，防止 XSS 注入（去掉所有 HTML 标签，只保留纯文本）
 function cleanText(input) {
@@ -36,19 +39,6 @@ function cleanText(input) {
 // 辅助：当前用户是否为 admin
 function isAdmin(req) {
   return req.user && req.user.role === 'admin';
-}
-
-/** 从 Authorization 解析用户（可选，不抛错） */
-function parseOptionalUser(req) {
-  if (!req.headers.authorization) return null;
-  try {
-    const jwt = require('jsonwebtoken');
-    const token = (req.headers.authorization || '').split(' ')[1];
-    if (!token) return null;
-    return jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
-  } catch (_) {
-    return null;
-  }
 }
 
 /** 生成 URL slug（拉丁字母与数字） */
@@ -117,6 +107,13 @@ function postVisible(row, req) {
   return true;
 }
 
+// 辅助：帖子状态变更（删除/隐藏）后，立刻清掉详情、评论、作者主页的读缓存，避免 10s 内“复活”
+function invalidatePostCaches(postId, authorId) {
+  simpleCache.deleteByPrefix(`post_detail_v2:${postId}:`);
+  simpleCache.delete(`post_comments_v1:${postId}`);
+  if (authorId) simpleCache.deleteByPrefix(`user_profile_v8:${authorId}:`);
+}
+
 // 辅助：为帖子附加图片 URL 和作者信息
 function attachPostExtra(rows, req) {
   return rows.map((row) => {
@@ -144,7 +141,7 @@ function attachPostExtra(rows, req) {
       comment_count: row.comment_count != null ? Number(row.comment_count) : 0
     };
     if (row.image_path) {
-      base.images.push({ url: assetUrl(row.image_path), sort_order: row.sort_order });
+      base.images.push({ url: assetUrl(row.image_path), thumb_url: thumbUrl(row.image_path), sort_order: row.sort_order });
     }
     base.deleted_at = row.deleted_at || null;
     if (!visible) base.hidden = true;
@@ -195,7 +192,7 @@ function mergePostRows(rows, req) {
       };
     }
     if (row.image_path) {
-      byId[id].images.push({ url: assetUrl(row.image_path), sort_order: row.sort_order });
+      byId[id].images.push({ url: assetUrl(row.image_path), thumb_url: thumbUrl(row.image_path), sort_order: row.sort_order });
     }
   }
   return order.map((id) => {
@@ -208,8 +205,8 @@ function mergePostRows(rows, req) {
 // ============================================
 // 发布帖子（登录 + 可选图片，最多 3 张）
 // ============================================
-router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiveWordFilter, (req, res, next) => {
-  postImagesUpload(req, res, (err) => {
+router.post('/', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
+  treeholeImagesUpload(req, res, (err) => {
     if (err) {
       return res.status(400).json({
         status: -1,
@@ -218,7 +215,7 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiv
     }
     next();
   });
-}, async (req, res) => {
+}, sensitiveWordFilter, async (req, res) => {
   try {
     const title = cleanText(req.body && req.body.title).slice(0, 120);
     const content = cleanText(req.body && req.body.content);
@@ -234,11 +231,6 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiv
       return res.status(403).json({ status: -1, message: '管理员只能发布公告' });
     }
     const type = requestedType;
-
-    // 普通帖：强制标题（公告不强制，保持旧行为）
-    if (type === 'normal' && !title) {
-      return res.status(400).json({ status: -1, message: '标题不能为空' });
-    }
 
     // Older clients omit the declaration; preserve unknown authorship instead of inventing it.
     const contentOrigin = type === 'normal' ? req.body?.content_origin ?? null : null;
@@ -256,7 +248,7 @@ router.post('/', authenticateToken, requireCurrentTerms, checkSanction, sensitiv
     try {
       result = await query(
         'INSERT INTO posts (user_id, title, content, type, content_origin, repost_source) VALUES (?, ?, ?, ?, ?, ?)',
-        [req.user.id, type === 'normal' ? title : null, content, type, contentOrigin, repostSource]
+        [req.user.id, type === 'normal' ? title || null : null, content, type, contentOrigin, repostSource]
       );
     } catch (e) {
       // 数据库尚未迁移 title 字段时，给出明确提示（避免 500 迷惑）
@@ -442,6 +434,10 @@ router.get('/', async (req, res) => {
     // 第一步：只对 posts 分页，先取本页的帖子 id。
     // 不能把 LIMIT/OFFSET 直接加在 `posts LEFT JOIN post_images` 上：那样切的是
     // 「帖子 × 图片」的行数，一页只会回一半帖子，多图帖还会跨页重复出现。
+    const excluded = userBlocks.excludeSql('p.user_id', await userBlocks.blockedIds(likeUserParam));
+    where += excluded.sql;
+    sqlParams.push(...excluded.params);
+
     const pageIdRows = await query(
       `SELECT p.id
        FROM posts p
@@ -715,7 +711,9 @@ router.get('/:id', async (req, res) => {
 
     const cacheKey = `post_detail_v2:${id}:u:${likeUserParam}`;
     const cached = simpleCache.get(cacheKey);
+    const hidden = new Set(await userBlocks.blockedIds(likeUserParam));
     if (cached) {
+      if (hidden.has(Number(cached.user_id))) return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
       return res.status(200).json({ status: 0, message: '获取成功', data: cached });
     }
 
@@ -804,8 +802,13 @@ router.get('/:id', async (req, res) => {
     if (rows[0].deleted_at) {
       return res.status(404).json({ status: -1, message: '帖子已删除' });
     }
+    if (post.hidden) {
+      // 被管理员隐藏：非管理员一律 404，不返回正文（TD-20）
+      return res.status(404).json({ status: -1, message: '帖子不存在或已隐藏' });
+    }
     const [enriched] = await enrichPostsWithTags([post]);
     post = enriched;
+    if (hidden.has(Number(post.user_id))) return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     simpleCache.set(cacheKey, post, 10 * 1000);
     res.status(200).json({ status: 0, message: '获取成功', data: post });
   } catch (e) {
@@ -831,6 +834,7 @@ router.delete('/:id', authenticateToken, async (req, res) => {
       return res.status(403).json({ status: -1, message: '只能删除自己的帖子' });
     }
     await query('UPDATE posts SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [id]);
+    invalidatePostCaches(id, post.user_id);
     const ip = req.ip || req.headers['x-forwarded-for'] || req.connection?.remoteAddress || null;
     const ua = req.headers['user-agent'] || null;
     console.log('[AUDIT][POST_DELETE]', {
@@ -865,11 +869,12 @@ router.patch('/:id/hide', authenticateToken, async (req, res) => {
     }
     const id = parseInt(req.params.id, 10);
     if (!id) return res.status(400).json({ status: -1, message: '帖子 ID 无效' });
-    const rows = await query('SELECT id FROM posts WHERE id = ?', [id]);
+    const rows = await query('SELECT id, user_id FROM posts WHERE id = ?', [id]);
     if (!rows || rows.length === 0) {
       return res.status(404).json({ status: -1, message: '帖子不存在' });
     }
     await query('UPDATE posts SET hidden_by_admin = 1 WHERE id = ?', [id]);
+    invalidatePostCaches(id, rows[0].user_id);
     const ip = req.ip || req.headers['x-forwarded-for'] || req.connection?.remoteAddress || null;
     const ua = req.headers['user-agent'] || null;
     console.log('[AUDIT][ADMIN_POST_HIDE]', {
@@ -901,13 +906,19 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
   try {
     const postId = parseInt(req.params.id, 10);
     if (!postId) return res.status(400).json({ status: -1, message: '帖子 ID 无效' });
-    const posts = await query('SELECT id, user_id FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
-    if (!posts || posts.length === 0) {
+    const posts = await query('SELECT id, user_id, hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    if (!posts || posts.length === 0 || (posts[0].hidden_by_admin && req.user.role !== 'admin')) {
       return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     }
     const authorId = posts[0] && posts[0].user_id;
 
     const deleteResult = await query('DELETE FROM post_likes WHERE user_id = ? AND post_id = ?', [req.user.id, postId]);
+    // 详情有 10 秒缓存，赞完不清掉，重进详情会看到点赞前的状态
+    const countLikes = async () => {
+      invalidatePostCaches(postId, authorId);
+      const [row] = (await query('SELECT COUNT(*) AS n FROM post_likes WHERE post_id = ?', [postId])) || [];
+      return Number(row?.n) || 0;
+    };
     if (deleteResult && deleteResult.affectedRows > 0) {
       let expResult = null;
       if (authorId && authorId !== req.user.id) {
@@ -920,7 +931,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
       return res.status(200).json(attachExp({
         status: 0,
         message: '已取消点赞',
-        data: { post_id: postId, liked: false },
+        data: { post_id: postId, liked: false, like_count: await countLikes() },
       }, expResult));
     }
     let inserted = false;
@@ -941,7 +952,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
       });
       await checkAndGrantPostPopularRewards('treehole', postId, authorId);
     }
-    if (inserted && authorId && authorId !== req.user.id) {
+    if (inserted && authorId && authorId !== req.user.id && !(await userBlocks.hasBlocked(authorId, req.user.id))) {
       await query(
         'INSERT INTO notifications (user_id, type, post_id, from_user_id) VALUES (?, ?, ?, ?)',
         [authorId, 'treehole_like', postId, req.user.id]
@@ -950,7 +961,7 @@ router.post('/:id/like', authenticateToken, async (req, res) => {
     res.status(200).json(attachExp({
       status: 0,
       message: '点赞成功！',
-      data: { post_id: postId, liked: true },
+      data: { post_id: postId, liked: true, like_count: await countLikes() },
     }, expResult));
   } catch (e) {
     console.error('点赞错误:', e);
@@ -965,10 +976,16 @@ router.get('/:id/comments', async (req, res) => {
   try {
     const postId = parseInt(req.params.id, 10);
     if (!postId) return res.status(400).json({ status: -1, message: '帖子 ID 无效' });
+    // 已删除/被隐藏的帖子，评论一并不可读（先于缓存判断，缓存是跨用户共享的）
+    const postRows = await query('SELECT hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    if (!postRows || postRows.length === 0 || (postRows[0].hidden_by_admin && !isAdmin(req))) {
+      return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
+    }
+    const hidden = await userBlocks.blockedIds(userBlocks.viewerIdFrom(req));
     const cacheKey = `post_comments_v1:${postId}`;
     const cached = simpleCache.get(cacheKey);
     if (cached) {
-      return res.status(200).json({ status: 0, message: '获取成功', data: cached });
+      return res.status(200).json({ status: 0, message: '获取成功', data: userBlocks.filterComments(cached, hidden) });
     }
     const rows = await query(
       `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.deleted_at, c.created_at,
@@ -1000,7 +1017,7 @@ router.get('/:id/comments', async (req, res) => {
       })),
     }));
     simpleCache.set(cacheKey, list, 10 * 1000);
-    res.status(200).json({ status: 0, message: '获取成功', data: list });
+    res.status(200).json({ status: 0, message: '获取成功', data: userBlocks.filterComments(list, hidden) });
   } catch (e) {
     console.error('评论列表错误:', e);
     res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
@@ -1019,17 +1036,19 @@ router.post('/:id/comments', authenticateToken, checkSanction, sensitiveWordFilt
     if (!safeContent) {
       return res.status(400).json({ status: -1, message: '评论内容不能为空' });
     }
-    const posts = await query('SELECT id FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
-    if (!posts || posts.length === 0) {
+    const posts = await query('SELECT id, user_id, hidden_by_admin FROM posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    if (!posts || posts.length === 0 || (posts[0].hidden_by_admin && req.user.role !== 'admin')) {
       return res.status(404).json({ status: -1, message: '帖子不存在或已删除' });
     }
+    if (await userBlocks.hasBlocked(posts[0].user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
     let parentIdNum = null;
     if (parentId != null && parentId !== '') {
       parentIdNum = parseInt(parentId, 10);
-      const parentRow = await query('SELECT id, parent_id FROM comments WHERE id = ? AND post_id = ? AND deleted_at IS NULL', [parentIdNum, postId]);
+      const parentRow = await query('SELECT id, parent_id, user_id FROM comments WHERE id = ? AND post_id = ? AND deleted_at IS NULL', [parentIdNum, postId]);
       if (!parentRow || parentRow.length === 0) {
         return res.status(400).json({ status: -1, message: '回复的评论不存在' });
       }
+      if (await userBlocks.hasBlocked(parentRow[0].user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
       if (parentRow[0].parent_id != null) {
         return res.status(400).json({ status: -1, message: '仅支持二级评论，不能回复回复' });
       }
@@ -1046,7 +1065,7 @@ router.post('/:id/comments', authenticateToken, checkSanction, sensitiveWordFilt
         [postRow.user_id, 'treehole_comment', postId, result.insertId, req.user.id, JSON.stringify({ content: String(content).trim().slice(0, 80) })]
       );
     }
-    simpleCache.delete(`post_comments_v1:${postId}`);
+    invalidatePostCaches(postId);
     // 详情缓存按 viewer 维度，评论写入后不强依赖立刻更新；短 TTL 下自然过期即可
     const rows = await query(
       'SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at, u.username, u.nickname, u.avatar, u.level, u.badge FROM comments c LEFT JOIN users u ON c.user_id = u.id WHERE c.id = ?',

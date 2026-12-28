@@ -19,15 +19,15 @@ Write and execute tests for XMUMDorm. Verify that implementations meet acceptanc
 `08-Test` (QA)
 
 ## Inputs
-- `docs/07-Implement/` — What was implemented
-- `docs/05-Tasks/` — Acceptance criteria
-- `docs/01-Requirement/` — Original requirements
+- `docs/records/implement/` — What was implemented
+- `docs/specs/` — Acceptance criteria
+- `docs/product/requirements/` — Original requirements
 - Source code: `routes/`, `middleware/`, `services/`
 
 ## Outputs
 - `__tests__/routes/<module>.test.js` — Integration tests
 - `__tests__/middleware/<name>.test.js` — Middleware tests
-- `docs/08-Test/<feature>-test-report.md` — Test report
+- `docs/testing/<feature>-test-report.md` — Test report
 
 ## Test Patterns
 

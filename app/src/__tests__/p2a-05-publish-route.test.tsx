@@ -6,10 +6,10 @@
  *   S-1 端到端：填必填 → 提交 → 域 `submit` 被调用 → 按语义 replace 到详情；
  *   S-4：空态分支**不挂宿主**（一个请求都不发）。
  *
- * 依据：`docs/app/task/phase-2/P2A-05-路由接线与端到端证明.md`。
+ * 依据：`docs/archive/app/task/phase-2/P2A-05-路由接线与端到端证明.md`。
  */
 import * as React from 'react';
-import { userEvent, waitFor } from '@testing-library/react-native';
+import { act, userEvent, waitFor, within } from '@testing-library/react-native';
 
 import { renderApp } from './helpers/renderApp';
 import { zh } from '@/i18n';
@@ -132,6 +132,26 @@ describe('P2A-05 发布表单路由接线与端到端', () => {
     });
   });
 
+  it('发布中心的万能墙入口先选择自由帖，再进入现有编辑表单', async () => {
+    routerState.params = { type: 'wall' };
+    const view = await renderApp(withProviders(<PublishRoute />));
+    expect(view.queryByTestId('wall-write-screen')).toBeNull();
+    expect(view.getByTestId('publish-wall-recruit')).toBeDisabled();
+    expect(view.getByText('暂未开放')).toBeTruthy();
+    await userEvent.setup().press(view.getByTestId('publish-wall-free'));
+    expect(routerState.pushed).toEqual([{
+      pathname: '/publish/[type]',
+      params: { type: 'wall', postKind: 'free' },
+    }]);
+  });
+
+  it('选择自由帖后使用节点 B 的编辑表单', async () => {
+    routerState.params = { type: 'wall', postKind: 'free' };
+    const view = await renderApp(withProviders(<PublishRoute />));
+    expect(view.getByTestId('wall-write-screen')).toBeTruthy();
+    expect(view.queryByTestId('wall-post-kind-picker')).toBeNull();
+  });
+
   describe('TC-P2A-05-2A / 3A · 已注册但描述符未交 → 业务空态，且不发请求', () => {
     it('渲染"暂未开放"空态 + 可返回；⛔ 一个真源请求都不发', async () => {
       descriptors.getPublishDescriptor.mockReturnValue(undefined);
@@ -159,8 +179,10 @@ describe('P2A-05 发布表单路由接线与端到端', () => {
 
       const view = await renderApp(withProviders(<PublishRoute />));
 
-      expect(view.getByText(zh['secondary.confession'])).toBeTruthy();
-      expect(view.getByText(zh['secondary.wall'])).toBeTruthy();
+      // 与顶栏同名的分节不再重复画标题；其余分节照常
+      const content = within(view.getByTestId('screen-content'));
+      expect(view.getAllByText(zh['secondary.confession'])).toHaveLength(1);
+      expect(content.getByText(zh['secondary.wall'])).toBeTruthy();
 
       // 必填为空时不能提交（校验先拦下）
       await user.press(view.getByTestId('publish-form-confession-submit'));
@@ -195,6 +217,35 @@ describe('P2A-05 发布表单路由接线与端到端', () => {
       expect(view.getByText(zh['error.content.perceive'])).toBeTruthy();
       expect(routerState.replaced).toEqual([]);
       expect(routerState.backCount).toBe(0);
+    });
+
+    it('失败后输入仍在；提交中连点只发一次（阶段B-01）', async () => {
+      let finish: (() => void) | undefined;
+      const descriptor = makeDescriptor({
+        submit: jest.fn(
+          () =>
+            new Promise<void>((_resolve, reject) => {
+              finish = () => reject({ kind: 'content' });
+            })
+        ),
+      });
+      descriptors.getPublishDescriptor.mockReturnValue(descriptor);
+      const user = userEvent.setup();
+
+      const view = await renderApp(withProviders(<PublishRoute />));
+      await user.type(view.getByTestId('publish-form-confession-body'), '保留这句话');
+      await user.press(view.getByTestId('publish-form-confession-submit'));
+      await user.press(view.getByTestId('publish-form-confession-submit'));
+      expect(descriptor.submit).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        finish?.();
+      });
+      await waitFor(() =>
+        expect(view.getByTestId('publish-form-confession-summary')).toBeTruthy()
+      );
+      expect(view.getByTestId('publish-form-confession-body').props.value).toContain('保留这句话');
+      expect(routerState.replaced).toEqual([]);
     });
   });
 });

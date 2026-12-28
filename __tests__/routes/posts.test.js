@@ -14,6 +14,7 @@ jest.mock('../../middleware/checkSanction', () => ({
 jest.mock('../../middleware/sensitiveWordFilter', () => (_req, _res, next) => next());
 jest.mock('../../middleware/upload', () => ({
   postImagesUpload: (_req, _res, next) => next(),
+  treeholeImagesUpload: (_req, _res, next) => next(),
   savePostImages: jest.fn(),
 }));
 jest.mock('../../services/auditLog', () => ({
@@ -24,6 +25,7 @@ jest.mock('../../utils/simpleCache', () => ({
     get: jest.fn(),
     set: jest.fn(),
     delete: jest.fn(),
+    deleteByPrefix: jest.fn(),
     getOrSet: jest.fn(),
   },
 }));
@@ -244,7 +246,7 @@ describe('Posts Routes', () => {
       const res = await supertest(app()).post('/api/posts/44/like').send({});
 
       expect(res.status).toBe(200);
-      expect(res.body.data).toEqual({ post_id: 44, liked: false });
+      expect(res.body.data).toEqual({ post_id: 44, liked: false, like_count: 0 });
       expect(query).toHaveBeenCalledWith('DELETE FROM post_likes WHERE user_id = ? AND post_id = ?', [9, 44]);
       expect(revokeByRef).toHaveBeenCalledWith(9, {
         action: 'like',
@@ -252,6 +254,22 @@ describe('Posts Routes', () => {
         refId: 44,
       });
       expect(grantExp).not.toHaveBeenCalled();
+    });
+
+    it('点赞后清掉详情缓存并返回新的计数', async () => {
+      const { simpleCache } = require('../../utils/simpleCache');
+      simpleCache.set('post_detail_v2:77:u:9', { id: 77, user_liked: false }, 10000);
+      query.mockImplementation(async (sql) => {
+        if (sql.startsWith('SELECT id, user_id, hidden_by_admin')) return [{ id: 77, user_id: 9 }];
+        if (sql.startsWith('DELETE FROM post_likes')) return { affectedRows: 0 };
+        if (sql.startsWith('SELECT COUNT(*) AS n FROM post_likes')) return [{ n: 3 }];
+        return { insertId: 1 };
+      });
+
+      const res = await supertest(app()).post('/api/posts/77/like').send({});
+
+      expect(res.body.data).toEqual({ post_id: 77, liked: true, like_count: 3 });
+      expect(simpleCache.get('post_detail_v2:77:u:9')).toBeUndefined();
     });
 
     it('creates a like, grants exp, and notifies the author', async () => {
@@ -264,7 +282,7 @@ describe('Posts Routes', () => {
       const res = await supertest(app()).post('/api/posts/88/like').send({});
 
       expect(res.status).toBe(200);
-      expect(res.body.data).toEqual({ post_id: 88, liked: true });
+      expect(res.body.data).toEqual({ post_id: 88, liked: true, like_count: 0 });
       expect(query).toHaveBeenCalledWith('INSERT INTO post_likes (user_id, post_id) VALUES (?, ?)', [9, 88]);
       expect(grantExp).toHaveBeenCalledWith(9, {
         action: 'like',
@@ -287,7 +305,7 @@ describe('Posts Routes', () => {
       const res = await supertest(app()).post('/api/posts/66/like').send({});
 
       expect(res.status).toBe(200);
-      expect(res.body.data).toEqual({ post_id: 66, liked: true });
+      expect(res.body.data).toEqual({ post_id: 66, liked: true, like_count: 0 });
       expect(grantExp).not.toHaveBeenCalled();
       expect(checkAndGrantPostPopularRewards).not.toHaveBeenCalled();
       expect(query).not.toHaveBeenCalledWith(
@@ -383,8 +401,8 @@ describe('Posts Routes', () => {
       expect(res.status).toBe(200);
       expect(res.body.data.list).toHaveLength(1);
       expect(res.body.data.list[0].images).toEqual([
-        { url: 'https://cdn.test/posts/post_200_1.jpg', sort_order: 0 },
-        { url: 'https://cdn.test/posts/post_200_2.jpg', sort_order: 1 },
+        { url: 'https://cdn.test/posts/post_200_1.jpg', thumb_url: 'https://cdn.test/posts/thumbs/post_200_1.webp', sort_order: 0 },
+        { url: 'https://cdn.test/posts/post_200_2.jpg', thumb_url: 'https://cdn.test/posts/thumbs/post_200_2.webp', sort_order: 1 },
       ]);
     });
   });

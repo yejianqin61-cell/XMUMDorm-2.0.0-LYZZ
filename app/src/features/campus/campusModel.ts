@@ -5,20 +5,26 @@
  * ⛔ 不把后端的 snake_case 直接交给组件；⛔ 不显示被隐藏/删除的帖子。
  */
 
+import { toAppError } from '@/i18n/toAppError';
+import { isWallPosterStyle } from './wallPosterLayout';
+import type { WallPosterStyle } from './wallPosterTemplates';
 import type { AppError } from '@/i18n/errors';
 
 export type Post = {
   id: number;
   liked?: boolean;
   user_liked?: boolean;
+  favorited?: boolean;
   like_count?: number;
   comment_count?: number;
+  /** 万能墙专属：这条投稿是不是当前登录用户发的（后端 viewer_is_author，匿名域唯一身份信号） */
+  is_mine?: boolean;
   title?: string | null;
   content: string;
-  content_origin?: string | null;
-  repost_source?: string | null;
   created_at?: string;
   template_key?: string;
+  poster_style?: WallPosterStyle;
+  revision?: number;
   author?: {
     id?: number;
     avatar?: string;
@@ -63,28 +69,18 @@ export function asWall(value: unknown): Post {
     id: row.id,
     content: row.content,
     template_key: row.template_key,
+    ...(isWallPosterStyle(row.poster_style) ? { poster_style: row.poster_style } : {}),
+    revision: Number.isSafeInteger(row.revision) && (row.revision ?? -1) >= 0 ? row.revision : 0,
+    created_at: row.created_at,
     liked: row.liked,
     like_count: row.like_count,
+    favorited: row.favorited === true ? true : undefined,
     comment_count: row.comment_count,
+    is_mine: (value as { viewer_is_author?: unknown } | null)?.viewer_is_author === true ? true : undefined,
   };
 }
 
 /** 把任意失败映射成 AppError（文案由 i18n/errors 统一给出，⛔ 不外泄技术细节） */
 export function errorFor(failure: unknown): AppError {
-  if (failure && typeof failure === 'object') {
-    const e = failure as { kind?: AppError['kind']; status?: number; name?: string };
-    if (
-      e.kind &&
-      ['offline', 'unreachable', 'timeout', 'validation', 'permission', 'content', 'conflict', 'unknown'].includes(
-        e.kind
-      )
-    ) {
-      return { kind: e.kind };
-    }
-    if (e.status === 404) return { kind: 'content' };
-    if (e.status === 401 || e.status === 403) return { kind: 'permission' };
-    if (e.name === 'AbortError') return { kind: 'timeout' };
-    if (failure instanceof TypeError) return { kind: 'unreachable' };
-  }
-  return { kind: 'unknown' };
+  return toAppError(failure);
 }

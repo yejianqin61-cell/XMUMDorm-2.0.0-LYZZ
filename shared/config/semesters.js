@@ -39,6 +39,7 @@ export const SEMESTERS = [
 export const FALLBACK_TOTAL_WEEKS = 20;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const KL_OFFSET_MS = 8 * 60 * 60 * 1000;
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function pad2(n) {
@@ -90,22 +91,20 @@ export function addDaysYmd(ymd, days) {
  * @returns {{ ymd: string, dayOfWeek: number }} dayOfWeek: 1=周一 … 7=周日
  */
 export function kualaLumpurCalendarParts(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: KL_TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    weekday: 'short',
-  }).formatToParts(now);
-  const p = {};
-  for (const part of parts) {
-    if (part.type !== 'literal') p[part.type] = part.value;
-  }
-  const map = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+  const at = klWallClock(now);
   return {
-    ymd: `${p.year}-${p.month}-${p.day}`,
-    dayOfWeek: map[p.weekday] ?? null,
+    ymd: `${at.getUTCFullYear()}-${pad2(at.getUTCMonth() + 1)}-${pad2(at.getUTCDate())}`,
+    dayOfWeek: at.getUTCDay() || 7,
   };
+}
+
+/**
+ * 吉隆坡墙上时间：返回的 Date 要用 `getUTC*` 读。
+ * 马来西亚固定 UTC+8、没有夏令时，直接加偏移即可 —— ⛔ 不走 `Intl`：
+ * 手机上各家系统给出的星期/月份写法不一致，解析失败会让「今天」整个丢掉。
+ */
+export function klWallClock(now = new Date()) {
+  return new Date(now.getTime() + KL_OFFSET_MS);
 }
 
 /** 学期最后一天（第 weeks 周的最后一天） */

@@ -1,4 +1,4 @@
-const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 
 function normalizeBaseUrl(u) {
   if (!u) return '';
@@ -125,6 +125,11 @@ async function downloadBuffer({ key }) {
   return await streamToBuffer(out.Body);
 }
 
+async function deleteObject({ key }) {
+  const Bucket = requireEnv('OBJECT_STORAGE_BUCKET');
+  await client().send(new DeleteObjectCommand({ Bucket, Key: sanitizeKey(key) }));
+}
+
 function publicUrlForKey(key) {
   const base = normalizeBaseUrl(getEnv('PUBLIC_ASSET_BASE_URL'));
   if (!base) return null;
@@ -135,6 +140,7 @@ function publicUrlForKey(key) {
 module.exports = {
   uploadBuffer,
   downloadBuffer,
+  deleteObject,
   objectExists,
   headObject,
   publicUrlForKey,

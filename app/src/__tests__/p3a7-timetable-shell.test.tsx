@@ -1,7 +1,7 @@
 /**
  * P3A7 · 课表页面骨架（周次条 + 底部操作）
  *
- * 依据：`docs/app/task/课表重做/T4-周次条与页面骨架.md`
+ * 依据：`docs/archive/app/task/课表重做/T4-周次条与页面骨架.md`
  *   · 上一周/下一周按 1 周步进；· 底部收成一行（导入 / 刷新）；· 周次选中态仍可读。
  */
 import * as React from 'react';
@@ -70,7 +70,8 @@ describe('P3A7 课表页面骨架', () => {
     await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(clampWeek(initial - 1, 20)));
   });
 
-  it('底部收成一行：导入课表 + 刷新，点导入去导入页', async () => {
+  it('本周没课时底部有「去教务 AC 导入」+ 刷新', async () => {
+    api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...payload(week), days: {} }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-import')).toBeTruthy());
     expect(view.getByTestId('timetable-refresh')).toBeTruthy();
@@ -78,13 +79,30 @@ describe('P3A7 课表页面骨架', () => {
     expect(view.queryByText('周次按学校所在地时区计算')).toBeNull();
     const user = userEvent.setup();
     await user.press(view.getByTestId('timetable-import'));
-    expect(routerState.pushed).toContain('/tools/schedule-import');
+    expect(routerState.pushed).toContainEqual({ pathname: '/system/[id]', params: { id: 'ac' } });
   });
 
-  it('当前周在周次条里是选中态（读屏可感知）', async () => {
+  it('翻走之后标题变成那一周，并能一键回到本周', async () => {
+    const initial = clampWeek(currentTeachingWeek(new Date()) ?? 1, 20);
+    api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...payload(week), currentWeek: initial }));
+    const view = await renderApp(withProviders(<TimetableScreen />));
+    await waitFor(() => expect(view.getByText(`第 ${initial} 周`)).toBeTruthy());
+    expect(view.queryByTestId('timetable-back-current')).toBeNull();
+    const user = userEvent.setup();
+    await user.press(view.getByTestId('timetable-next'));
+    await waitFor(() => expect(view.getByText(`第 ${initial + 1} 周`)).toBeTruthy());
+    await user.press(view.getByTestId('timetable-back-current'));
+    await waitFor(() => expect(view.getByText(`第 ${initial} 周`)).toBeTruthy());
+  });
+
+  it('日视图一行一节课，点别的天就换天', async () => {
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
-    const initial = clampWeek(currentTeachingWeek(new Date()) ?? 1, 20);
-    expect(view.getByTestId(`week-number-${initial}`).props.accessibilityState.selected).toBe(true);
+    const user = userEvent.setup();
+    await user.press(view.getByTestId('timetable-mode-day'));
+    await user.press(view.getByTestId('timetable-day-1'));
+    expect(view.getByTestId('timetable-day-course-0')).toBeTruthy();
+    await user.press(view.getByTestId('timetable-day-2'));
+    expect(view.getByTestId('timetable-day-empty')).toBeTruthy();
   });
 });

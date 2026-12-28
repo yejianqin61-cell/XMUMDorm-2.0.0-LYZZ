@@ -30,10 +30,14 @@ export type I18nValue = {
 
 const I18nContext = React.createContext<I18nValue | null>(null);
 
-/** `{n}` 插值；缺参数时**保留占位符**（比静默变成空更好排查） */
+const PLURAL = /\{(\w+), plural, one \{((?:[^{}]|\{\w+\})*)\} other \{((?:[^{}]|\{\w+\})*)\}\}/g;
+
+/** `{n}` 插值与 ICU 复数子集 `{n, plural, one {…} other {…}}`；缺参数时**保留占位符**（比静默变成空更好排查） */
 export function interpolate(template: string, params?: TranslateParams): string {
   if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
+  const plural = template.replace(PLURAL, (whole, name: string, one: string, other: string) =>
+    params[name] === undefined ? whole : Number(params[name]) === 1 ? one : other);
+  return plural.replace(/\{(\w+)\}/g, (whole, name: string) => {
     const value = params[name];
     return value === undefined ? whole : String(value);
   });

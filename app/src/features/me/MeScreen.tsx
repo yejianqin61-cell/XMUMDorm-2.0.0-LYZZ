@@ -19,28 +19,36 @@ import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import PagerView from 'react-native-pager-view';
-import Pencil from 'lucide-react-native/icons/pencil';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Footprints from 'lucide-react-native/icons/footprints';
+import Star from 'lucide-react-native/icons/star';
+import Tag from 'lucide-react-native/icons/tag';
+import TreePine from 'lucide-react-native/icons/tree-pine';
 import Settings from 'lucide-react-native/icons/settings';
 
 import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { ListItem } from '@/components/ui/ListItem';
+import { useSession } from '@/features/auth/session';
+import { DATING_ENABLED } from '@/features/date/enabled';
 import { ExpBar } from '@/components/ui/ExpBar';
 import { InlineNotice } from '@/components/ui/InlineNotice';
+import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
+import { CollapsingHeader } from '@/components/ui/CollapsingHeader';
 import { LevelBadge } from '@/components/ui/LevelBadge';
 import { Screen } from '@/components/ui/Screen';
-import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Text } from '@/components/ui/Text';
 import { TopTabStrip } from '@/components/ui/TopTabStrip';
 import { getSecondaryTabs } from '@/features/navigation/secondaryTabs';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
-import { TAB_BAR_CLEARANCE } from '@/app/(tabs)/_layout';
-import { getMe } from '../../../../shared/api/users';
-import { levelNameKey, normalizeProfile, type MeProfile } from './profile';
+import { levelNameKey, type MeProfile } from './profile';
 import { MeContentPane, type MeContentKey } from './ContentPanes';
+import { useMeProfile } from './useMeProfile';
 
-type Loadable<T> = { data: T; loading: boolean; failed: boolean };
+const TAB_ICONS = { posts: TreePine, marketplace: Tag, errands: Footprints, reviews: Star };
 
 const EMPTY_PROFILE: MeProfile = {
   id: null,
@@ -54,37 +62,53 @@ const EMPTY_PROFILE: MeProfile = {
   major: null,
 };
 
+/** 「我的」：游客看登录入口 + 设置 + 关于；已登录看仪表盘。两者各自持有 hooks，避免条件调用。 */
 export function MeScreen(): React.ReactElement {
+  const { isSignedIn } = useSession();
+  return isSignedIn ? <MemberMeScreen /> : <GuestMeScreen />;
+}
+
+function GuestMeScreen(): React.ReactElement {
+  const { t } = useI18n();
+  const theme = useTheme();
+  const router = useRouter();
+  return (
+    <Screen testID="screen-me" titleKey="screen.me" bottomMode="tabbar" tabBarHeight={0}>
+      <View testID="me-guest" style={{ flex: 1, padding: theme.space('space_4'), gap: theme.space('space_4') }}>
+        <Card variant="outlined" padding="space_4">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+            <Avatar size="space_12" />
+            <Text role="headline" emphasis="strong" colorToken="text-primary" style={{ flex: 1 }}>
+              {t('me.guest.title')}
+            </Text>
+          </View>
+          <View style={{ marginTop: theme.space('space_4') }}>
+            <Button testID="me-guest-login" label={t('auth.login')} variant="primary" onPress={() => router.push('/login')} />
+          </View>
+        </Card>
+        <View>
+          <ListItem testID="me-guest-diary" title={t('diary.title')} variant="nav" onPress={() => router.push('/tools/diary' as never)} />
+          <ListItem testID="me-guest-malay" title={t('malay.title')} variant="nav" onPress={() => router.push('/tools/malay' as never)} />
+          <ListItem testID="me-guest-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
+          <ListItem testID="me-guest-settings" title={t('me.entry.settings')} variant="nav" onPress={() => router.push('/me/settings')} />
+          <ListItem testID="me-guest-about" title={t('me.entry.about')} variant="nav" onPress={() => router.push('/me/legal')} />
+        </View>
+      </View>
+    </Screen>
+  );
+}
+
+function MemberMeScreen(): React.ReactElement {
   const { t } = useI18n();
   const theme = useTheme();
   const router = useRouter();
 
-  const [profile, setProfile] = React.useState<Loadable<MeProfile>>({
-    data: EMPTY_PROFILE,
-    loading: true,
-    failed: false,
-  });
-  const [nonce, setNonce] = React.useState(0);
-
-  React.useEffect(() => {
-    let cancelled = false;
-    setProfile((prev) => ({ ...prev, loading: true, failed: false }));
-    void (async () => {
-      try {
-        const payload = await getMe();
-        if (!cancelled) setProfile({ data: normalizeProfile(payload), loading: false, failed: false });
-      } catch {
-        if (!cancelled) setProfile((prev) => ({ ...prev, loading: false, failed: true }));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [nonce]);
-
-  const reload = React.useCallback(() => {
-    setNonce((n) => n + 1);
-  }, []);
+  /**
+   * 资料单一取数点（阶段2-02）：会话就绪才取、失败保留旧数据、重试走同一个查询。
+   * ⛔ 本页不再自己 `getMe()`（冷启动抢跑 401 的病根就在那）。
+   */
+  const me = useMeProfile();
+  const profile = me.profile ?? EMPTY_PROFILE;
 
   // 集合来自**唯一真源**（`secondaryTabs.ts`），⛔ 主页不另写一份（P2A-03 扫描盯着）
   const tabs = getSecondaryTabs('me');
@@ -112,86 +136,62 @@ export function MeScreen(): React.ReactElement {
     [tabs]
   );
 
+  const header = (
+    <View style={{ padding: theme.space('space_4'), paddingBottom: theme.space('space_2'), gap: theme.space('space_3') }}>
+      {/* 整张资料卡 = 编辑资料入口 */}
+      <Card testID="me-edit-entry" variant="interactive" padding="space_3" accessibilityLabel={t('me.edit.entry')} onPress={() => router.push('/me/edit')}>
+        <View testID="me-profile" style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
+          <Avatar size="space_12" uri={profile.avatarUri ?? undefined} fallbackText={profile.displayName ?? undefined} />
+          <View style={{ flex: 1, gap: theme.space('space_1') }}>
+            <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1}>
+              {profile.displayName ?? t('auth.signedOut')}
+            </Text>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <LevelBadge testID="me-level" level={profile.level} name={t(levelNameKey(profile.level))} variant="iconWithName" />
+            </View>
+            <ExpBar testID="me-exp" progress={profile.progress} text={profile.progressText ?? undefined} variant="full" />
+          </View>
+          <Icon source={ChevronRight} size="body" tint="secondary" />
+        </View>
+      </Card>
+      {me.failed ? (
+        <InlineNotice testID="me-profile-failed" tone="warning" message={t('me.section.failed')}
+          actionLabel={t('action.retry')} onAction={() => void me.refresh()} />
+      ) : null}
+      <Card variant="outlined" padding="none">
+        <ListItem testID="me-diary" title={t('diary.title')} variant="nav" onPress={() => router.push('/tools/diary' as never)} />
+        <ListItem testID="me-malay" title={t('malay.title')} variant="nav" onPress={() => router.push('/tools/malay' as never)} />
+        {DATING_ENABLED ? <ListItem testID="me-date" title={t('date.title')} variant="nav" onPress={() => router.push('/date' as never)} /> : null}
+        <ListItem testID="me-wish" title={t('wish.title')} variant="nav" onPress={() => router.push('/me/wish' as never)} />
+        <ListItem testID="me-contribute" title={t('contribute.title')} variant="nav" onPress={() => router.push('/contribute' as never)} />
+      </Card>
+    </View>
+  );
+
   return (
     <Screen
       testID="screen-me"
       titleKey="screen.me"
       bottomMode="tabbar"
-      tabBarHeight={TAB_BAR_CLEARANCE}
-      topBarActions={<>
-        <IconButton testID="me-edit-entry" Icon={Pencil} accessibilityLabel={t('me.edit.entry')} onPress={() => router.push('/me/edit')} />
+      tabBarHeight={0}
+      topBarActions={
         <IconButton testID="me-settings-entry" Icon={Settings} accessibilityLabel={t('me.entry.settings')} onPress={() => router.push('/me/settings')} />
-      </>}
+      }
     >
-      <View style={{ flex: 1, gap: theme.space('space_2') }}>
-        {/* ── 资料卡：头像 + 昵称 + 等级 + 经验（固定区，不随 Tab 滚动） ── */}
-        <View style={{ padding: theme.space('space_4') }}>
-          <Card testID="me-profile" variant="outlined" padding="space_4">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_3') }}>
-              <Avatar size="space_12" uri={profile.data.avatarUri ?? undefined} />
-              <View style={{ flex: 1, gap: theme.space('space_1') }}>
-                <Text role="headline" emphasis="strong" colorToken="text-primary" numberOfLines={1}>
-                  {profile.data.displayName ?? t('auth.signedOut')}
-                </Text>
-                <LevelBadge
-                  testID="me-level"
-                  level={profile.data.level}
-                  name={t(levelNameKey(profile.data.level))}
-                  variant="iconWithName"
-                />
+      {/* 页头跟着列表收起，四个标签吸顶（C-05 的四个内容 Tab） */}
+      <CollapsingHeader testID="me-collapsing" header={header} activeKey={selectedKey}
+        tabs={<TopTabStrip testID="me-content-tabs" icons={TAB_ICONS} tabs={tabs} selectedKey={selectedKey} onSelect={selectTab} />}>
+        {(renderPane) => (
+          // 四页常驻（pager 的行为），取数由 pane 自己的 `active` 门控制
+          <PagerView ref={pagerRef} style={{ flex: 1 }} initialPage={0} onPageSelected={onPageSelected}>
+            {tabs.map((tab) => (
+              <View key={tab.key} testID={`me-content-page-${tab.key}`} style={{ flex: 1 }}>
+                {renderPane(tab.key, <MeContentPane kind={tab.key as MeContentKey} active={selectedKey === tab.key} />)}
               </View>
-            </View>
-            <View style={{ marginTop: theme.space('space_3') }}>
-              <ExpBar
-                testID="me-exp"
-                progress={profile.data.progress}
-                text={profile.data.progressText ?? undefined}
-                variant="full"
-              />
-            </View>
-            {profile.failed ? (
-              <InlineNotice
-                testID="me-profile-failed"
-                tone="warning"
-                message={t('me.section.failed')}
-                actionLabel={t('action.retry')}
-                onAction={reload}
-              />
-            ) : null}
-          </Card>
-        </View>
-
-        {/* ── 「更多」= 四个内容 Tab（C-05 拍板；集合在 secondaryTabs.ts） ── */}
-        {tabs.length > 0 ? (
-          <>
-            <View style={{ paddingHorizontal: theme.space('space_4') }}>
-              <SectionHeader title={t('me.entries.title')} />
-            </View>
-            <TopTabStrip
-              testID="me-content-tabs"
-              tabs={tabs}
-              selectedKey={selectedKey}
-              onSelect={selectTab}
-            />
-            {/* 四页常驻（pager 的行为），取数由 pane 自己的 `active` 门控制 */}
-            <PagerView
-              ref={pagerRef}
-              style={{ flex: 1 }}
-              initialPage={0}
-              onPageSelected={onPageSelected}
-            >
-              {tabs.map((tab) => (
-                <View key={tab.key} testID={`me-content-page-${tab.key}`} style={{ flex: 1 }}>
-                  <MeContentPane
-                    kind={tab.key as MeContentKey}
-                    active={selectedKey === tab.key}
-                  />
-                </View>
-              ))}
-            </PagerView>
-          </>
-        ) : null}
-      </View>
+            ))}
+          </PagerView>
+        )}
+      </CollapsingHeader>
     </Screen>
   );
 }

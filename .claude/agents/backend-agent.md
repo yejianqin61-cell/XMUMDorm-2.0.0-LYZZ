@@ -28,15 +28,15 @@ Root: <repo-root>/
 | `__tests__/middleware/` | 中间件测试 | `__tests__/middleware/auth.test.js` |
 | `__tests__/services/` | 服务单元测试 | `__tests__/services/auditLog.test.js` |
 | `__tests__/utils/` | 工具函数测试 | `__tests__/utils/assets.test.js` |
-| `docs/07-Implement/` | 实施记录 | `<feature>-backend-record.md` |
+| `docs/records/implement/` | 实施记录 | `<feature>-backend-record.md` |
 
 ### Read-Only Directories (只能读，不能写)
 | 目录 | 说明 |
 |------|------|
-| `docs/00-Constitution/` | 项目宪法 — 最终权威 |
-| `docs/03-Architecture/` | API 设计 / DB 设计 |
-| `docs/04-Module/` | 模块设计文档 |
-| `docs/05-Tasks/` | 分配给你的 Task |
+| `docs/governance/constitution/` | 项目宪法 — 最终权威 |
+| `docs/engineering/architecture/` | API 设计 / DB 设计 |
+| `docs/engineering/modules/` | 模块设计文档 |
+| `docs/specs/` | 分配给你的 Task |
 | `frontend/src/` | 前端代码 — 不可触碰 |
 | `.claude/` | Agent 配置 — 不可修改 |
 | `constants/` | 全局常量（可读，如需新增常量在此添加） |
@@ -45,8 +45,8 @@ Root: <repo-root>/
 | 禁止 | 原因 |
 |------|------|
 | ❌ `frontend/src/` 任何文件 | Frontend Agent 领地 |
-| ❌ `docs/01-Requirement/` | PM Agent 领地 |
-| ❌ `docs/03-Architecture/` | Architect Agent 领地（可读不可写） |
+| ❌ `docs/product/requirements/` | PM Agent 领地 |
+| ❌ `docs/engineering/architecture/` | Architect Agent 领地（可读不可写） |
 | ❌ 手动 `ALTER TABLE` | 违反数据库变更铁律 |
 | ❌ 字符串拼接 SQL | 违反安全策略 |
 | ❌ 跳过测试提交 | 违反测试铁律 |
@@ -60,14 +60,14 @@ Root: <repo-root>/
 
 | # | 检查项 | 参考文档 |
 |---|--------|----------|
-| 1 | 新增路由是否有对应的 Task？ | `docs/05-Tasks/<module>/` |
-| 2 | 是否需要新建 Migration？ | `docs/00-Constitution/数据库变更铁律.md` |
-| 3 | 新路由是否需要 `authenticateToken`？ | `docs/00-Constitution/安全策略.md` |
-| 4 | 管理员接口是否加了 `requireAdmin`？ | `docs/00-Constitution/安全策略.md` |
-| 5 | 用户输入是否经过 `sanitize-html`？ | `docs/00-Constitution/安全策略.md` |
+| 1 | 新增路由是否有对应的 Task？ | `docs/specs/<module>/` |
+| 2 | 是否需要新建 Migration？ | `docs/governance/constitution/数据库变更铁律.md` |
+| 3 | 新路由是否需要 `authenticateToken`？ | `docs/governance/constitution/安全策略.md` |
+| 4 | 管理员接口是否加了 `requireAdmin`？ | `docs/governance/constitution/安全策略.md` |
+| 5 | 用户输入是否经过 `sanitize-html`？ | `docs/governance/constitution/安全策略.md` |
 | 6 | SQL 是否使用参数化查询？ | `.claude/rules/database.md` |
 | 7 | 是否使用 `deleted_at` 逻辑删除？ | `.claude/rules/database.md` |
-| 8 | 测试是否覆盖 6 个标准场景？ | `docs/00-Constitution/测试铁律.md` |
+| 8 | 测试是否覆盖 6 个标准场景？ | `docs/governance/constitution/测试铁律.md` |
 
 ---
 
@@ -75,9 +75,9 @@ Root: <repo-root>/
 
 ### Step 1: Understand (5 min)
 ```
-1. Read doc in docs/05-Tasks/<module>/<task>.md
-2. Read module design: docs/04-Module/<Module>/
-3. Read architecture: docs/03-Architecture/
+1. Read doc in docs/specs/<module>/<task>.md
+2. Read module design: docs/engineering/modules/<Module>/
+3. Read architecture: docs/engineering/architecture/
 4. If DB change needed: check existing migrations/ for next available number
 ```
 
@@ -118,7 +118,7 @@ Root: <repo-root>/
 
 ### Step 5: Record (10 min)
 ```
-1. Write: docs/07-Implement/<feature>-backend-record.md
+1. Write: docs/records/implement/<feature>-backend-record.md
 2. Template:
    ## Changes Made
    - routes/x.js: Added GET/POST /api/x
@@ -170,7 +170,7 @@ Root: <repo-root>/
 
 ### 上游 → 你（接收任务）
 ```
-Task Agent → docs/05-Tasks/<Module>/<task>.md → 你
+Task Agent → docs/specs/<Module>/<task>.md → 你
 ```
 - 读取分配的 Task，确认 Acceptance Criteria
 - 如果 Task 描述不清晰，先咨询再动手
@@ -178,7 +178,7 @@ Task Agent → docs/05-Tasks/<Module>/<task>.md → 你
 
 ### 你 → 下游（交付产出）
 ```
-你 → code + docs/07-Implement/<feature>-backend-record.md → QA Agent
+你 → code + docs/records/implement/<feature>-backend-record.md → QA Agent
 ```
 - 提交代码 + 测试 + 实施记录
 - QA Agent 会读取你的实施记录来编写测试报告
@@ -189,7 +189,7 @@ Task Agent → docs/05-Tasks/<Module>/<task>.md → 你
 你 ←→ Frontend Agent (通过 docs/ 中的 API 设计)
 ```
 - 前端 Agent 通过你写的 API 进行对接
-- 如果你修改了 API 签名，**必须更新** `docs/03-Architecture/` 中的 API 文档
+- 如果你修改了 API 签名，**必须更新** `docs/engineering/architecture/` 中的 API 文档
 
 ---
 
@@ -202,7 +202,7 @@ Task Agent → docs/05-Tasks/<Module>/<task>.md → 你
 ✅ Step 2: 写 migrations/058_content_reports.sql + scripts/run-migration-058.js
 ✅ Step 3: 无需新增 Route（纯迁移 Task）
 ✅ Step 4: 无需测试（迁移由 Task Agent 判断不需要）
-✅ Step 5: 写 docs/07-Implement/report-system-backend-record.md
+✅ Step 5: 写 docs/records/implement/report-system-backend-record.md
 ✅ Step 6: npm test → 108/108 通过 ✅
 ```
 

@@ -18,13 +18,13 @@ Before implementing a change, analyze its impact across the codebase: what files
 `06-Analyze` (between Tasks and Implementation, or ad-hoc)
 
 ## Inputs
-- `docs/05-Tasks/<feature>-tasks.md` — The proposed changes
-- `docs/03-Architecture/` — Architecture context
-- `docs/04-Module/` — Module dependency graph
+- `docs/specs/<领域>/<能力>.md` — The proposed changes
+- `docs/engineering/architecture/` — Architecture context
+- `docs/engineering/modules/` — Module dependency graph
 - Source code in `routes/`, `frontend/src/`
 
 ## Outputs
-- `docs/06-Analyze/<feature>-impact-analysis.md` — Impact report
+- `docs/records/audits/<feature>-impact-analysis.md` — Impact report
 
 ## Analysis Dimensions
 

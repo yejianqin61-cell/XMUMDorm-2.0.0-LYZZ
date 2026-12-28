@@ -3,7 +3,7 @@
  *
  * 背景（R1）：Android 上"返回键直接退出 App"的**真正危险组合**是
  *   **API 33–35 设备 + targetSdkVersion 36 + predictive back 被打开**。
- * Expo SDK 57 的模板默认已写 `android.predictiveBackGestureEnabled: false`
+ * Expo SDK 57 的模板默认已写 `android.predictiveBackGestureEnabled: false`（⚠️ v1.6 已升到 SDK 58，**该默认值须重新核对**）
  * （= `android:enableOnBackInvokedCallback="false"`），因此**默认是安全的**。
  *
  * 为什么不现在就挂这个插件：
@@ -16,9 +16,9 @@
  *      `android/app/src/main/AndroidManifest.xml` 里确实有
  *      `android:enableOnBackInvokedCallback="false"`（这是唯一能证明字段落地的客观证据）；
  *   ② 断言失败（字段没写进 manifest）→ 把它加进 `app.json` 的 `plugins` 数组，再 prebuild；
- *   ③ 若真机仍出现"返回键直接退出"→ 记录进 `docs/app/evaluation/R1-Android返回键结论.md` 并升级为 ADR。
+ *   ③ 若真机仍出现"返回键直接退出"→ 记录进 `docs/research/app/conclusions/R1-Android返回键结论.md` 并升级为 ADR。
  *
- * 依据：docs/app/evaluation/R1-Android返回键结论.md · 宪法 4.4 / 4.5。
+ * 依据：docs/research/app/conclusions/R1-Android返回键结论.md · 宪法 4.4 / 4.5。
  */
 const { withAndroidManifest } = require('@expo/config-plugins');
 

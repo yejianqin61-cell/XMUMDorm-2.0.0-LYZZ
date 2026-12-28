@@ -6,7 +6,7 @@
  *   S-1 页面：设置页的语言切换**立即生效**、未上线入口不显示；法务页**离线也读得到**且⛔ 不误报"不是最新"；
  *   S-5 结构约束：三页共用一个 `StaticPage`（⛔ 没有第二套长文渲染）。
  *
- * 依据：`docs/app/task/phase-2/P2C-05-M13设置与静态三页.md`（含 Q5 的默认口径：占位正文 + 登记上架前替换）。
+ * 依据：`docs/archive/app/task/phase-2/P2C-05-M13设置与静态三页.md`（含 Q5 的默认口径：占位正文 + 登记上架前替换）。
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -26,26 +26,23 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true }),
 }));
 const mockLogout = jest.fn();
-jest.mock('@/features/auth/session', () => ({ useSession: () => ({ logout: mockLogout }) }));
-jest.mock('../../../shared/api/users', () => ({ deactivateMyAccount: jest.fn() }));
-
-const users = require('../../../shared/api/users') as { deactivateMyAccount: jest.Mock };
-
+jest.mock('@/features/auth/session', () => ({ useSession: () => ({ logout: mockLogout, isSignedIn: true }) }));
 const SRC_ROOT = path.resolve(__dirname, '..');
 
 describe('P2C-05 设置与法务三页', () => {
   beforeEach(() => {
     mockLogout.mockReset();
-    users.deactivateMyAccount.mockReset();
-    users.deactivateMyAccount.mockResolvedValue({ status: 0 });
   });
-  it('TC-P2C-05-1A · 法务文本：两份文档 × 两种语言都非空，且是**可辨识的占位**', () => {
+  it('TC-P2C-05-1A · 法务文本：两份文档 × 两种语言都非空，且不再是占位正文', () => {
     expect(() => assertLegalDocsComplete()).not.toThrow();
     for (const doc of LEGAL_DOCS) {
       expect(legalDocText(doc.id, 'zh').trim().length).toBeGreaterThan(0);
-      // ⛔ 不假装是最终文本：开头就写明"占位"
-      expect(legalDocText(doc.id, 'zh')).toContain('占位正文');
-      expect(legalDocText(doc.id, 'en').toLowerCase()).toContain('placeholder');
+      expect(legalDocText(doc.id, 'zh')).not.toContain('占位');
+      expect(legalDocText(doc.id, 'en').toLowerCase()).not.toContain('placeholder');
+      // 两种语言条数一致，改一边漏一边会红
+      const count = (locale: 'zh' | 'en', mark: RegExp) => (legalDocText(doc.id, locale).match(mark) ?? []).length;
+      expect(count('en', /^## /gm)).toBe(count('zh', /^## /gm));
+      expect(count('en', /^- /gm)).toBe(count('zh', /^- /gm));
     }
     expect(LEGAL_DOCS.map((doc) => doc.id)).toEqual(['privacy', 'terms']);
   });
@@ -75,29 +72,18 @@ describe('P2C-05 设置与法务三页', () => {
     expect(view.queryByTestId('settings-entry-posts')).toBeNull();
     // ⛔ 「设置」这一行指向页面自身 —— 齿轮已是唯一入口，冗余行不许回来
     expect(view.queryByTestId('settings-entry-settings')).toBeNull();
-    // 未上线的三页（通知与推送/屏蔽用户/账号注销）⛔ 不显示禁用占位
+    // 未上线的页（通知与推送）⛔ 不显示禁用占位
     expect(view.queryByText('通知与推送')).toBeNull();
-    expect(view.queryByText('屏蔽用户')).toBeNull();
+    // 已上线：屏蔽列表（issue 211）与注销（issue 208）
+    expect(view.getByTestId('settings-blocks')).toBeTruthy();
+    expect(view.getByTestId('settings-delete-account')).toBeTruthy();
   });
 
-  it('TC-P3A4-04-1A · 退出与软删除只在真实成功后清理会话', async () => {
+  it('TC-P3A4-04-1A · 退出清理会话；旧的立即软注销入口已撤下（#207）', async () => {
     const view = await renderApp(<SettingsScreen />);
     fireEvent.press(view.getByTestId('settings-logout'));
     await waitFor(() => expect(mockLogout).toHaveBeenCalledTimes(1));
-
-    fireEvent.press(view.getByTestId('settings-deactivate'));
-    await waitFor(() => expect(view.getByText(zh['me.settings.deactivate.confirm'])).toBeTruthy());
-    fireEvent.press(view.getByText(zh['me.settings.deactivate.confirm']));
-    await waitFor(() => expect(users.deactivateMyAccount).toHaveBeenCalledTimes(1));
-    expect(mockLogout).toHaveBeenCalledTimes(2);
-
-    users.deactivateMyAccount.mockRejectedValueOnce({ kind: 'offline' });
-    fireEvent.press(view.getByTestId('settings-deactivate'));
-    await waitFor(() => expect(view.getByText(zh['me.settings.deactivate.confirm'])).toBeTruthy());
-    fireEvent.press(view.getByText(zh['me.settings.deactivate.confirm']));
-    await waitFor(() => expect(users.deactivateMyAccount).toHaveBeenCalledTimes(2));
-    expect(mockLogout).toHaveBeenCalledTimes(2);
-    expect(view.getByText(zh['me.settings.deactivate.failed'])).toBeTruthy();
+    expect(view.queryByTestId('settings-deactivate')).toBeNull();
   });
 
   it('TC-P2C-05-5A · 入口账本：主页两个入口已删，只剩「关于与法律」', () => {

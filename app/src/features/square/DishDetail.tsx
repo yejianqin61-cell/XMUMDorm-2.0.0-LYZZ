@@ -16,8 +16,10 @@
  *
  */
 
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
+import MessageCircle from 'lucide-react-native/icons/message-circle';
 import * as React from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useTheme } from '@/design-system/theme';
@@ -26,7 +28,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingState } from '@/components/ui/LoadingState';
-import { MediaGrid } from '@/components/ui/MediaGrid';
+import { mediaGridColumns } from '@/components/ui/MediaGrid';
 import { Screen } from '@/components/ui/Screen';
 import { useMailboxBadge } from '@/features/mailbox/useUnread';
 import { SectionHeader } from '@/components/ui/SectionHeader';
@@ -47,11 +49,13 @@ import { canteenCacheKey } from './canteen';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { canteenRevision } from './canteenCache';
 import { CanteenMedia } from './CanteenMedia';
+import { sharedFor } from '@/components/ui/SharedImage';
 import { ReviewScreen } from './ReviewScreen';
-import { DishCommentThread } from './DishCommentThread';
+import { ListScreen } from '@/components/ui/ListScreen';
+import { DishCommentThread, NO_THREAD, threadsOf } from './DishCommentThread';
 import { useSession } from '@/features/auth/session';
 import { timetableIdentity } from '@/features/tools/cacheIdentity';
-import { DishActions } from './DishActions';
+import { DishActions, DishReviewButton } from './DishActions';
 
 /** 翻页追加的评论（首屏那一页由详情接口给） */
 type ExtraComments = {
@@ -63,16 +67,34 @@ type ExtraComments = {
 
 const NO_EXTRA: ExtraComments = { list: [], page: 0, hasMore: false };
 
+function DishImages({ images, name, sharedTag }: { images: readonly string[]; name: string; sharedTag: string }): React.ReactElement {
+  const theme = useTheme();
+  if (images.length === 0) return <CanteenMedia testID="dish-images" uri={null} name={name}
+    style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} />;
+  const columns = mediaGridColumns(images.length);
+  const rows = Math.ceil(images.length / columns);
+  return <View testID="dish-images" style={{ gap: theme.space('space_1') }}>
+    {Array.from({ length: rows }, (_, row) => <View key={row} style={{ flexDirection: 'row', gap: theme.space('space_1') }}>
+      {Array.from({ length: columns }, (_, column) => {
+        const index = row * columns + column;
+        return index < images.length ? <CanteenMedia key={index} uri={images[index]} name={name} sharedTag={index === 0 ? sharedTag : undefined}
+          testID={`dish-images-${index}`} style={{ flex: 1, width: undefined, height: undefined, aspectRatio: 1 }} />
+          : <View key={index} style={{ flex: 1 }} />;
+      })}
+    </View>)}
+  </View>;
+}
+
 export function DishDetail(): React.ReactElement {
   const badge = useMailboxBadge();
   const router = useRouter();
   const session = useSession();
+  const login = useLoginSheet();
   const owner = timetableIdentity().epoch;
   const [reply, setReply] = React.useState<{ productId: number; parentId: number; owner: number } | null>(null);
   const params = useLocalSearchParams<{ id?: string }>();
   const { t } = useI18n();
   const theme = useTheme();
-  const [actionsHeight, setActionsHeight] = React.useState(theme.touchTarget + theme.space('space_4'));
 
   const productId = Number(params.id);
   const validId = Number.isInteger(productId) && productId > 0;
@@ -100,6 +122,9 @@ export function DishDetail(): React.ReactElement {
     return () => { pagingVersion.current += 1; pagingBusy.current = false; };
   }, [productId, detail.data]);
 
+  // 数据没到时先用列表带来的图，转场才接得上
+  const opened = sharedFor(`dish-${productId}`);
+  const heroImages = detail.data?.product.images ?? (detail.loading ? opened.uris : []);
   const firstPage = detail.data?.comments ?? null;
   const comments = React.useMemo(
     () => mergeCommentPages(firstPage?.list ?? [], extra.list),
@@ -137,10 +162,39 @@ export function DishDetail(): React.ReactElement {
   if (reply && reply.productId === productId && reply.owner === owner && comments.some((comment) => comment.id === reply.parentId && comment.parentId === null)) return <ReviewScreen productId={productId} parentId={reply.parentId} titleKey="screen.campus.read.reply" onCancel={() => setReply(null)} onSettled={() => setReply(null)} />;
 
   return (
-    <Screen testID="screen-dish" titleKey="canteen.dishTitle" bottomMode="own" {...badge}>
-      <View style={{ flex: 1 }}>
-      <ScrollView testID="dish-scroll" contentContainerStyle={{ padding: theme.space('space_4'), gap: theme.space('space_4'), paddingBottom: actionsHeight + theme.space('space_4') }}>
+    <Screen
+      testID="screen-dish"
+      titleKey="canteen.dishTitle"
+      bottomMode="own"
+      {...badge}
+    >
+      {/* 点评用回收列表（issue 167）：页头是菜品信息，每条根评论连同回复是一项。
+          没有评论时放一个空项，避免列表骨架另画一个空态 */}
+      <ListScreen<readonly CanteenComment[]>
+        testID="dish"
+        data={detail.data !== null && comments.length > 0 ? threadsOf(comments) : [NO_THREAD]}
+        keyExtractor={(thread) => String(thread[0]?.id ?? 'none')}
+        pagination={{ refresh: 'idle', append: 'idle', error: null, errorScope: null, hasMore: true }}
+        onRefresh={detail.reload}
+        onEndReached={() => undefined}
+        labels={{ empty: { kind: 'firstRun', icon: MessageCircle, title: t('canteen.noComments') } }}
+        contentStyle={{ padding: theme.space('space_4'), paddingBottom: theme.space('space_12') * 2 }}
+        renderItem={(thread) => (thread.length === 0 ? null : (
+          <View style={{ paddingBottom: theme.space('space_3') }}>
+            <DishCommentThread comments={thread} isSignedIn={session.status === 'signedIn'} onReply={(parentId) => {
+                const canReply = comments.some((comment) => comment.id === parentId && comment.parentId === null);
+                if (session.status !== 'signedIn') {
+                  // 登录后身份号会变，续做时现取
+                  login.ask('auth.sheet.reply', canReply ? () => setReply({ productId, parentId, owner: timetableIdentity().epoch }) : undefined);
+                  return;
+                }
+                if (canReply) setReply({ productId, parentId, owner });
+              }} />
+          </View>
+        ))}
+        listHeader={<View style={{ gap: theme.space('space_4'), paddingBottom: theme.space('space_4') }}>
         {detail.stale ? <OfflineBanner testID="dish-stale" variant="stale" message={t('canteen.cache.stale')} actionLabel={t('action.refresh')} onAction={detail.reload} /> : null}
+        {heroImages.length > 0 ? <DishImages key="images" images={heroImages} name={detail.data?.product.name ?? opened.name} sharedTag={`dish-${productId}`} /> : null}
         {detail.loading && detail.data === null ? (
           <LoadingState testID="dish-loading" />
         ) : detail.error !== null && detail.data === null ? (
@@ -150,17 +204,14 @@ export function DishDetail(): React.ReactElement {
             testID="dish-missing"
             kind="noResult"
             title={t('canteen.dishMissing')}
-            actionLabel={t('action.retry')}
-            onAction={detail.reload}
+            actionLabel={t('action.back')}
+            onAction={() => router.back()}
           />
         ) : (
           <>
-            {detail.data.product.images.length === 0 ? <CanteenMedia testID="dish-images" uri={null} name={detail.data.product.name} style={{ width: '100%', height: undefined, aspectRatio: 16 / 9 }} /> : <MediaGrid
-              testID="dish-images"
-              uris={detail.data.product.images}
-              alt={detail.data.product.images.map(() => detail.data?.product.name ?? '')}
-            />}
+            {heroImages.length === 0 ? <DishImages images={[]} name={detail.data.product.name} sharedTag="" /> : null}
 
+            <DishActions productId={productId}>
             <View style={{ gap: theme.space('space_2') }}>
               <Text role="title" emphasis="strong" colorToken="text-primary">
                 {detail.data.product.name}
@@ -171,6 +222,7 @@ export function DishDetail(): React.ReactElement {
                 </Text>
               ) : null}
             </View>
+            </DishActions>
 
             {/* 指标：**每一项都可能没有**（G17）→ 逐项判断，⛔ 不用 0 冒充"没有" */}
             <Surface rounded="radius_medium" bordered="subtle" padding="space_3">
@@ -213,18 +265,17 @@ export function DishDetail(): React.ReactElement {
               </View>
             </Surface>
 
+            {login.sheet}
             <SectionHeader title={t('canteen.comments')} />
             {comments.length === 0 ? (
               <Text role="caption" colorToken="text-muted" testID="dish-no-comments">
                 {t('canteen.noComments')}
               </Text>
-            ) : (
-              <DishCommentThread comments={comments} onReply={(parentId) => {
-                if (session.status !== 'signedIn') { router.push('/login'); return; }
-                if (comments.some((comment) => comment.id === parentId && comment.parentId === null)) setReply({ productId, parentId, owner });
-              }} />
-            )}
-
+            ) : null}
+          </>
+        )}
+        </View>}
+        listFooter={detail.data === null ? null : <View style={{ gap: theme.space('space_3') }}>
             {moreError ? <ErrorState testID="dish-comments-error" error={moreError} onAction={() => void loadMore()} /> : null}
             {canLoadMore ? (
               <Button
@@ -237,13 +288,9 @@ export function DishDetail(): React.ReactElement {
                 }}
               />
             ) : null}
-          </>
-        )}
-      </ScrollView>
-      {detail.data ? <View testID="dish-actions-overlay" onLayout={(event) => setActionsHeight(event.nativeEvent.layout.height)} style={{ position: 'absolute', bottom: theme.space('space_2'), left: theme.space('space_4'), right: theme.space('space_4') }}>
-        <Surface rounded="radius_medium" bordered="subtle" padding="space_2"><DishActions productId={productId} /></Surface>
-      </View> : null}
-      </View>
+        </View>}
+      />
+      {detail.data ? <DishReviewButton productId={productId} /> : null}
     </Screen>
   );
 }

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "厦马小筑",
+    "name": "Dorm",
     "slug": "xmumdorm",
     "scheme": "xmumdorm",
     "version": "1.0.0",
@@ -15,34 +15,108 @@
       "expo-router",
       "expo-secure-store",
       "expo-localization",
-      "expo-notifications",
-      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "largeIcon": "./assets/notification-large-icon.png",
+          "color": "#173874"
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Figtree",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/Figtree-Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/Figtree-Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              }
+            ]
+          },
+          "ios": {
+            "fonts": [
+              "./assets/fonts/Figtree-Regular.ttf",
+              "./assets/fonts/Figtree-Bold.ttf"
+            ]
+          }
+        }
+      ],
       "expo-image",
       "expo-asset",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow photo selection for dish reviews",
+          "photosPermission": "Choose pictures to include in your posts and reviews",
           "cameraPermission": false,
           "microphonePermission": false
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Choose pictures to include in your posts and reviews",
+          "savePhotosPermission": "Allow saving the current treehole image to Photos",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#f7f8fa",
+          "image": "./assets/android-icon-foreground.png",
+          "imageWidth": 256,
+          "dark": {
+            "backgroundColor": "#12141a"
+          }
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "./plugins/withSchoolNetworkSecurity"
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.xmumdorm.app"
+      "bundleIdentifier": "com.xmumdorm.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.xmumdorm.app",
+      "permissions": [
+        "android.permission.SCHEDULE_EXACT_ALARM"
+      ],
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FCFCF9",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

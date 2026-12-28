@@ -19,6 +19,7 @@ import * as React from 'react';
 import { RefreshControl, type RefreshControlProps } from 'react-native';
 
 import { useTheme } from '@/design-system/theme';
+import { tapFeedback } from '@/shared/haptics';
 
 export type RefreshControlSpec = {
   refreshing: boolean;
@@ -29,6 +30,8 @@ export type RefreshControlSpec = {
   spinner: string;
   /** Android 指示器背板色 */
   background: string;
+  /** 指示器往下让多少（页头悬浮在列表上时） */
+  offset?: number;
   testID?: string;
 };
 
@@ -43,12 +46,15 @@ export function refreshControlProps(spec: RefreshControlSpec): RefreshControlPro
     // Android
     colors: [spec.spinner],
     progressBackgroundColor: spec.background,
+    ...(spec.offset ? { progressViewOffset: spec.offset } : null),
   };
 }
 
 export type PullToRefreshProps = {
   refreshing: boolean;
   onRefresh: () => void;
+  /** 指示器往下让多少（页头悬浮在列表上时） */
+  offset?: number;
   testID?: string;
   children?: React.ReactNode;
   style?: RefreshControlProps['style'];
@@ -57,6 +63,7 @@ export type PullToRefreshProps = {
 export function PullToRefresh({
   refreshing,
   onRefresh,
+  offset,
   testID,
   children,
   style,
@@ -68,10 +75,12 @@ export function PullToRefresh({
       style={style}
       {...refreshControlProps({
         refreshing,
-        onRefresh,
+        // 下拉到位触发刷新时给一下轻触感
+        onRefresh: () => { tapFeedback(); onRefresh(); },
         tint: theme.color['icon-secondary'].value,
         spinner: theme.color['action-primary'].value,
         background: theme.color['bg-surface'].value,
+        offset,
         testID,
       })}
     >

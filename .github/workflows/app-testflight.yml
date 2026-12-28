@@ -1,0 +1,122 @@
+name: app-testflight
+
+# 签名打包并上传 TestFlight。手动触发（文件进了 main 才有按钮）。
+# 需要的 Secrets：APPLE_TEAM_ID、ASC_KEY_ID、ASC_ISSUER_ID、ASC_KEY_P8（App Store Connect 团队密钥，角色「管理」）。
+# 签名用苹果的云端分发证书，仓库和 CI 里不存证书与描述文件。
+# 先打不签名的归档，再补上权限做临时签名，导出时换成分发签名：
+# 这样账号里没有登记任何测试设备也能出包，也不会每跑一次多一张开发证书。
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: app-testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  EXPO_PUBLIC_API_BASE_URL: https://xmumdorm-200-lyzz-production.up.railway.app
+  IOS_BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  upload:
+    name: 打包并上传
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - name: 检查 Secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=0
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [ -z "${!name}" ]; then echo "::error::缺少 Secret $name"; missing=1; fi
+          done
+          [ "$missing" = 0 ] || exit 1
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          grep -q 'BEGIN PRIVATE KEY' ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 \
+            || { echo '::error::ASC_KEY_P8 要填 .p8 文件的全文'; exit 1; }
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+      - name: 安装依赖
+        working-directory: app
+        run: npm ci
+      - name: iOS 单测
+        working-directory: app
+        run: npm run test:ios
+      - name: 生成原生工程
+        working-directory: app
+        run: |
+          xcodebuild -version
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+
+      - name: 归档
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          WORKSPACE=$(ls -d *.xcworkspace)
+          echo "SCHEME=${WORKSPACE%.xcworkspace}" >> "$GITHUB_ENV"
+          xcodebuild -workspace "$WORKSPACE" -scheme "${WORKSPACE%.xcworkspace}" -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Dorm.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive | tee build.log | tail -40
+
+      - name: 写入权限（推送用正式环境）
+        working-directory: app/ios
+        run: |
+          ENTITLEMENTS="$SCHEME/$SCHEME.entitlements"
+          /usr/libexec/PlistBuddy -c "Set :aps-environment production" "$ENTITLEMENTS"
+          APP=$(ls -d "$RUNNER_TEMP"/Dorm.xcarchive/Products/Applications/*.app)
+          codesign --force --sign - --entitlements "$ENTITLEMENTS" "$APP"
+
+      - name: 导出 IPA（云端分发签名）
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          OPTIONS="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$OPTIONS"
+          plutil -insert method -string app-store-connect "$OPTIONS"
+          plutil -insert destination -string export "$OPTIONS"
+          plutil -insert signingStyle -string automatic "$OPTIONS"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$OPTIONS"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$OPTIONS"
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Dorm.xcarchive" \
+            -exportOptionsPlist "$OPTIONS" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: 核对推送能力还在
+        run: |
+          cd "$RUNNER_TEMP"
+          unzip -q export/*.ipa -d ipa
+          codesign -d --entitlements signed.plist --xml ipa/Payload/*.app
+          VALUE=$(/usr/libexec/PlistBuddy -c "Print :aps-environment" signed.plist)
+          [ "$VALUE" = production ] || { echo "::error::签名后的包没有正式环境推送能力"; exit 1; }
+
+      - name: 上传 TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: xcrun altool --upload-app --type ios --file "$RUNNER_TEMP"/export/*.ipa --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: 出错时列出原因
+        if: failure()
+        run: grep -nE "error:|ARCHIVE FAILED" app/ios/build.log 2>/dev/null | head -40 || true
+
+      - name: 清掉密钥
+        if: always()
+        run: rm -rf ~/.appstoreconnect/private_keys

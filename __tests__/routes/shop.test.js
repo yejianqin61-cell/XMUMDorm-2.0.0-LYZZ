@@ -8,7 +8,7 @@ jest.mock('../../database', () => {
   const shopQuery = jest.fn();
   const accountQuery = jest.fn();
   return {
-    query: (sql, ...args) => sql === 'SELECT status FROM users WHERE id = ? LIMIT 1'
+    query: (sql, ...args) => sql === 'SELECT status, deletion_scheduled_at FROM users WHERE id = ? LIMIT 1'
       ? accountQuery(sql, ...args) : shopQuery(sql, ...args),
     shopQuery, accountQuery, pool: { getConnection: jest.fn() },
   };
@@ -19,6 +19,10 @@ const app = express();app.use(express.json());app.use('/api/shop',require('../..
 const token = (role='student') => jwt.sign({id:1,role},process.env.JWT_SECRET);
 const authed = (method,path,role='student') => request(app)[method]('/api/shop'+path).set('Authorization',`Bearer ${token(role)}`);
 const product={category:'water',name_zh:'演示',name_en:'Demo',spec_zh:'1瓶',spec_en:'1 bottle',description_zh:'演示商品',description_en:'Demo only',image_url:'/shop-demo/water.svg',price_cents:100,stock:3,sold_out:false,is_demo:true};
+test('payment method normalization preserves legacy shape and carries redirect URLs',()=>{
+  expect(service.paymentMethods([{id:'qr',name_zh:'微信支付',name_en:'WeChat Pay',qr_url:'/qr.png'}])).toEqual([{id:'qr',name_zh:'微信支付',name_en:'WeChat Pay',qr_url:'/qr.png'}]);
+  expect(service.paymentMethods([{id:'link',name_zh:'微信支付',name_en:'WeChat Pay',qr_url:'',payment_url:'https://pay.example.test/checkout'}])).toEqual([{id:'link',name_zh:'微信支付',name_en:'WeChat Pay',qr_url:'',payment_url:'https://pay.example.test/checkout'}]);
+});
 beforeEach(()=>{jest.clearAllMocks();accountQuery.mockReset().mockResolvedValue([{status:'active'}]);query.mockImplementation(async sql => {
   if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
   if(sql.includes('user_sanctions'))return [];
@@ -33,14 +37,26 @@ describe('shop public and authorization contracts',()=>{
     expect(query.mock.calls.some(([sql])=>sql.includes('shop_addresses'))).toBe(false);
   });
   test('public catalog returns products, settings and available slots',async()=>{
+    // 钉在中午：时段结束时间只比到分钟，真实时钟走到 23:59 时全天时段也算已关闭。
+    jest.useFakeTimers({doNotFake:['hrtime','nextTick','performance','queueMicrotask','requestAnimationFrame','cancelAnimationFrame','requestIdleCallback','cancelIdleCallback','setImmediate','clearImmediate','setInterval','clearInterval','setTimeout','clearTimeout'],now:new Date('2026-06-15T12:00:00+08:00')});
     const today=service.campusNow().slice(0,10);
     const method={id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png',note_zh:'旧备注'};
     query.mockResolvedValueOnce([{id:1,slug:'water-home',enabled:1}]).mockResolvedValueOnce([product]).mockResolvedValueOnce([{id:2,delivery_date:today,delivery_start:'00:00:00',delivery_end:'23:59:59',capacity:2,is_special:1,enabled:1}]).mockResolvedValueOnce([{payment_zh:'演示',payment_methods:[method]}]).mockResolvedValueOnce([{slot_id:2,n:1}]);
     const res=await request(app).get('/api/shop/catalog');expect(res.status).toBe(200);expect(res.body.data.slots).toHaveLength(1);expect(res.body.data.slots[0].is_special).toBe(1);expect(res.body.data.order_window_open).toBe(true);expect(res.body.data.settings.payment_methods).toEqual([{id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png'}]);expect(query.mock.calls.some(([sql])=>sql.includes('shop_daily_schedules'))).toBe(false);
+    jest.useRealTimers();
   });
-  test('public catalog hides payment methods outside the open date and time',async()=>{
-    query.mockResolvedValueOnce([{id:1,slug:'water-home',enabled:1}]).mockResolvedValueOnce([product]).mockResolvedValueOnce([{id:2,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00',capacity:2,is_special:1,enabled:1}]).mockResolvedValueOnce([{payment_zh:'',payment_methods:[{id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png'}]}]).mockResolvedValueOnce([]);
-    const res=await request(app).get('/api/shop/catalog');expect(res.status).toBe(200);expect(res.body.data.has_scheduled_slots).toBe(true);expect(res.body.data.order_window_open).toBe(false);expect(res.body.data.slots).toEqual([]);expect(res.body.data.settings.payment_methods).toEqual([]);expect(res.body.data.settings.has_payment_methods).toBe(true);
+  test('还没开始接单：不给时段和收款方式，但说明几点开始',async()=>{
+    query.mockResolvedValueOnce([{id:1,slug:'water-home',enabled:1}]).mockResolvedValueOnce([product]).mockResolvedValueOnce([{id:2,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00',order_open_at:'2098-12-30 09:00:00',cutoff_at:'2098-12-31 20:00:00',capacity:2,is_special:1,enabled:1}]).mockResolvedValueOnce([{payment_zh:'',payment_methods:[{id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png'}]}]).mockResolvedValueOnce([]);
+    const res=await request(app).get('/api/shop/catalog');expect(res.status).toBe(200);expect(res.body.data.has_scheduled_slots).toBe(true);expect(res.body.data.order_window_open).toBe(false);expect(res.body.data.slots).toEqual([]);expect(res.body.data.settings.payment_methods).toEqual([]);expect(res.body.data.settings.has_payment_methods).toBe(true);expect(res.body.data.next_open_at).toBe('2098-12-30 09:00:00');
+  });
+  test.each([
+    ['新时段：接单中',{order_open_at:'2020-01-01 09:00:00',cutoff_at:'2098-12-31 20:00:00'},'2098-12-31 20:00:00'],
+    ['095 之前的时段',{cutoff_at:'2099-01-01 10:00:00'},'2099-01-01 12:00:00'],
+  ])('配送在以后也能现在下单（2026-12-26 商家反馈）：%s',async(_name,extra,close)=>{
+    query.mockResolvedValueOnce([{id:1,slug:'water-home',enabled:1}]).mockResolvedValueOnce([product]).mockResolvedValueOnce([{id:2,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00',capacity:2,is_special:1,enabled:1,...extra}]).mockResolvedValueOnce([{payment_zh:'',payment_methods:[{id:'qr',name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/qr.png'}]}]).mockResolvedValueOnce([]);
+    const {data}=(await request(app).get('/api/shop/catalog')).body;
+    expect(data.order_window_open).toBe(true);expect(data.slots).toEqual([expect.objectContaining({id:2,order_state:'open',order_close_at:close})]);
+    expect(data.upcoming_slots).toEqual(data.slots);expect(data.settings.payment_methods).toHaveLength(1);
   });
   test('database failure returns generic error',async()=>{query.mockRejectedValueOnce(new Error('private data'));const spy=jest.spyOn(console,'error').mockImplementation(()=>{});const res=await request(app).get('/api/shop/catalog');expect(res.status).toBe(500);expect(JSON.stringify(res.body)).not.toContain('private data');spy.mockRestore();});
   test.each([['get','/cart'],['get','/address'],['get','/orders'],['get','/orders/1'],['get','/requests/abcdefghijklmnop'],['put','/cart/1'],['post','/orders'],['post','/orders/1/reorder'],['get','/admin/products'],['get','/admin/slots'],['get','/admin/special-slots'],['get','/admin/orders'],['put','/admin/products/new'],['put','/admin/slots/new'],['put','/admin/special-slots/new'],['put','/admin/settings'],['patch','/admin/orders/1/status']])('%s %s requires login',async(method,path)=>{expect((await request(app)[method]('/api/shop'+path)).status).toBe(401);});
@@ -76,16 +92,34 @@ describe('shop validation and atomic service',()=>{
   test('valid product',()=>expect(service.product(product).price_cents).toBe(100));
   test.each([{category:'invalid'},{image_url:'javascript:alert(1)'},{price_cents:0},{stock:-1},{sold_out:1}])('invalid product %s',changes=>expect(()=>service.product({...product,...changes})).toThrow());
   test('valid slot',()=>expect(service.slot({delivery_date:'2099-01-01',cutoff_at:'2099-01-01T16:00:00',label_zh:'演示',label_en:'Demo',capacity:2,enabled:true,is_demo:true}).cutoff_at).toBe('2099-01-01 16:00:00'));
-  test('specific-date slot is open without merchant capacity or status settings',()=>expect(service.specialSlot({delivery_date:'2099-01-01',delivery_start:'10:30',delivery_end:'12:00',label_zh:'指定日期配送',label_en:'Special delivery'})).toMatchObject({delivery_date:'2099-01-01',delivery_start:'10:30:00',delivery_end:'12:00:00',capacity:100000,enabled:1}));
-  test('order window includes its start and excludes its end',()=>{
-    const slot={delivery_date:'2026-10-12',delivery_start:'10:00:00',delivery_end:'12:00:00'};
-    expect(service.isSpecialSlotOpen(slot,'2026-10-12 10:00:00')).toBe(true);
-    expect(service.isSpecialSlotOpen(slot,'2026-10-12 11:59:59')).toBe(true);
-    expect(service.isSpecialSlotOpen(slot,'2026-10-12 12:00:00')).toBe(false);
-    expect(service.isSpecialSlotOpen(slot,'2026-10-12 09:59:59')).toBe(false);
-    expect(service.isSpecialSlotOpen(slot,'2026-10-13 10:30:00')).toBe(false);
+  test('specific-date slot is open without merchant capacity or status settings',()=>expect(service.specialSlot({delivery_date:'2099-01-01',delivery_start:'10:30',delivery_end:'12:00',label_zh:'指定日期配送',label_en:'Special delivery'})).toMatchObject({delivery_date:'2099-01-01',delivery_start:'10:30:00',delivery_end:'12:00:00',cutoff_at:'2099-01-01 12:00:00',capacity:100000}));
+  describe('接单时间与配送时间分开',()=>{
+    const slot={enabled:1,delivery_date:'2026-10-12',delivery_start:'18:00:00',delivery_end:'20:00:00',order_open_at:'2026-10-10 09:00:00',cutoff_at:'2026-10-12 12:00:00'};
+    test.each([
+      ['2026-10-10 08:59:59','upcoming'],['2026-10-10 09:00:00','open'],['2026-10-12 11:59:59','open'],['2026-10-12 12:00:00','closed'],['2026-10-12 18:30:00','closed'],
+    ])('%s 是 %s',(now,state)=>expect(service.slotState(slot,now)).toBe(state));
+    test('商家暂停后不能下单',()=>expect(service.slotState({...slot,enabled:0},'2026-10-11 10:00:00')).toBe('paused'));
+    test('095 之前的时段：配送开始前就能下单，直到配送结束',()=>{
+      const legacy={...slot,order_open_at:null,cutoff_at:'2026-10-12 18:00:00'};
+      expect(service.slotState(legacy,'2026-10-11 10:00:00')).toBe('open');
+      expect(service.slotState(legacy,'2026-10-12 19:59:59')).toBe('open');
+      expect(service.slotState(legacy,'2026-10-12 20:00:00')).toBe('closed');
+      expect(service.slotState({...legacy,order_open_at:undefined},'2026-10-11 10:00:00')).toBe('open');
+    });
+    test('驱动把 DATETIME 读成 Date 时按墙上时间还原',()=>expect(service.describeSlot({...slot,order_open_at:new Date(2026,9,10,9,0,0)},'2026-10-11 00:00:00')).toMatchObject({order_open_at:'2026-10-10 09:00:00',order_close_at:'2026-10-12 12:00:00',order_state:'open'}));
+    const draft={delivery_date:'2099-01-05',delivery_start:'18:00',delivery_end:'20:00',label_zh:'晚间',label_en:'Evening'};
+    test('日期范围里每天的截单按各自配送日往前推',()=>{
+      const days=service.specialSlotRange({...draft,delivery_date_end:'2099-01-07',order_open_at:'2099-01-01T09:00',order_close_days:1,order_close_time:'22:00'});
+      expect(days.map(d=>[d.delivery_date,d.order_open_at,d.cutoff_at])).toEqual([['2099-01-05','2099-01-01 09:00:00','2099-01-04 22:00:00'],['2099-01-06','2099-01-01 09:00:00','2099-01-05 22:00:00'],['2099-01-07','2099-01-01 09:00:00','2099-01-06 22:00:00']]);
+    });
+    test.each([
+      ['截单早于开始接单',{order_open_at:'2099-01-05T19:00',order_close_time:'18:00'}],
+      ['截单晚于配送结束',{order_close_time:'20:01'}],
+      ['开始接单格式不对',{order_open_at:'tomorrow'}],
+      ['截单时间格式不对',{order_close_time:'25:00'}],
+      ['提前天数为负',{order_close_days:-1}],
+    ])('%s 被拒绝',(_name,extra)=>expect(()=>service.specialSlot({...draft,...extra})).toThrow());
   });
-  test.each([{delivery_date:'2099-02-30'},{delivery_start:'25:00'},{delivery_end:'09:00'}])('rejects invalid specific-date window %s',changes=>expect(()=>service.specialSlot({delivery_date:'2099-01-01',delivery_start:'10:00',delivery_end:'12:00',label_zh:'指定日期配送',label_en:'Special delivery',capacity:12,enabled:true,...changes})).toThrow());
   test.each(['2099-02-30','2099-99-99','tomorrow'])('invalid date %s',date=>expect(()=>service.slot({delivery_date:date,cutoff_at:'2099-01-01 16:00:00',label_zh:'演示',label_en:'Demo',capacity:1,enabled:true,is_demo:true})).toThrow());
   test('JSON snapshots decoded',()=>expect(service.decode({items_json:'[1]'}).items_json).toEqual([1]));
   test('transaction commits and releases',async()=>{const conn={beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn()};pool.getConnection.mockResolvedValue(conn);expect(await service.transaction(async()=>5)).toBe(5);expect(conn.commit).toHaveBeenCalled();expect(conn.release).toHaveBeenCalled();});
@@ -97,8 +131,8 @@ describe('shop validation and atomic service',()=>{
     await expect(service.checkout(1,{address:{contact_name:'Demo',contact:'demo@example.test',building:'A',room:'1'},slot_id:4,expected_total_cents:100},'explicit-date-key-1234',1)).rejects.toMatchObject({status:409});
     expect(execute).toHaveBeenCalledTimes(4);expect(conn.rollback).toHaveBeenCalled();
   });
-  test('checkout rejects a specific-date slot outside its configured date and time window',async()=>{
-    const execute=jest.fn().mockResolvedValueOnce([[{id:1,status:'active'}]]).mockResolvedValueOnce([[{id:1}]]).mockResolvedValueOnce([[]]).mockResolvedValueOnce([[{id:4,merchant_id:1,is_special:1,enabled:1,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00'}]]);
+  test('checkout rejects a slot before orders open, even though it exists',async()=>{
+    const execute=jest.fn().mockResolvedValueOnce([[{id:1,status:'active'}]]).mockResolvedValueOnce([[{id:1}]]).mockResolvedValueOnce([[]]).mockResolvedValueOnce([[{id:4,merchant_id:1,is_special:1,enabled:1,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00',order_open_at:'2098-12-31 09:00:00',cutoff_at:'2099-01-01 10:00:00'}]]);
     const conn={beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute};pool.getConnection.mockResolvedValue(conn);
     await expect(service.checkout(1,{address:{contact_name:'Demo',contact:'demo@example.test',building:'A',room:'1'},slot_id:4,expected_total_cents:100},'explicit-date-key-1234',1)).rejects.toMatchObject({status:409,message:expect.stringContaining('下单时段')});
     expect(execute).toHaveBeenCalledTimes(4);expect(conn.rollback).toHaveBeenCalled();
@@ -150,12 +184,105 @@ describe('receipt deletion and merchant payment image permissions',()=>{
       if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
       if(sql.includes('SELECT role'))return [{role:'merchant',status:'active'}];
       if(sql.includes('shop_merchant_members'))return [{user_id:1}];
-      if(sql.includes('INSERT INTO shop_slots'))return {insertId:42};
       return [];
     });
+    const conn=mockTx([]);conn.execute.mockReset().mockImplementation(async sql=>sql.startsWith('INSERT')?[{insertId:42}]:[[]]);
     const res=await authed('put','/admin/special-slots/new','merchant').send({delivery_date:'2099-01-01',delivery_start:'10:30',delivery_end:'12:00',label_zh:'指定日期配送',label_en:'Special delivery'});
     expect(res.status).toBe(200);expect(res.body.data.id).toBe(42);
-    expect(query.mock.calls.find(([sql])=>sql.includes('INSERT INTO shop_slots'))[1]).toEqual([1,'2099-01-01','10:30:00','12:00:00','指定日期配送 10:30-12:00','Special delivery 10:30-12:00','2099-01-01 10:30:00',100000,1]);
+    expect(conn.execute.mock.calls.find(([sql])=>sql.includes('INSERT INTO shop_slots'))[1]).toEqual([1,'2099-01-01','10:30:00','12:00:00','指定日期配送 10:30-12:00','Special delivery 10:30-12:00',expect.stringMatching(/^\d{4}-\d{2}-\d{2} /),'2099-01-01 12:00:00',100000]);
+  });
+});
+
+describe('商家接单开关与商品保存',()=>{
+  let writes;
+  const merchant=(slots=[{id:7}],{active=0,same=[]}={})=>{writes=[];query.mockImplementation(async(sql,params)=>{
+    if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
+    if(sql.includes('SELECT role'))return [{role:'merchant',status:'active'}];
+    if(sql.includes('shop_merchant_members'))return [{user_id:1}];
+    if(/^(UPDATE|INSERT INTO) shop_/.test(sql)){writes.push([sql,params]);return {affectedRows:1,insertId:9};}
+    if(sql.includes('FROM shop_slots'))return slots;
+    return [];
+  });
+    // 事务里的语句走同一套假数据；COUNT 用 active
+    const execute=jest.fn(async(sql,params)=>[sql.includes('COUNT(*)')?[{n:active}]:sql.includes('id<>?')?same:await query(sql,params)]);
+    pool.getConnection.mockResolvedValue({beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute});
+  };
+  const path='/admin/special-slots';
+  test('需要登录和商家身份',async()=>{
+    expect((await request(app).patch('/api/shop'+path+'/7/accepting')).status).toBe(401);
+    expect((await authed('patch',path+'/7/accepting').send({accepting:false})).status).toBe(403);
+  });
+  test('暂停单个时段，只动自己店的',async()=>{
+    merchant();const res=await authed('patch',path+'/7/accepting','merchant').send({accepting:false});
+    expect(res.body.data).toEqual({accepting:false,count:1});expect(writes).toHaveLength(1);expect(writes[0][0]).toContain('merchant_id=?');expect(writes[0][1]).toEqual([0,1,7]);
+  });
+  test('全部恢复只作用于今天起的时段',async()=>{
+    merchant([{id:7},{id:8}]);const res=await authed('patch',path+'/all/accepting','merchant').send({accepting:true});
+    expect(res.body.data.count).toBe(2);expect(writes[0][0]).toContain('delivery_date>=?');expect(writes[0][1]).toEqual([1,1,service.campusNow().slice(0,10)]);
+  });
+  test('参数不对 400，别家时段 404',async()=>{
+    merchant([]);
+    expect((await authed('patch',path+'/7/accepting','merchant').send({accepting:'no'})).status).toBe(400);
+    expect((await authed('patch',path+'/7/accepting','merchant').send({accepting:true})).status).toBe(404);expect(writes).toHaveLength(0);
+  });
+  const slot={delivery_date:'2099-01-01',delivery_start:'10:30',delivery_end:'12:00',label_zh:'晚间',label_en:'Evening'};
+  test('编辑暂停中的时段不会恢复接单',async()=>{
+    merchant();expect((await authed('put',path+'/7','merchant').send(slot)).status).toBe(200);expect(writes[0][0]).not.toContain('enabled');
+  });
+  const saved={id:7,delivery_date:'2099-01-01',delivery_start:'10:30:00',delivery_end:'12:00:00'};
+  test('有未完成订单：不能改配送时间，仍可改接单时间',async()=>{
+    merchant([saved],{active:2});
+    const moved=await authed('put',path+'/7','merchant').send({...slot,delivery_end:'13:00'});
+    expect(moved.status).toBe(409);expect(moved.body.message).toContain('2 张未完成');expect(writes).toHaveLength(0);
+    expect((await authed('put',path+'/7','merchant').send({...slot,order_close_time:'11:00'})).status).toBe(200);expect(writes).toHaveLength(1);
+  });
+  test('不能改成或新建已有的同一时段',async()=>{
+    merchant([saved],{same:[{id:8}]});
+    expect((await authed('put',path+'/7','merchant').send(slot)).status).toBe(409);
+    expect((await authed('put',path+'/new','merchant').send(slot)).status).toBe(409);expect(writes).toHaveLength(0);
+  });
+  test('列表带订单数',async()=>{
+    merchant([saved]);const base=query.getMockImplementation();
+    query.mockImplementation(async(sql,params)=>sql.includes('GROUP BY slot_id')?[{slot_id:7,orders:'5',active:'2'}]:base(sql,params));
+    expect((await authed('get',path,'merchant')).body.data[0]).toMatchObject({id:7,order_count:5,active_orders:2});
+  });
+  test('删除时段：只标记删除自己店的，并说明还有几张单要送',async()=>{
+    merchant([{id:7},{id:8}],{active:3});
+    const res=await authed('post',path+'/delete','merchant').send({ids:[8,7,7]});
+    expect(res.body.data).toEqual({deleted:2,active_orders:3});
+    expect(writes).toHaveLength(1);expect(writes[0][0]).toMatch(/^UPDATE shop_slots SET deleted_at=NOW\(\) WHERE merchant_id=\?/);expect(writes[0][1]).toEqual([1,7,8]);
+  });
+  test('删除时段：未登录 401，学生 403，参数不对 400，找不到 404，数据库出错 500',async()=>{
+    expect((await request(app).post('/api/shop'+path+'/delete').send({ids:[7]})).status).toBe(401);
+    expect((await authed('post',path+'/delete').send({ids:[7]})).status).toBe(403);
+    merchant([]);
+    for(const ids of [undefined,[],['7'],[0]])expect((await authed('post',path+'/delete','merchant').send({ids})).status).toBe(400);
+    expect((await authed('post',path+'/delete','merchant').send({ids:[7]})).status).toBe(404);expect(writes).toHaveLength(0);
+    const spy=jest.spyOn(console,'error').mockImplementation(()=>{});pool.getConnection.mockRejectedValueOnce(new Error('down'));
+    expect((await authed('post',path+'/delete','merchant').send({ids:[7]})).status).toBe(500);spy.mockRestore();
+  });
+  test('改库存：期间卖出过就不覆盖',async()=>{
+    const stockPath='/admin/products/5/stock';
+    expect((await authed('patch',stockPath).send({stock:60,expected_stock:50})).status).toBe(403);
+    merchant();
+    expect((await authed('patch',stockPath,'merchant').send({stock:60,expected_stock:50})).status).toBe(200);expect(writes[0][1]).toEqual([60,5,1,50]);
+    const base=query.getMockImplementation();let left=[{stock:47}];
+    query.mockImplementation(async(sql,params)=>sql.startsWith('UPDATE shop_products')?{affectedRows:0}:sql.startsWith('SELECT stock')?left:base(sql,params));
+    const res=await authed('patch',stockPath,'merchant').send({stock:60,expected_stock:50});expect(res.status).toBe(409);expect(res.body.message).toContain('47');
+    left=[];expect((await authed('patch',stockPath,'merchant').send({stock:60,expected_stock:50})).status).toBe(404);
+    expect((await authed('patch',stockPath,'merchant').send({stock:60})).status).toBe(400);
+    expect((await request(app).patch('/api/shop'+stockPath)).status).toBe(401);
+  });
+  test('迁移 095 没跑时给出明确原因',async()=>{
+    merchant();const base=query.getMockImplementation();
+    query.mockImplementation(async(sql,params)=>{if(sql.includes('order_open_at'))throw Object.assign(new Error('Unknown column'),{code:'ER_BAD_FIELD_ERROR'});return base(sql,params);});
+    const res=await authed('put',path+'/new','merchant').send(slot);expect(res.status).toBe(503);expect(res.body.code).toBe('ORDER_WINDOW_UNAVAILABLE');
+  });
+  test('编辑商品资料不带库存时不改库存；带库存时照常更新',async()=>{
+    merchant();const {stock,...info}=product;
+    expect((await authed('put','/admin/products/5','merchant').send(info)).status).toBe(200);expect(writes[0][0]).not.toContain('stock =');
+    expect((await authed('put','/admin/products/5','merchant').send({...info,stock:3})).status).toBe(200);expect(writes[1][0]).toContain('stock =');
+    expect((await authed('put','/admin/products/new','merchant').send(info)).status).toBe(400);
   });
 });
 
@@ -178,11 +305,10 @@ describe('store deletion permissions and simplified payment methods',()=>{
     if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
     if(sql.includes('SELECT role'))return [{role,status:'active'}];
     if(sql.includes('shop_merchant_members'))return role==='merchant'?[{user_id:1}]:[];
-    if(sql.includes('SELECT id,slug,name_zh,name_en,enabled,created_at FROM shop_merchants'))return [{id:1,slug:'water-home',name_zh:'水屋',name_en:'Water Home',enabled:1}];
     return [];
   });
-  const deletionConnection=()=>{
-    const execute=jest.fn().mockResolvedValueOnce([[{id:1,slug:'water-home'}]]).mockResolvedValueOnce([{}]);
+  const deletionConnection=(active=0,refunds=0)=>{
+    const execute=jest.fn().mockResolvedValueOnce([[{id:1,slug:'water-home'}]]).mockResolvedValueOnce([[{n:active}]]).mockResolvedValueOnce([[{n:refunds}]]).mockResolvedValueOnce([{}]);
     const conn={beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute};
     pool.getConnection.mockResolvedValue(conn);return conn;
   };
@@ -190,8 +316,21 @@ describe('store deletion permissions and simplified payment methods',()=>{
     memberAccess('merchant');const conn=deletionConnection();
     const res=await authed('delete','/admin/store','merchant');
     expect(res.status).toBe(200);expect(res.body.data.deleted).toBe(true);
-    expect(conn.execute.mock.calls[1][0]).toContain('SET enabled=0,deleted_at=NOW()');
+    expect(conn.execute.mock.calls.at(-1)[0]).toContain('SET enabled=0,deleted_at=NOW()');
     expect(conn.commit).toHaveBeenCalled();
+  });
+  test('还有未完成订单时不能删店，商家和管理员都一样',async()=>{
+    for(const [role,path] of [['merchant','/admin/store'],['admin','/admin/stores/1']]){
+      memberAccess(role);const conn=deletionConnection(2);
+      const res=await authed('delete',path,role);
+      expect(res.status).toBe(409);expect(res.body.message).toContain('2 张未完成');
+      expect(conn.execute).toHaveBeenCalledTimes(2);expect(conn.rollback).toHaveBeenCalled();
+    }
+  });
+  test('还有待退款的订单时不能删店',async()=>{
+    memberAccess('merchant');const conn=deletionConnection(0,1);
+    const res=await authed('delete','/admin/store','merchant');
+    expect(res.status).toBe(409);expect(res.body.message).toContain('待退款');expect(conn.rollback).toHaveBeenCalled();
   });
   test('ordinary student cannot delete a store',async()=>{
     memberAccess('student');
@@ -201,13 +340,13 @@ describe('store deletion permissions and simplified payment methods',()=>{
   test('admin can list and soft-delete any active store',async()=>{
     query.mockImplementation(async sql=>{
       if(sql.includes('SELECT role'))return [{role:'admin',status:'active'}];
-      if(sql.includes('SELECT id,slug,name_zh,name_en,enabled,created_at'))return [{id:1,slug:'water-home',name_zh:'水屋',name_en:'Water Home',enabled:1}];
+      if(sql.includes('GROUP_CONCAT(u.username'))return [{id:1,slug:'water-home',name_zh:'水屋',name_en:'Water Home',enabled:1}];
       return [];
     });
     expect((await authed('get','/admin/stores','admin')).body.data).toHaveLength(1);
     const conn=deletionConnection();
     const res=await authed('delete','/admin/stores/1','admin');
-    expect(res.status).toBe(200);expect(conn.execute.mock.calls[1][0]).toContain('deleted_at=NOW()');
+    expect(res.status).toBe(200);expect(conn.execute.mock.calls.at(-1)[0]).toContain('deleted_at=NOW()');
   });
   test('payment methods require bilingual names and QR, with server-generated internal IDs',async()=>{
     memberAccess('merchant');const execute=jest.fn().mockResolvedValue([{}]);
@@ -217,9 +356,41 @@ describe('store deletion permissions and simplified payment methods',()=>{
     const [sql,params]=execute.mock.calls[0];expect(sql).toContain('payment_methods');
     const methods=JSON.parse(params[1]);expect(methods[0]).toMatchObject({name_zh:'电子钱包',name_en:'E-wallet',qr_url:'/api/shop/assets/payment/1/code.png'});expect(methods[0].id).toBeTruthy();expect(methods[0]).not.toHaveProperty('note_zh');expect(Object.keys(methods[0]).sort()).toEqual(['id','name_en','name_zh','qr_url']);
   });
+  test('payment methods may use an HTTPS redirect instead of a QR image',async()=>{
+    memberAccess('merchant');const execute=jest.fn().mockResolvedValue([{}]);
+    pool.getConnection.mockResolvedValue({beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute});
+    const res=await authed('put','/admin/settings','merchant').send({payment_methods:[{name_zh:'微信支付',name_en:'WeChat Pay',payment_url:'https://pay.example.test/checkout'}]});
+    expect(res.status).toBe(200);
+    const methods=JSON.parse(execute.mock.calls[0][1][1]);
+    expect(methods[0]).toMatchObject({name_zh:'微信支付',name_en:'WeChat Pay',qr_url:'',payment_url:'https://pay.example.test/checkout'});
+    expect(methods[0].id).toBeTruthy();
+  });
   test('payment methods reject missing bilingual names or QR before writing',async()=>{
     memberAccess('merchant');
     const res=await authed('put','/admin/settings','merchant').send({payment_methods:[{name_zh:'电子钱包',qr_url:'/qr.png'}]});
     expect(res.status).toBe(400);expect(pool.getConnection).not.toHaveBeenCalled();
   });
+});
+
+describe('merchant payment settings independent from student catalog',()=>{
+ const methods=[{id:'qr',name_zh:'演示收款',name_en:'Demo payment',qr_url:'/demo.png'}];
+ function access(role='merchant',member=true,stored=JSON.stringify(methods)){
+   query.mockImplementation(async(sql,params)=>{
+     if(sql.includes('FROM shop_merchants'))return [{id:1,slug:'water-home',enabled:1}];
+     if(sql.includes('SELECT role'))return [{role,status:'active'}];
+     if(sql.includes('shop_merchant_members'))return member?[{user_id:1}]:[];
+     if(sql.includes('FROM shop_settings')){expect(params).toEqual([1]);return stored===null?[]:[{id:1,payment_methods:stored}];}
+     return [];
+   });
+ }
+ test('requires authentication',async()=>{expect((await request(app).get('/api/shop/admin/settings')).status).toBe(401);});
+ test.each([['student',true],['merchant',false]])('%s cannot read another store settings',async(role,member)=>{access(role,member);expect((await authed('get','/admin/settings',role)).status).toBe(403);expect(query.mock.calls.some(([sql])=>sql.includes('FROM shop_settings'))).toBe(false);});
+ test.each(['merchant','admin'])('%s reads stored methods even without any open ordering slots',async role=>{access(role);const r=await authed('get','/admin/settings',role);expect(r.status).toBe(200);expect(r.body.data).toEqual({id:1,payment_methods:methods,has_payment_methods:true});expect(query.mock.calls.some(([sql])=>sql.includes('shop_slots'))).toBe(false);});
+ test('missing configuration is a valid empty result',async()=>{access('merchant',true,null);const r=await authed('get','/admin/settings','merchant');expect(r.status).toBe(200);expect(r.body.data.payment_methods).toEqual([]);expect(r.body.data.has_payment_methods).toBe(false);});
+ test('JSON-driver decoded array is supported',async()=>{access('merchant',true,methods);expect((await authed('get','/admin/settings','merchant')).body.data.payment_methods).toEqual(methods);});
+});
+
+test('payment settings database failure returns sanitized error without an empty success',async()=>{
+ query.mockImplementation(async sql=>{if(sql.includes('FROM shop_merchants'))return [{id:1}];if(sql.includes('SELECT role'))return [{role:'merchant',status:'active'}];if(sql.includes('shop_merchant_members'))return [{user_id:1}];if(sql.includes('FROM shop_settings'))throw Error('private-database-detail');return [];});
+ const log=jest.spyOn(console,'error').mockImplementation(()=>{});try{const r=await authed('get','/admin/settings','merchant');expect(r.status).toBe(500);expect(JSON.stringify(r.body)).not.toContain('private-database-detail');expect(r.body.data).toBeUndefined();}finally{log.mockRestore();}
 });

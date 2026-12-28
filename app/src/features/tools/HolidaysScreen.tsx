@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { formatWhen } from '@/shared/time';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ALL_HOLIDAYS } from '../../../../shared/config/holidays';
@@ -25,7 +26,7 @@ export function HolidaysContent({ now, onBack }: { now: Date; onBack: () => void
     <SectionHeader title={t('tools.dashboard.holiday')} />
     {holidays.length === 0 ? <Text role="body" colorToken="text-secondary">{t('tools.dashboard.noHoliday')}</Text> :
       holidays.map((holiday) => <View key={holiday.id} testID={`holiday-${holiday.id}`} style={{ paddingVertical: theme.space('space_2') }}>
-        <Text role="body">{t('tools.dashboard.holidayLine', { name: { zh: holiday.nameZh, en: holiday.nameEn }[locale], start: holiday.start, end: holiday.end })}</Text>
+        <Text role="body">{t('tools.dashboard.holidayLine', { name: { zh: holiday.nameZh, en: holiday.nameEn }[locale], start: formatWhen(holiday.start, locale, { dateOnly: true }), end: formatWhen(holiday.end, locale, { dateOnly: true }) })}</Text>
       </View>)}
   </View>;
 }

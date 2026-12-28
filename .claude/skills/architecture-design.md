@@ -18,14 +18,14 @@ Transform requirements (WHAT) into architecture (HOW at a high level). Design th
 `03-Architecture` (+ `04-Module` for detailed module designs)
 
 ## Inputs
-- `docs/01-Requirement/<feature>-PRD.md` — The requirements to design for
-- `docs/03-Architecture/` — Existing architecture docs
-- `docs/04-Module/` — Existing module designs
-- `docs/00-Constitution/` — Technical constraints, security, database rules
+- `docs/product/requirements/<feature>-PRD.md` — The requirements to design for
+- `docs/engineering/architecture/` — Existing architecture docs
+- `docs/engineering/modules/` — Existing module designs
+- `docs/governance/constitution/` — Technical constraints, security, database rules
 
 ## Outputs
-- `docs/03-Architecture/<feature>-architecture.md` — Architecture design doc
-- May also create/update: `docs/04-Module/<Module>/` — Module-specific design
+- `docs/engineering/architecture/<feature>-architecture.md` — Architecture design doc
+- May also create/update: `docs/engineering/modules/<Module>/` — Module-specific design
 - Format: Use `.claude/templates/architecture.md`
 
 ## Process

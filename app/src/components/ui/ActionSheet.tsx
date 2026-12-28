@@ -12,7 +12,7 @@
  */
 
 import * as React from 'react';
-import { Modal, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal, Pressable as RNPressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/design-system/theme';
 import { Pressable } from './Pressable';
@@ -61,11 +61,16 @@ export function ActionSheet({
           {
             flex: 1,
             justifyContent: 'flex-end',
-            backgroundColor: theme.color['bg-canvas'].value,
           },
           style,
         ]}
       >
+        {/* 半透明遮罩（与 BottomSheet 同一取法），点空白处收起 */}
+        <RNPressable
+          accessible={false}
+          onPress={onCancel}
+          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: theme.color[theme.scheme === 'dark' ? 'bg-sunken' : 'text-primary'].value, opacity: 0.55 }}
+        />
         <View accessibilityViewIsModal style={{ paddingBottom: bottomInset }}>
           <Surface testID={testID} rounded="radius_large" padding="space_2">
             {title ? (

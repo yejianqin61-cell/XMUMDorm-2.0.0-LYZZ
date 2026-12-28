@@ -12,6 +12,7 @@ jest.mock('../../middleware/adminAuth', () => (req, res, next) => {
 });
 jest.mock('../../middleware/upload', () => ({
   postImagesUpload: (_req, _res, next) => next(),
+  treeholeImagesUpload: (_req, _res, next) => next(),
   savePostImages: jest.fn().mockResolvedValue([]),
 }));
 jest.mock('../../services/auditLog', () => ({ logAudit: jest.fn() }));

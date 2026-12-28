@@ -307,28 +307,29 @@ describe('TC-P1-16-6A · 网格渲染：今天那一列**不只靠颜色**', () 
 
 describe('TC-P1-16-7A · T-02 页面', () => {
   it('渲染周切换（`C14`，项数 ≤5）与网格', async () => {
-    api.getScheduleWeek.mockResolvedValue(WEEK_PAYLOAD);
+    api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...WEEK_PAYLOAD, week }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
-    expect(view.getByTestId('timetable-weeks')).toBeTruthy();
+    // 所有者 2026-12-25：左右箭头 + 「第几周」取代一排周次数字
     expect(view.getByTestId('timetable-prev')).toBeTruthy();
     expect(view.getByTestId('timetable-next')).toBeTruthy();
+    expect(view.getByTestId('timetable-mode')).toBeTruthy();
   });
 
-  it('空周 → **仍画 08:00–21:00 时间轴**，并给"去导入"（⛔ 不留死屏、不拿空态替换网格）', async () => {
-    api.getScheduleWeek.mockResolvedValue({ ...WEEK_PAYLOAD, days: {} });
+  it('空周 → **仍画空时间轴**，并给"去导入"（⛔ 不留死屏、不拿空态替换网格）', async () => {
+    api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...WEEK_PAYLOAD, week, days: {} }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
     // 没有课也要有空时间轴
-    expect(view.getByTestId('timetable-grid-hour-8')).toBeTruthy();
-    expect(view.getByTestId('timetable-grid-hour-21')).toBeTruthy();
+    expect(view.getByTestId('timetable-grid-hour-9')).toBeTruthy();
+    expect(view.getByTestId('timetable-grid-hour-17')).toBeTruthy();
     const user = require('@testing-library/react-native').userEvent.setup();
     await user.press(view.getByTestId('timetable-import'));
-    expect(routerState.pushed).toContain('/tools/schedule-import');
+    expect(routerState.pushed).toContainEqual({ pathname: '/system/[id]', params: { id: 'ac' } });
   });
 
   it('⛔ 课程卡点击**不假跳一个不存在的路由**（用回执说明时间与地点）', async () => {
-    api.getScheduleWeek.mockResolvedValue(WEEK_PAYLOAD);
+    api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...WEEK_PAYLOAD, week }));
     const view = await renderApp(withProviders(<TimetableScreen />));
     await waitFor(() => expect(view.getByTestId('timetable-grid')).toBeTruthy());
     const user = require('@testing-library/react-native').userEvent.setup();

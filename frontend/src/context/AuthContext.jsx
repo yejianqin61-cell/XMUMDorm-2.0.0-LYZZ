@@ -139,6 +139,10 @@ export function AuthProvider({ children }) {
       return { success: true, exp: data.exp || null };
     }
 
+    if (data?.code === 'ACCOUNT_PENDING_DELETION') {
+      return { success: false, code: data.code, scheduledAt: data.data?.scheduled_at, message: data.message };
+    }
+
     return {
       success: false,
       message: getApiErrorMessage(apiFailureFromResponse(res, data)),

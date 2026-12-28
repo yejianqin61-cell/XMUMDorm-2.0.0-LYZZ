@@ -1,4 +1,5 @@
 const { query } = require('../database');
+const userBlocks = require('./userBlocks');
 
 function startOfToday() {
   const now = new Date();
@@ -33,10 +34,11 @@ function computeActivityStatusLabel(row) {
 
 async function getUnreadNotificationCount(userId) {
   if (!userId) return 0;
+  const excluded = userBlocks.excludeSql('from_user_id', await userBlocks.blockedIds(userId));
   const rows = await safeQuery(
     'unread_notifications',
-    'SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0',
-    [userId],
+    `SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0${excluded.sql}`,
+    [userId, ...excluded.params],
     [{ total: 0 }]
   );
   return Number(rows[0]?.total) || 0;
@@ -123,7 +125,8 @@ async function getHotActivities() {
   }));
 }
 
-async function getHotTreeholes() {
+async function getHotTreeholes(hidden = []) {
+  const excluded = userBlocks.excludeSql('p.user_id', hidden);
   const rows = await safeQuery(
     'hot_treeholes',
     `SELECT p.id, p.content, p.created_at,
@@ -143,9 +146,10 @@ async function getHotTreeholes() {
        ) c ON c.post_id = p.id
       WHERE p.deleted_at IS NULL
         AND p.hidden_by_admin = 0
-        AND p.type = 'normal'
+        AND p.type = 'normal'${excluded.sql}
       ORDER BY (COALESCE(pl.like_count, 0) * 2 + COALESCE(c.comment_count, 0)) DESC, p.created_at DESC
-      LIMIT 3`
+      LIMIT 3`,
+    excluded.params
   );
 
   return rows.map((row) => ({
@@ -157,16 +161,18 @@ async function getHotTreeholes() {
   }));
 }
 
-async function getCampusHighlights() {
+async function getCampusHighlights(hidden = []) {
+  const excluded = userBlocks.excludeSql('cp.author_user_id', hidden);
   const rows = await safeQuery(
     'campus_highlights',
     `SELECT cp.id, cp.title, cp.created_at, o.name AS organization_name
        FROM campus_posts cp
        JOIN organizations o ON o.id = cp.organization_id
       WHERE cp.deleted_at IS NULL
-        AND cp.hidden_by_admin = 0
+        AND cp.hidden_by_admin = 0${excluded.sql}
       ORDER BY cp.created_at DESC
-      LIMIT 3`
+      LIMIT 3`,
+    excluded.params
   );
 
   return rows.map((row) => ({
@@ -192,8 +198,8 @@ async function getSquareHomeSummary(userId) {
     getCampusNoticeCount(),
     getHotTopics(),
     getHotActivities(),
-    getHotTreeholes(),
-    getCampusHighlights(),
+    userBlocks.blockedIds(userId).then(getHotTreeholes),
+    userBlocks.blockedIds(userId).then(getCampusHighlights),
   ]);
 
   return {

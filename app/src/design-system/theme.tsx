@@ -118,5 +118,24 @@ export function useTheme(): Theme {
   return theme;
 }
 
+/** 黄底上改用深墨的令牌：次要字、品牌蓝、图标在黄底上都不够清楚 */
+const ACCENT_INK = ['text-primary', 'text-secondary', 'text-muted', 'text-brand', 'icon-primary', 'icon-secondary', 'icon-brand'] as const;
+
+/**
+ * 黄色高亮卡的内容作用域：不论亮暗都用同一套深墨字；
+ * 卡内原本用黄色强调的元素（徽标、描边、主按钮）改成白色，否则和底色融在一起。
+ */
+export function AccentScope({ children }: { children: React.ReactNode }): React.ReactElement {
+  const outer = useTheme();
+  const value = React.useMemo(() => {
+    const light = buildTheme('light', outer.reduceMotion);
+    const ink = light.color['text-on-accent'];
+    return { ...light, color: { ...light.color,
+      ...Object.fromEntries(ACCENT_INK.filter((key) => key in light.color).map((key) => [key, ink])),
+      'action-accent': light.color['bg-surface'] } } as Theme;
+  }, [outer.reduceMotion]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
 /** 供非组件代码（如测试）构造主题对象 */
 export const __internal = { buildTheme, themeTokenNames: () => Object.keys(colors.dark) };

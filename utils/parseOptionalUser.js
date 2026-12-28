@@ -11,6 +11,7 @@
  * 全量收敛应独立立项。新代码请优先复用本文件。
  */
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('./jwtSecret');
 
 function parseOptionalUser(req) {
   if (!req || !req.headers || !req.headers.authorization) return null;
@@ -19,7 +20,7 @@ function parseOptionalUser(req) {
     if (!token) return null;
     return jwt.verify(
       token,
-      process.env.JWT_SECRET || 'your-secret-key-change-in-production'
+      getJwtSecret()
     );
   } catch (_) {
     return null;

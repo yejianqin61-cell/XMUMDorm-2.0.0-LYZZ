@@ -1,7 +1,7 @@
 /**
  * 万能墙滑窗状态机 — 纯逻辑（无 React / DOM 依赖，便于单测）
  *
- * 设计文档：docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md §7.2
+ * 设计文档：docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md §7.2
  *
  * 状态形状（全部为不可变更新，返回新对象）：
  *   {

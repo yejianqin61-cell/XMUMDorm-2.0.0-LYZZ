@@ -28,6 +28,7 @@ import * as React from 'react';
 import { getItem, removeItem, setItem } from '@/shared/storage';
 import type { SchoolSystemSessionState } from '@/components/ui/SchoolSystemCard';
 import { SCHOOL_SYSTEMS, type SchoolSystemId } from './schoolSystems';
+import { checkinKeepAlive } from './checkinKeepAlive';
 import { clearMoodleCache } from './moodle/cache';
 import { clearMoodleReminders } from './reminders/native';
 
@@ -99,6 +100,8 @@ export async function clearSchoolSession(id: SchoolSystemId): Promise<void> {
     // 学生明确清除本地课程数据时，已排的截止提醒必须一起撤（审计 D-3）
     await clearMoodleReminders();
   }
+  // 清除签到会话＝丢掉常驻页（issue 183）
+  if (id === 'checkin') checkinKeepAlive.reset();
   await removeItem(schoolSessionKey(id));
 }
 

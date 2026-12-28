@@ -13,6 +13,7 @@ import { TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import Search from 'lucide-react-native/icons/search';
 import X from 'lucide-react-native/icons/x';
 
+import { FONT_FAMILY } from '@/design-system/typography';
 import { useTheme } from '@/design-system/theme';
 import { Icon } from './Icon';
 import { Pressable } from './Pressable';
@@ -58,8 +59,10 @@ export function SearchField({
           gap: theme.space('space_2'),
           paddingHorizontal: theme.space('space_3'),
           minHeight: theme.touchTarget,
-          backgroundColor: theme.color['bg-sunken'].value,
+          backgroundColor: theme.color['bg-input'].value,
           borderRadius: theme.radius('radius_full'),
+          borderWidth: theme.borderWidth('border_width_hairline'),
+          borderColor: theme.color['border-input'].value,
         },
         appearance === 'full' ? { alignSelf: 'stretch' } : null,
         style,
@@ -72,14 +75,14 @@ export function SearchField({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={theme.color['text-muted'].value}
+        placeholderTextColor={theme.color['text-muted']['value']}
         onSubmitEditing={onSubmit}
         returnKeyType="search"
         allowFontScaling
         autoFocus={autoFocus}
         accessibilityLabel={placeholder ?? '搜索'}
         accessibilityRole="search"
-        style={{ flex: 1, color: theme.color['text-primary'].value }}
+        style={{ flex: 1, fontFamily: FONT_FAMILY, color: theme.color['text-primary']['value'] }}
       />
       {hasText ? (
         <Pressable

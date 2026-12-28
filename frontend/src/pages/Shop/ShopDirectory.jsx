@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { shopApi } from '@shared/api/shop';
+import { loginPath } from '../../utils/loginReturn';
 import { useAuth } from '../../context/AuthContextState';
 import { useLanguage } from '../../context/LanguageContextState';
 import Button from '../../components/ui/Button';
@@ -16,6 +17,7 @@ export default function ShopDirectory() {
   const { isAdmin, isLoggedIn, user } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const t = (zh, en) => isZh ? zh : en;
   const stores = useQuery({ queryKey:['shop','merchants'], queryFn:shopApi.merchants });
   const mine = useQuery({ queryKey:['shop','my-merchants',user?.id], queryFn:shopApi.myMerchants, enabled:isLoggedIn });
@@ -41,6 +43,14 @@ export default function ShopDirectory() {
   return <section className="shop-page">
     <h1>{t('订水 / 超市','Water & groceries')}</h1>
     <p>{t('每家商户独立管理商品、订单和配送。','Each merchant manages its own products, orders and delivery.')}</p>
+    {isLoggedIn && <p><Link to="/shop/my-orders">{t('我的订单（所有店）','My orders (all stores)')}</Link></p>}
+    {user?.role==='merchant' && !!mine.data?.length && <section id="my-stores" className="shop-order">
+      <h2>{t('我的店铺','My stores')}</h2>
+      {mine.data.map(store=><div className="shop-line" key={store.id}>
+        <span>{localized(store,'name',isZh)}{!store.enabled && t('（已被管理员停用）',' (disabled by an admin)')}</span>
+        <Link to={`/shop/store/${store.slug}/manage`}>{t('管理','Manage')}</Link>
+      </div>)}
+    </section>}
     {stores.error && <p role="alert">{stores.error.message}</p>}
     {stores.isLoading && <p>{t('加载中…','Loading…')}</p>}
     {stores.data?.length===0 && <p>{t('暂无店铺。商家登录后点击「创建我的店铺」即可开店。','No stores yet. Sign in as a merchant to create your store.')}</p>}
@@ -53,7 +63,7 @@ export default function ShopDirectory() {
         </div>
       </article>)}
     </div>
-    {!isLoggedIn && <Link to="/login">{t('商家登录','Merchant sign in')}</Link>}
+    {!isLoggedIn && <Link to={loginPath(location)}>{t('商家登录','Merchant sign in')}</Link>}
     {(isAdmin || user?.role==='merchant') && <>
       <Button disabled={create.isPending} onClick={()=>{setOpen(!open);setValidation('');create.reset();}}>
         {t('创建我的店铺','Create my store')}

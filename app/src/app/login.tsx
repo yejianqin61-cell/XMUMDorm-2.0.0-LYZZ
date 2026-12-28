@@ -1,13 +1,12 @@
 /**
  * 登录页：用户确认的双层曲面布局；提交仍沿用 P1-13 的会话与安全令牌链路。
- * 布局见 docs/app/task/login-curve-ui/00-实施计划.md。
+ * 布局见 docs/archive/app/task/login-curve-ui/00-实施计划.md。
  */
 
+import { formatWhen } from '@/shared/time';
 import * as React from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
-import Mail from 'lucide-react-native/icons/mail';
-import Lock from 'lucide-react-native/icons/lock';
 import Eye from 'lucide-react-native/icons/eye';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 
@@ -18,10 +17,11 @@ import { Button } from '@/components/ui/Button';
 import { ErrorSummary } from '@/components/ui/ErrorSummary';
 import { InlineNotice } from '@/components/ui/InlineNotice';
 import { Input } from '@/components/ui/Input';
-import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { useSession } from '@/features/auth/session';
+import { takeAfterLogin } from '@/features/auth/afterLogin';
 import { LoginLayout } from '@/features/auth/LoginLayout';
+import { restoreAccount } from '../../../shared/api/auth';
 
 export default function LoginScreen(): React.ReactElement {
   // 登录入口统一英文；子树内的错误摘要和共享控件使用同一语言，退出后不影响 App 设置。
@@ -34,12 +34,16 @@ export default function LoginScreen(): React.ReactElement {
 
 function LoginContent(): React.ReactElement {
   const theme = useTheme();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const inputAccessibilityCopy = {
     required: t('form.required'),
     separator: t('form.labelSeparator'),
   };
   const session = useSession();
+
+  // 没登录就离开：待续的动作作废（去注册不算离开，动作带过去）
+  const keepResume = React.useRef(false);
+  React.useEffect(() => () => { if (!keepResume.current) takeAfterLogin(); }, []);
 
   const [identifier, setIdentifier] = React.useState('');
   const [password, setPassword] = React.useState('');
@@ -51,6 +55,27 @@ function LoginContent(): React.ReactElement {
     string | undefined
   >(undefined);
 
+  /** 注销冷静期：登录被拒时给出「恢复账号」（issue 208，AC-04） */
+  const [pendingDeletionAt, setPendingDeletionAt] = React.useState<string | null>(null);
+
+  const restore = async (): Promise<void> => {
+    if (submitting) return;
+    setSubmitting(true);
+    const id = identifier.trim();
+    try {
+      const restored = await restoreAccount(
+        id.includes('@') ? { email: id, password, username: undefined } : { username: id, password, email: undefined }
+      );
+      if (!restored.success) throw new Error(restored.message);
+      setPendingDeletionAt(null);
+      setSubmitting(false);
+      await submit();
+    } catch {
+      setSubmitting(false);
+      setError({ kind: 'service', target: t('auth.restore') });
+    }
+  };
+
   const submit = async (): Promise<void> => {
     if (submitting) return; // 防重复提交
     if (identifier.trim() === '') {
@@ -60,15 +85,22 @@ function LoginContent(): React.ReactElement {
     setIdentifierError(undefined);
     setSubmitting(true);
     setError(null);
+    setPendingDeletionAt(null);
     const result = await session.login(identifier, password);
     setSubmitting(false);
     if (result.ok) {
       // 成功后**不弹对话框**（宪法 10.4）：直接回上一屏
+      const resume = takeAfterLogin();
       if (router.canGoBack()) router.back();
       else router.replace('/(tabs)');
+      resume?.();
       return;
     }
-    setError(result.error);
+    if (result.pendingDeletionAt) {
+      setPendingDeletionAt(result.pendingDeletionAt);
+      return;
+    }
+    setError({ ...result.error, target: t('auth.login') });
   };
 
   return (
@@ -79,6 +111,16 @@ function LoginContent(): React.ReactElement {
         formError={error}
       />
 
+      {pendingDeletionAt ? (
+        <InlineNotice
+          testID="login-pending-deletion"
+          tone="warning"
+          message={t('auth.pendingDeletion', { date: formatWhen(pendingDeletionAt, locale, { dateOnly: true }) })}
+          actionLabel={t('auth.restore')}
+          onAction={() => void restore()}
+        />
+      ) : null}
+
       {/* 会话过期被送到这里的（`A-01` 的门）：要说清**为什么**，⛔ 不是普通的"未登录" */}
       {session.status === 'expired' ? (
         <InlineNotice
@@ -88,7 +130,7 @@ function LoginContent(): React.ReactElement {
         />
       ) : null}
 
-      <View style={{ gap: theme.space('space_8') }}>
+      <View style={{ gap: theme.space('space_4') }}>
         <Input
           testID="login-identifier"
           label={t('auth.identifier')}
@@ -96,9 +138,6 @@ function LoginContent(): React.ReactElement {
           value={identifier}
           onChangeText={setIdentifier}
           kind="email"
-          appearance="underline"
-          labelPlacement="inline"
-          prefix={<Icon source={Mail} size="body" tint="secondary" />}
           errorText={identifierError}
           required
         />
@@ -109,9 +148,7 @@ function LoginContent(): React.ReactElement {
           value={password}
           onChangeText={setPassword}
           kind={showPassword ? 'text' : 'password'}
-          appearance="underline"
-          labelPlacement="inline"
-          prefix={<Icon source={Lock} size="body" tint="secondary" />}
+          autoCapitalize="none"
           suffix={
             <IconButton
               testID="login-toggle-password"
@@ -155,7 +192,10 @@ function LoginContent(): React.ReactElement {
             borderColor: theme.color['border-strong'].value,
             minHeight: theme.touchTarget + theme.space('space_1'),
           }}
-          onPress={() => router.push('/register')}
+          onPress={() => {
+            keepResume.current = true;
+            router.replace('/register');
+          }}
         />
       </View>
       <View

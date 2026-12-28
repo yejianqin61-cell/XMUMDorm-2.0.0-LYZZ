@@ -3,7 +3,10 @@ import { timetableIdentity } from '../cacheIdentity';
 import { parseMoodleResponse, type MoodleMethod, type MoodleCourse, type MoodleStateResponse,
   type MoodleActionEvent } from './contract';
 
-// Disk restoration requires a fresh, page-confirmed school account. A project JWT only invalidates.
+// 两份数据，别混：
+//   内存（本文件的 Map）  只在学校页面确认了账号之后才有，用来发请求、排提醒；
+//   磁盘快照              登录过期也留着，打开先给用户看上次的内容（所有者 2026-12-25）。
+// 磁盘只在三种情况下删：用户主动清除、App 账号变了、学校账号变了。
 let generation = 0;
 let projectEpoch: number | undefined;
 let selected = new Set<number>();
@@ -18,26 +21,35 @@ function clearData(): void {
   events.clear();
 }
 
-const SNAPSHOT_PREFIX = '@dorm:moodle:v1:l.xmu.edu.my:';
+export const SNAPSHOT_PREFIX = '@dorm:moodle:v1:l.xmu.edu.my:';
 let schoolUserId: number | null = null;
 let lastSchoolUserId: number | null = null;
 let storageEpoch = 0;
 let storageQueue: Promise<void> = Promise.resolve();
-const invalidationListeners = new Set<() => void>();
+/** `cleared` = 数据没了；`suspended` = 只是要重新登录，磁盘还在 */
+export type MoodleInvalidation = 'cleared' | 'suspended';
+const invalidationListeners = new Set<(kind: MoodleInvalidation) => void>();
+/** 正在重新拉课程：这时内存不完整，⛔ 不许盖掉磁盘上完整的那份 */
+let scanning = false;
 const dataListeners = new Set<() => void>();
+
+export function enqueueMoodleStorage<T>(operation: () => Promise<T>, fallback: T): Promise<T> { return enqueue(operation, fallback); }
+export function moodleStorageEpoch(): number { return storageEpoch; }
+/** 快照属于哪个 App 账号（不分学期） */
+function ownerKey(): string { return timetableIdentity().scope.split(':semester:')[0]; }
 
 function enqueue<T>(operation: () => Promise<T>, fallback: T): Promise<T> {
   const result = storageQueue.then(operation).catch(() => fallback);
   storageQueue = result.then(() => undefined);
   return result;
 }
-function notifyInvalidated() {
-  for (const listener of invalidationListeners) { try { listener(); } catch { /* Privacy clearing still completes. */ } }
+function notifyInvalidated(kind: MoodleInvalidation) {
+  for (const listener of invalidationListeners) { try { listener(kind); } catch { /* Privacy clearing still completes. */ } }
 }
 function notifyDataChanged() {
   for (const listener of dataListeners) { try { listener(); } catch { /* A stale view must not block the write. */ } }
 }
-export function subscribeMoodleInvalidation(listener: () => void): () => void {
+export function subscribeMoodleInvalidation(listener: (kind: MoodleInvalidation) => void): () => void {
   invalidationListeners.add(listener);
   return () => { invalidationListeners.delete(listener); };
 }
@@ -50,13 +62,19 @@ export function settleMoodleStorage(): Promise<void> { return storageQueue; }
 
 /** Clear is synchronous in memory and serialized after every already-started disk operation. */
 export function clearMoodleCache(): void {
-  clearData(); selected.clear(); schoolUserId = null; lastSchoolUserId = null; storageEpoch += 1;
+  clearData(); selected.clear(); schoolUserId = null; lastSchoolUserId = null; storageEpoch += 1; scanning = false;
   void enqueue(async () => {
     const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(SNAPSHOT_PREFIX));
     if (keys.length) await AsyncStorage.multiRemove(keys);
   }, undefined);
-  notifyInvalidated();
+  notifyInvalidated('cleared');
   notifyDataChanged();
+}
+
+/** 登录过期 / 离开学校页面：停掉请求、清内存，磁盘快照留着。 */
+export function suspendMoodleCache(): void {
+  clearData(); selected.clear(); schoolUserId = null;
+  notifyInvalidated('suspended');
 }
 
 /** On opt-in startup, hide private memory while waiting for the current page proof. No disk is read. */
@@ -76,13 +94,43 @@ export function persistMoodleSnapshot(): Promise<boolean> {
   const data = readMoodleCache();
   const userId = schoolUserId, epoch = storageEpoch;
   if (userId === null) return Promise.resolve(false);
-  const payload = JSON.stringify({ version: 1, userId, selectedIds: [...selected],
+  scanning = false;
+  const payload = JSON.stringify({ version: 1, userId, owner: ownerKey(), savedAt: Date.now(), selectedIds: [...selected],
     courses: data.courses, states: data.states, events: data.events });
   return enqueue(async () => {
     if (epoch !== storageEpoch) return false;
     await AsyncStorage.setItem(`${SNAPSHOT_PREFIX}${userId}`, payload);
     return epoch === storageEpoch;
   }, false);
+}
+
+export type MoodleStoredSnapshot = { userId: number; savedAt: number; selectedIds: number[];
+  courses: MoodleCourse[]; states: MoodleStateResponse[]; events: MoodleActionEvent[] };
+
+/** 学校页面还没连上时先给用户看的那份：只读、不进内存，也不能拿来发请求。 */
+export function peekMoodleSnapshot(): Promise<MoodleStoredSnapshot | null> {
+  const owner = ownerKey(), epoch = storageEpoch;
+  return enqueue(async () => {
+    const keys = (await AsyncStorage.getAllKeys()).filter((key) => key.startsWith(SNAPSHOT_PREFIX)
+      && /^\d+$/.test(key.slice(SNAPSHOT_PREFIX.length)));
+    let latest: MoodleStoredSnapshot | null = null;
+    for (const key of keys) {
+      const raw = await AsyncStorage.getItem(key);
+      if (!raw || raw.length > 2_000_000) continue;
+      let value: Record<string, unknown>;
+      try { value = JSON.parse(raw) as Record<string, unknown>; } catch { continue; }
+      if (!value || value.version !== 1 || value.owner !== owner || typeof value.savedAt !== 'number'
+        || typeof value.userId !== 'number' || !Array.isArray(value.selectedIds) || !Array.isArray(value.states)) continue;
+      const courseData = parseMoodleResponse('courses', { courses: value.courses, nextOffset: 0 });
+      const eventData = parseMoodleResponse('events', { events: value.events, firstId: null, lastId: null });
+      if (!courseData?.courses.length || !eventData || (latest && latest.savedAt >= value.savedAt)) continue;
+      latest = { userId: value.userId, savedAt: value.savedAt,
+        selectedIds: value.selectedIds.filter((id): id is number => typeof id === 'number'),
+        courses: courseData.courses, events: eventData.events,
+        states: value.states.flatMap((state) => parseMoodleResponse('state', state) ?? []) };
+    }
+    return epoch === storageEpoch && owner === ownerKey() ? latest : null;
+  }, null);
 }
 
 export function restoreMoodleSnapshot(): Promise<boolean> {
@@ -113,7 +161,7 @@ export function restoreMoodleSnapshot(): Promise<boolean> {
 /** Default Y0 behavior clears. Only a currently confirmed school account can preserve on close. */
 export function closeMoodleCache(preserveSnapshotOnClose: boolean): boolean {
   if (preserveSnapshotOnClose && confirmedMoodleSchoolIdentity() !== null) {
-    void persistMoodleSnapshot();
+    if (!scanning && courses.size > 0) void persistMoodleSnapshot();
     prepareMoodlePage();
     return true;
   }
@@ -125,6 +173,7 @@ export function closeMoodleCache(preserveSnapshotOnClose: boolean): boolean {
 export function beginMoodleCourseSync(): number {
   moodleCacheGeneration();
   clearData();
+  scanning = true;
   return generation;
 }
 

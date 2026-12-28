@@ -5,7 +5,7 @@
  *   S-4 纯规则：汇总载荷 → 未读总数（**拿不到 ≠ 0**）、同一令牌只拉一次、换令牌重拉、登出清零；
  *   S-5 源码扫描：消息格用同一个 hook，且没有人写死角标或保留顶栏入口。
  *
- * 依据：`docs/app/task/phase-2/P2B-01-未读真源与顶栏角标.md`、宪法 4.7-3/4。
+ * 依据：`docs/archive/app/task/phase-2/P2B-01-未读真源与顶栏角标.md`、宪法 4.7-3/4。
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,8 +25,8 @@ jest.mock('../../../shared/api/notifications', () => ({ getUnreadSummary: jest.f
 const api = require('../../../shared/api/notifications') as { getUnreadSummary: jest.Mock };
 
 const SRC_ROOT = path.resolve(__dirname, '..');
-const TABS_LAYOUT = path.join(SRC_ROOT, 'app', '(tabs)', '_layout.tsx');
-const NATIVE_TABS = path.join(SRC_ROOT, 'features', 'navigation', 'nativeTabs.tsx');
+const TABS_LAYOUT = path.join(SRC_ROOT, 'features', 'navigation', 'TabsLayout.tsx');
+const NATIVE_TABS = path.join(SRC_ROOT, 'features', 'navigation', 'CapsuleTabBar.tsx');
 
 let probe: { current: (UnreadState & { refresh: () => void }) | null } = { current: null };
 
@@ -118,12 +118,12 @@ describe('P2B-01 未读真源与消息格角标', () => {
   });
 
   describe('TC-P2B-01-5A · 源码扫描：消息格独占入口', () => {
-    it('未读真源只接进原生消息格，而不是重复接进顶栏', () => {
+    it('未读真源只接进消息格，而不是重复接进顶栏', () => {
       const layout = stripComments(fs.readFileSync(TABS_LAYOUT, 'utf8'));
       const nativeTabs = stripComments(fs.readFileSync(NATIVE_TABS, 'utf8'));
       expect(layout).toContain('useUnread');
       expect(layout).toContain('unreadCount={total ?? 0}');
-      expect(nativeTabs).toContain('NativeTabs.Trigger.Badge');
+      expect(nativeTabs).toContain('<Badge');
     });
 
     it('⛔ 没有页面写死角标（未读只能来自真源）', () => {

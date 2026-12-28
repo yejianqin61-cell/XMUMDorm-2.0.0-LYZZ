@@ -19,8 +19,10 @@
 import * as React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
+import { Icon, type IconComponent } from './Icon';
 import { Text } from './Text';
 import { useTheme } from '@/design-system/theme';
+import { tapFeedback } from '@/shared/haptics';
 import { useI18n } from '@/i18n';
 import { assertNoOverflowMenu, resolveTransitionDuration } from '@/features/navigation/secondaryTabs';
 import type { SecondaryTabDefinition, SecondaryTabKey } from '@/features/navigation/secondaryTabs';
@@ -29,6 +31,10 @@ export type TopTabStripProps = {
   tabs: readonly SecondaryTabDefinition[];
   selectedKey: SecondaryTabKey;
   onSelect: (key: SecondaryTabKey) => void;
+  /** 给了图标 → 整行均分、图标在字上面（⛔ 只用于 ≤4 个短标签；多了会挤，仍用可滚动的） */
+  icons?: Partial<Record<SecondaryTabKey, IconComponent>>;
+  /** 占满整行、间距均分；放不下（英文 / 大字号）时照常横滚，⛔ 不截字 */
+  fill?: boolean;
   testID?: string;
 };
 
@@ -36,11 +42,13 @@ export function TopTabStrip({
   tabs,
   selectedKey,
   onSelect,
+  icons,
+  fill = false,
   testID,
 }: TopTabStripProps): React.ReactElement | null {
   const theme = useTheme();
   const { t } = useI18n();
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const offsets = React.useRef<Record<string, number>>({});
 
   // R5：本组件**没有**溢出菜单这条路（有就抛）
@@ -67,8 +75,6 @@ export function TopTabStrip({
       accessibilityRole="tablist"
       style={{
         minHeight: theme.touchTarget,
-        borderBottomWidth: theme.borderWidth('border_width_hairline'),
-        borderBottomColor: theme.color['border-subtle'].value,
         backgroundColor: theme.color['bg-canvas'].value,
       }}
     >
@@ -76,9 +82,9 @@ export function TopTabStrip({
         ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: theme.space('space_2') }}
+        contentContainerStyle={icons ? { width: '100%' } : fill ? { minWidth: '100%' } : { paddingHorizontal: theme.space('space_2') }}
       >
-        {tabs.map((tab, index) => {
+        {tabs.filter((tab, i, all) => all.findIndex((x) => x.key === tab.key) === i).map((tab, index) => {
           const selected = tab.key === selectedKey;
           const label = tab.labelKey === undefined ? tab.label : t(tab.labelKey);
           return (
@@ -91,7 +97,7 @@ export function TopTabStrip({
                 // 初始深链接或字号/屏宽变化时，effect 可能早于布局测量。
                 if (selected) scrollRef.current?.scrollTo({ x: Math.max(0, x - theme.space('space_4')), animated: false });
               }}
-              onPress={() => onSelect(tab.key)}
+              onPress={() => { if (!selected) tapFeedback('select'); onSelect(tab.key); }}
               // 导航 Tab 的角色是 tab（⛔ 不是 button —— 那是筛选 Chips 的角色，R4）
               accessibilityRole="tab"
               accessibilityState={{ selected }}
@@ -103,11 +109,15 @@ export function TopTabStrip({
               style={{
                 minHeight: theme.touchTarget,
                 justifyContent: 'center',
-                paddingHorizontal: theme.space('space_3'),
+                ...(icons ? { flexGrow: 1, flexBasis: 0, alignItems: 'center' as const, gap: theme.space('space_1'), paddingTop: theme.space('space_2') } : null),
+                ...(fill && !icons ? { flexGrow: 1, alignItems: 'center' as const } : null),
+                paddingHorizontal: theme.space(icons ? 'space_1' : fill ? 'space_2' : 'space_3'),
               }}
             >
+              {icons?.[tab.key] ? <Icon source={icons[tab.key]!} size="body" tint={selected ? 'brand' : 'secondary'} /> : null}
               <Text
-                role="label"
+                role={icons ? 'caption' : 'label'}
+                {...(icons ? { numberOfLines: 1, maxFontSizeMultiplier: 1.2 } : null)}
                 emphasis={selected ? 'strong' : 'regular'}
                 colorToken={selected ? 'text-brand' : 'text-secondary'}
               >
@@ -117,7 +127,8 @@ export function TopTabStrip({
               <View
                 style={{
                   height: theme.borderWidth('border_width_brutal'),
-                  marginTop: theme.space('space_1'),
+                  marginTop: icons ? 0 : theme.space('space_1'),
+                  ...(icons || fill ? { width: theme.space('space_8') } : null),
                   borderRadius: theme.radius('radius_full'),
                   backgroundColor: selected
                     ? theme.color['border-brand'].value

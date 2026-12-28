@@ -18,7 +18,7 @@ const market=()=>createMarketplacePublishDescriptor(t,options);
 const post=()=>createPostPublishDescriptor(t,options);
 const ev={title:'Pickup',description:'Package',reward:'5.50',type:'delivery',contactInfo:'Phone',location:'Gate',deadline:''};
 const mv={title:'Book',description:'Used',price:'12.50',category:'books',delivery_method:'pickup',dorm_area:'LY1',tags:[],images:[]};
-const pv={title:'Study',content:'Looking for a group',tagIds:['7'],images:[],contentOrigin:'original',repostSource:null};
+const pv={title:'Study',content:'Looking for a group',tagIds:['7'],images:[]};
 afterEach(()=>getQueryClient().clear());
 beforeEach(()=>{jest.clearAllMocks();getQueryClient().clear();});
 it('三份描述符符合公共契约且媒体禁止落草稿',()=>{
@@ -39,48 +39,8 @@ it('二手价格、远程分类、宿舍与图片格式限制',async()=>{
 it('二手提交multipart白名单并返回详情',async()=>{
  (createMarketplaceItem as jest.Mock).mockResolvedValue({id:21});const d=market();expect(await d.submit({...mv,seller_user_id:99})).toEqual({id:21});const data=(createMarketplaceItem as jest.Mock).mock.calls[0][0] as FormData;expect(data.get('price')).toBe('12.5');expect(data.has('seller_user_id')).toBe(false);expect(d.routeAfterSubmit?.({id:21})).toBe('/market/21?published=1');
 });
-it('树洞普通帖固定type并校验标签与标题',async()=>{
- const d=post();await expect(d.submit({...pv,tagIds:['99']})).rejects.toMatchObject({kind:'validation'});await expect(d.submit({...pv,title:''})).rejects.toMatchObject({kind:'validation'});(createPost as jest.Mock).mockResolvedValue({id:23});await d.submit({...pv,type:'announcement'});expect(createPost).toHaveBeenCalledWith({...pv,type:'normal',tagIds:[7]});expect(d.routeAfterSubmit?.({id:23})).toBe('/campus/23?published=1');
-});
-it('树洞转载必须选择有效来源，原创提交清除残留来源',async()=>{
- const d=post();(createPost as jest.Mock).mockResolvedValue({id:23});
- for(const repostSource of ['',undefined,[], 'unknown'])await expect(d.submit({...pv,contentOrigin:'repost',repostSource})).rejects.toMatchObject({kind:'validation'});
- await expect(d.submit({...pv,contentOrigin:'unknown'})).rejects.toMatchObject({kind:'validation'});
- expect(createPost).not.toHaveBeenCalled();
- await d.submit({...pv,contentOrigin:'repost',repostSource:'WX'});
- expect(createPost).toHaveBeenLastCalledWith({...pv,contentOrigin:'repost',repostSource:'WX',type:'normal',tagIds:[7]});
- await d.submit({...pv,repostSource:'WX'});
- expect(createPost).toHaveBeenLastCalledWith({...pv,type:'normal',tagIds:[7]});
-});
-it('七个预设按用户要求排序，提交时保留平台名称',async()=>{
- const d=post();const presets=['WX','QQ','抖音','INS','Telegram','X','Whatsapp'];
- const sourceField=fieldsOf(d).find(field=>field.name==='repostSource');
- expect(sourceField?.source?.options.filter(option=>option.value!=='custom').map(option=>option.value)).toEqual(presets);
- (createPost as jest.Mock).mockResolvedValue({id:24});
- for(const source of presets){
-  await d.submit({...pv,contentOrigin:'repost',repostSource:source});
-  expect(createPost).toHaveBeenLastCalledWith(expect.objectContaining({contentOrigin:'repost',repostSource:source}));
- }
-});
-it('自定义来源提交实际文字，空白、超长、标记和控制字符不进入接口',async()=>{
- const d=post();(createPost as jest.Mock).mockResolvedValue({id:25});
- for(const customRepostSource of ['', '   ', undefined, [], '来'.repeat(101), '<b>WX</b>', '学院\n群聊']){
-  await expect(d.submit({...pv,contentOrigin:'repost',repostSource:'custom',customRepostSource})).rejects.toMatchObject({kind:'validation'});
- }
- expect(createPost).not.toHaveBeenCalled();
- await d.submit({...pv,contentOrigin:'repost',repostSource:'custom',customRepostSource:'  学院群聊  '});
- expect(createPost).toHaveBeenLastCalledWith({...pv,type:'normal',tagIds:[7],contentOrigin:'repost',repostSource:'学院群聊'});
- await d.submit({...pv,contentOrigin:'repost',repostSource:'custom',customRepostSource:'来'.repeat(100)});
- expect(createPost).toHaveBeenLastCalledWith(expect.objectContaining({repostSource:'来'.repeat(100)}));
-});
-it('新 App 不能省略声明，隐藏的无效自定义草稿不阻止预设或原创',async()=>{
- const d=post();(createPost as jest.Mock).mockResolvedValue({id:26});
- for(const contentOrigin of [undefined,null,'',[],true])await expect(d.submit({...pv,contentOrigin})).rejects.toMatchObject({kind:'validation'});
- expect(createPost).not.toHaveBeenCalled();
- await d.submit({...pv,contentOrigin:'repost',repostSource:'QQ',customRepostSource:'<旧草稿>'});
- expect(createPost).toHaveBeenLastCalledWith(expect.objectContaining({contentOrigin:'repost',repostSource:'QQ'}));
- await d.submit({...pv,repostSource:'custom',customRepostSource:'<旧草稿>'});
- expect(createPost).toHaveBeenLastCalledWith(expect.objectContaining({contentOrigin:'original',repostSource:null}));
+it('树洞普通帖固定type并校验标签与正文，不带标题',async()=>{
+ const d=post();await expect(d.submit({...pv,tagIds:['99']})).rejects.toMatchObject({kind:'validation'});await expect(d.submit({...pv,content:'  '})).rejects.toMatchObject({kind:'validation'});(createPost as jest.Mock).mockResolvedValue({id:23});await d.submit({...pv,type:'announcement'});expect(createPost).toHaveBeenCalledWith({content:pv.content,images:[],type:'normal',tagIds:[7]});expect(d.routeAfterSubmit?.({id:23})).toBe('/campus/23?published=1');
 });
 it('提交失败不清缓存且无效返回id不宣称成功',async()=>{
  getQueryClient().setQueryData(['bing-errand','list',{}],{old:true});(createErrand as jest.Mock).mockRejectedValue({kind:'unreachable'});await expect(errand().submit(ev)).rejects.toMatchObject({kind:'unreachable'});expect(getQueryClient().getQueryData(['bing-errand','list',{}])).toEqual({old:true});(createErrand as jest.Mock).mockResolvedValue({id:0});await expect(errand().submit(ev)).rejects.toMatchObject({kind:'unknown'});
@@ -94,7 +54,7 @@ it('图片数量与大小遵循不同域限制',async()=>{
  const image={uri:'file:///x.png',name:'x.png',type:'image/png',size:8*1024*1024};
  expect(validateAll(fieldsOf(market()),{...mv,images:Array(4).fill(image)})).toEqual({});
  await expect(market().submit({...mv,images:Array(5).fill(image)})).rejects.toMatchObject({kind:'validation'});
- await expect(post().submit({...pv,images:Array(4).fill(image)})).rejects.toMatchObject({kind:'validation'});
+ await expect(post().submit({...pv,images:Array(10).fill(image)})).rejects.toMatchObject({kind:'validation'});
  await expect(post().submit({...pv,images:[{...image,size:image.size+1}]})).rejects.toMatchObject({kind:'validation'});
 });
 it('树洞成功清理列表与搜索快照，失败不清理',async()=>{

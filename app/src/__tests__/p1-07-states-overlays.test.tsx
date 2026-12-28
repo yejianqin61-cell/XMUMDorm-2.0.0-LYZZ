@@ -116,9 +116,15 @@ describe('TC-P1-07-1A · T 层 6 + O 层 5 齐备且都消费主题层', () => {
   });
 });
 
-describe('TC-P1-07-2A · T01 EmptyState：三类处境三种出路，且只给一个动作', () => {
-  it('三类各有自己的图标（⛔ 不用同一个图标糊过去）', () => {
-    expect(new Set(Object.values(EMPTY_ICON)).size).toBe(3);
+describe('TC-P1-07-2A · T01 EmptyState：四类处境各有出路，且只给一个动作', () => {
+  it('四类各有自己的图标（⛔ 不用同一个图标糊过去）', () => {
+    expect(new Set(Object.values(EMPTY_ICON)).size).toBe(4);
+  });
+
+  it('没有下一步就不画按钮（没有数据不是出错）', async () => {
+    const view = await wrap(<EmptyState kind="firstRun" title="还没有快讯" />);
+    expect(view.getByText('还没有快讯')).toBeTruthy();
+    expect(view.queryByRole('button')).toBeNull();
   });
 
   it('渲染出标题与**唯一**动作', async () => {
@@ -133,7 +139,7 @@ describe('TC-P1-07-2A · T01 EmptyState：三类处境三种出路，且只给�
 
   it('⛔ 类型上只有**一个**动作（想给两个动作必须改类型，那正是要被拦住的地方）', () => {
     const src = readUi('EmptyState.tsx');
-    expect(src).toContain('actionLabel: string;');
+    expect(src).toContain('actionLabel?: string;');
     expect(src).not.toContain('actions:');
   });
 });
@@ -148,7 +154,7 @@ describe('TC-P1-07-3A · T02 ErrorState：文案来自唯一实现，且不泄�
     expect(view.getAllByRole('button').length).toBeGreaterThan(0);
   });
 
-  it('网络三类各有自己的图标（⛔ 不允许退化成同一个"网络错误"）', () => {
+  it('网络四类各有自己的图标（⛔ 不允许退化成同一个"网络错误"）', () => {
     expect(ERROR_ICON.offline).not.toBe(ERROR_ICON.unreachable);
     expect(ERROR_ICON.unreachable).not.toBe(ERROR_ICON.timeout);
   });

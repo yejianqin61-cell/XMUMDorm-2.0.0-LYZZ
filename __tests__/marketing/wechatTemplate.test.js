@@ -12,7 +12,7 @@
  *
  * 关于「官方 vs 社区共识」：`<style>` / `class` 会被剥离这件事，微信官方从未正式声明过，
  * 是社区与工具源码的一致结论。官方唯一发布过的是编辑器插件开发规范，内容方向是
- * 「什么不该做」。详见 docs/06-Analyze/content-research/ 的调研文档。
+ * 「什么不该做」。详见 docs/archive/06-Analyze/content-research/ 的调研文档。
  * 但无论限制多严，「复制区全内联」都是安全解 —— 所以这里就把这条线焊死。
  */
 const fs = require('fs');

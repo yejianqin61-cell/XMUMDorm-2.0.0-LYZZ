@@ -8,10 +8,12 @@
  *    ⛔ 不再出现"作者名与帖子标题同字号、正文与时间同色"（P0-5 的层级塌陷）。
  */
 
+import { Pop } from '@/components/ui/Pop';
 import * as React from 'react';
 import { View } from 'react-native';
 import MessageCircle from 'lucide-react-native/icons/message-circle';
 import ThumbsUp from 'lucide-react-native/icons/thumbs-up';
+import Bookmark from 'lucide-react-native/icons/bookmark';
 
 import { Avatar } from '@/components/ui/Avatar';
 import { Chip } from '@/components/ui/Chip';
@@ -21,28 +23,7 @@ import { Pressable } from '@/components/ui/Pressable';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
-import type { TreeholePostTag, TreeholePostViewModel } from './treeholePostViewModel';
-
-export function TreeholeAttribution({ post, compact = false }: {
-  post: Pick<TreeholePostViewModel, 'contentOrigin' | 'repostSource'>;
-  compact?: boolean;
-}): React.ReactElement | null {
-  const { t } = useI18n();
-  if (!post.contentOrigin) return null;
-  return (
-    <Text
-      testID="treehole-attribution"
-      role="caption"
-      colorToken="text-muted"
-      numberOfLines={compact ? 1 : undefined}
-      style={compact ? { flexShrink: 1, maxWidth: '50%' } : undefined}
-    >
-      {post.contentOrigin === 'original'
-        ? t('publish.treehole.original')
-        : t('screen.campus.read.repostSource', { source: post.repostSource ?? '' })}
-    </Text>
-  );
-}
+import type { TreeholePostTag } from './treeholePostViewModel';
 
 export function TreeholeAuthorLine({
   name,
@@ -51,7 +32,10 @@ export function TreeholeAuthorLine({
   timeLabel,
   tags,
   anonymous = false,
+  onAuthor,
 }: {
+  /** 给了就能点昵称进对方主页（匿名域不给） */
+  onAuthor?: () => void;
   name: string | null;
   avatarUrl: string | null;
   level: number | null;
@@ -81,15 +65,18 @@ export function TreeholeAuthorLine({
       )}
       {/* 昵称：14sp 常规体 + 次色；标题：16sp 粗体 + 主色 —— 字号、字重、颜色三层都不一样
           （所有者 2026-10-18 第二轮「标题和用户名不要同一种字体」，第五轮再压小标题后仍保持层级） */}
-      <Text
-        testID="treehole-author-name"
-        role="body"
-        colorToken="text-secondary"
-        numberOfLines={1}
-        style={{ flexShrink: 1 }}
-      >
-        {shownName}
-      </Text>
+      {onAuthor && !anonymous ? (
+        <Pressable testID="treehole-author-link" accessibilityRole="link" accessibilityLabel={shownName} onPress={onAuthor} style={{ flexShrink: 0, maxWidth: '40%' }}>
+          <Text testID="treehole-author-name" role="body" colorToken="text-secondary" numberOfLines={1}>
+            {shownName}
+          </Text>
+        </Pressable>
+      ) : (
+        // 名字先保住（卡片里标签一多就被挤成「A…」），让标签去收缩
+        <Text testID="treehole-author-name" role="body" colorToken="text-secondary" numberOfLines={1} style={{ flexShrink: 0, maxWidth: '40%' }}>
+          {shownName}
+        </Text>
+      )}
       {anonymous || level === null ? null : (
         <LevelBadge testID="treehole-author-level" level={level} variant="icon" />
       )}
@@ -149,8 +136,9 @@ export function TreeholeTagList({
           testID={`treehole-tag-${tag.id}`}
           label={(locale === 'en' ? tag.nameEn || tag.nameZh : tag.nameZh || tag.nameEn) ?? ''}
           variant="static"
-          // 静态标签不需要 48dp 命中区（它不可点）：压到 32 让一行标签不撑高帖子
-          style={{ minHeight: theme.space('space_8') }}
+          // 2026-10-31：tag 是正文的附属信息，不是大按钮 —— 字阶退到 caption、
+          // 胶囊收到 4/12（正文 14sp → tag 12sp ≈ 0.85×）。
+          size="compact"
         />
       ))}
     </View>
@@ -167,6 +155,9 @@ export function TreeholeActionBar({
   commentCount,
   onLike,
   onComment,
+  favorited = false,
+  onFavorite,
+  favoriteLabel,
   testIDPrefix,
   likeNotice,
   timeLabel,
@@ -176,6 +167,10 @@ export function TreeholeActionBar({
   commentCount: number | null;
   onLike?: () => void;
   onComment?: () => void;
+  /** 阶段 3：收藏（目前只有万能墙传；树洞不传就没有这个入口） */
+  favorited?: boolean;
+  onFavorite?: () => void;
+  favoriteLabel?: string;
   testIDPrefix?: string;
   likeNotice?: React.ReactNode;
   /** 详情：绝对时间放动作行右端（作者行只留身份，避免昵称 + 等级 + 长时间挤成一行） */
@@ -212,7 +207,9 @@ export function TreeholeActionBar({
           style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}
         >
           {/* 点赞态双通道：图标变色 + 状态，⛔ 不只靠颜色 */}
-          <Icon source={ThumbsUp} size="inline" tint={liked ? 'brand' : 'secondary'} />
+          <Pop active={liked}>
+            <Icon source={ThumbsUp} size="inline" tint={liked ? 'brand' : 'secondary'} />
+          </Pop>
           <Text
             role="caption"
             colorToken={liked ? 'text-brand' : 'text-secondary'}
@@ -221,6 +218,19 @@ export function TreeholeActionBar({
             {likeCount === null ? '—' : String(likeCount)}
           </Text>
         </Pressable>
+
+        {onFavorite === undefined ? null : (
+          <Pressable
+            testID={`${prefix}-favorite`}
+            onPress={onFavorite}
+            accessibilityRole="button"
+            accessibilityLabel={favoriteLabel}
+            accessibilityState={{ selected: favorited }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}
+          >
+            <Icon source={Bookmark} size="inline" tint={favorited ? 'brand' : 'secondary'} />
+          </Pressable>
+        )}
 
         {timeLabel === undefined ? null : (
           <>

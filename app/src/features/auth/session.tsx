@@ -20,6 +20,7 @@
  *    否则下一个账号会看到上一个账号的草稿与缓存。
  */
 
+import { disablePush } from '@/features/push/registration';
 import * as React from 'react';
 
 import { clearNamespace } from '@/shared/storage';
@@ -35,6 +36,10 @@ import {
 } from './authFailure';
 import { clearToken, hydrateToken, readTokenSync, saveToken } from './tokenStore';
 import { clearMoodleCache } from '@/features/tools/moodle/cache';
+import { setGuestMode } from '@/features/todos/guestMode';
+import { syncLocalTodosToAccount } from '@/features/todos/localTodos';
+import { createRemoteTodo } from '@/features/todos/todoApi';
+import { notifyTodosSynced } from '@/features/todos/todos';
 import type { AppError } from '@/i18n/errors';
 
 /* ────────────────────────── 状态机（纯函数） ────────────────────────── */
@@ -58,6 +63,7 @@ export type SessionAction =
 export function sessionReducer(state: SessionState, action: SessionAction): SessionState {
   switch (action.type) {
     case 'hydrate':
+      if (state.status !== 'restoring') return state;
       // 水合只决定"有没有令牌"，**不校验有效性**（校验要靠第一次请求的 401/403）
       return {
         status: action.hasToken ? 'signedIn' : 'signedOut',
@@ -66,7 +72,8 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     case 'login:success':
       return { status: 'signedIn', identifier: action.identifier };
     case 'session:expired':
-      return { status: 'expired', identifier: null };
+      // 只有「已登录」的会话才会过期；游客收到 401 只是游客
+      return state.status === 'signedIn' ? { status: 'expired', identifier: null } : state;
     case 'logout':
       return { status: 'signedOut', identifier: null };
     default:
@@ -78,7 +85,15 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
 
 export type LoginResult =
   | { ok: true }
-  | { ok: false; error: AppError; failure: AuthFailureKind };
+  | {
+      ok: false;
+      error: AppError;
+      failure: AuthFailureKind;
+      /** 账号处于注销冷静期时的预定执行时间（issue 208，AC-04） */
+      pendingDeletionAt?: string;
+      /** 注册失败时服务端的 `code`（issue 161） */
+      code?: string;
+    };
 
 export type SessionValue = {
   status: SessionStatus;
@@ -130,9 +145,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
     };
   }, []);
 
+  const statusRef = React.useRef(state.status);
+  statusRef.current = state.status;
+  // 待办层要在 hook 之外知道「已确认未登录」→ 走本地存储（游客也能建待办）
+  React.useEffect(() => { setGuestMode(state.status === 'signedOut'); }, [state.status]);
+
   const markExpired = React.useCallback(async () => {
+    // 游客/水合中收到 401：没有会话可过期，什么都不动
+    if (statusRef.current !== 'signedIn') return;
     await clearToken();
-    await clearNamespace();
+    // 投稿凭据与草稿按账户隔离，续登后仍可核对超时的同一次发布。
+    await clearNamespace({ preserveWallDrafts: true });
     // 设计文档承诺：过期立即清 Moodle 内存与磁盘快照（审计 D-3）
     clearMoodleCache();
     getQueryClient().clear();
@@ -140,6 +163,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
   }, []);
 
   const logout = React.useCallback(async () => {
+    // 趁会话还在解绑推送；最多等 2 秒，不挡退出
+    await Promise.race([disablePush(), new Promise((resolve) => setTimeout(resolve, 2000))]).catch(() => undefined);
     await clearToken();
     // ⛔ 不清落盘的话，下一个账号会看到上一个账号的草稿与缓存
     await clearNamespace();
@@ -154,22 +179,30 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
       try {
         const result = await loginApi(identifier, password);
         if (!result.success || !result.token) {
-          // 后端把"凭据不对"放在 200 + message 里（`requestRaw` 不抛）→ 按凭据错误处理
-          return {
-            ok: false,
-            failure: 'badCredentials',
-            error: authFailureToAppError('badCredentials'),
-          };
+          const failure = classifyAuthFailure({ status: result.httpStatus }, 'login');
+          const pendingDeletionAt =
+            result.code === 'ACCOUNT_PENDING_DELETION' && typeof result.scheduledAt === 'string'
+              ? result.scheduledAt
+              : undefined;
+          return { ok: false, failure, error: authFailureToAppError(failure), pendingDeletionAt };
         }
-        await clearNamespace();
+        await clearNamespace({ preserveWallDrafts: true });
         // 换账号：旧账号的 Moodle 快照不得进入新会话（审计 D-3）
         clearMoodleCache();
         await saveToken(result.token);
+        // 换账号：清掉上一账号的资料/列表缓存（与 logout 同口径；否则「我的」会先显示旧账号的资料）
+        getQueryClient().clear();
+        // 游客期间建的待办补到账号（失败的留在本地，下次再试）
+        void syncLocalTodosToAccount(createRemoteTodo).then(notifyTodosSynced).catch(() => undefined);
         dispatch({ type: 'login:success', identifier });
         return { ok: true };
       } catch (error) {
         const failure = classifyAuthFailure(error, 'login');
-        return { ok: false, failure, error: authFailureToAppError(failure) };
+        return {
+          ok: false,
+          failure,
+          error: error instanceof TypeError ? { kind: 'unreachable' } : authFailureToAppError(failure),
+        };
       }
     },
     []
@@ -190,13 +223,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
           return {
             ok: false,
             failure: 'badCredentials',
+            code: (result as { code?: string }).code,
             error: authFailureToAppError('badCredentials'),
           };
         }
-        await clearNamespace();
+        await clearNamespace({ preserveWallDrafts: true });
         // 注册成功等同换账号，同样清旧 Moodle 快照（审计 D-3）
         clearMoodleCache();
         await saveToken(result.token);
+        // 注册成功等同换账号：同样清缓存（与 login/logout 同口径）
+        getQueryClient().clear();
+        void syncLocalTodosToAccount(createRemoteTodo).then(notifyTodosSynced).catch(() => undefined);
         dispatch({ type: 'login:success', identifier: body.username });
         return { ok: true };
       } catch (error) {
@@ -210,7 +247,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
   const handleAuthFailure = React.useCallback(
     async (error: unknown, phase: AuthPhase = 'request'): Promise<AppError> => {
       const failure = classifyAuthFailure(error, phase);
-      if (isSessionInvalid(failure)) await markExpired();
+      // 401 = 这次请求根本没带令牌（带了坏令牌后端回 403）。手里明明有令牌却收到 401，
+      // 只可能是水合前发出的请求姗姗来迟 —— 不能因此把有效会话清掉。
+      const staleNoToken = failure === 'noToken' && readTokenSync() !== null;
+      if (isSessionInvalid(failure) && !staleNoToken) await markExpired();
       return authFailureToAppError(failure);
     },
     [markExpired]

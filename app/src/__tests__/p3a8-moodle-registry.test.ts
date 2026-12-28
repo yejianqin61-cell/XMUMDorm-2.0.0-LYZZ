@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const APP_ROOT = path.resolve(__dirname, '..');
-const DOC = path.resolve(APP_ROOT, '..', '..', 'docs', 'app', 'design', 'App组件类型定义.md');
+const DOC = path.resolve(APP_ROOT, '..', '..', 'docs', 'design', 'authority', 'App组件类型定义.md');
 
 it('p3a8 P18 is registered as implemented, not as a pending proposal', () => {
   const doc = fs.readFileSync(DOC, 'utf8');

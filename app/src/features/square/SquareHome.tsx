@@ -8,8 +8,9 @@ import { CampusFeed } from '@/features/campus/CampusScreens';
 import { ErrandListScreen } from '@/features/errand/ErrandScreens';
 import { CanteenHome } from './CanteenHome';
 import { SquareBrandHeader } from './SquareBrandHeader';
-import { SquareModuleEntries } from './SquareModuleEntries';
 import { TodayPane } from './TodayPane';
+import { PublishFab } from '@/features/publish/PublishFab';
+import { CollapsingHeader } from '@/components/ui/CollapsingHeader';
 
 /**
  * ⚠️ 集合来自 `secondaryTabs.ts` 的**唯一真源**（`SQUARE_TABS`），⛔ 不在这里再写一份。
@@ -17,6 +18,9 @@ import { TodayPane } from './TodayPane';
  *
  * 2026-10-18 所有者裁决：Tab 集合收敛为「今日 / 树洞 / 万能墙 / 食堂 / 跑腿」；
  * 校园攻略 / 二手 / 社团改由品牌头下方的 4 个模块入口直达独立页面（不再占 Tab）。
+ *
+ * 2026-12-25 所有者裁决：不做吸附，品牌头跟着列表上移，Tab 条到顶停住（`CollapsingHeader`）。
+ *内容域仍只通过 `SquarePaneScroll` 上报数字。
  */
 const TABS = SQUARE_TABS;
 type HomeTab = (typeof SQUARE_TABS)[number]['key'];
@@ -37,9 +41,11 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
   const [selected, setSelected] = React.useState<HomeTab>(initialTab);
   const [visited, setVisited] = React.useState<ReadonlySet<HomeTab>>(() => new Set([initialTab]));
   const [width, setWidth] = React.useState(0);
-  const pager = React.useRef<ScrollView>(null);
+  const pager = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const dragging = React.useRef(false);
   const selectedIndex = TABS.findIndex(item => item.key === selected);
+
+  /* ───────────────────────────── 二级 Tab / 横滑 ───────────────────────────── */
 
   const remember = React.useCallback((keys: readonly HomeTab[]) => {
     setVisited(current => keys.every(key => current.has(key)) ? current : new Set([...current, ...keys]));
@@ -74,19 +80,17 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
     pager.current?.scrollTo({ x: index * width, animated: false });
   };
 
+  /* ───────────────────────────── 渲染 ───────────────────────────── */
+
   return (
-    <Screen
-      testID="screen-square"
-      header={<SquareBrandHeader />}
-      bottomMode="tabbar"
-      tabBarHeight={tabBarHeight}
-    >
-      {/* 常驻入口（所有者 2026-10-18：所有 Tab 都可见，不属于任何一个 pane） */}
-      <SquareModuleEntries />
-      <TopTabStrip testID="square-module-tabs" tabs={TABS} selectedKey={selected} onSelect={key => {
-        dragging.current = false;
-        select(readTab(key));
-      }} />
+    <Screen testID="screen-square" topMode="topbar" bottomMode="tabbar" tabBarHeight={tabBarHeight}>
+      <View style={{ flex: 1, minHeight: 0 }}>
+      <CollapsingHeader testID="square-collapsing" header={<SquareBrandHeader />} activeKey={selected}
+        tabs={<TopTabStrip testID="square-module-tabs" fill tabs={TABS} selectedKey={selected} onSelect={key => {
+          dragging.current = false;
+          select(readTab(key));
+        }} />}>
+        {(renderPane) => (
       <View testID="square-module-viewport" style={{ flex: 1, minHeight: 0 }} onLayout={event => {
         const nextWidth = event.nativeEvent.layout.width;
         if (nextWidth > 0) {
@@ -132,16 +136,31 @@ export function SquareHome({ tabBarHeight }: { tabBarHeight: number }): React.Re
               accessibilityElementsHidden={item.key !== selected}
               importantForAccessibility={item.key === selected ? 'auto' : 'no-hide-descendants'}
             >
-              {visited.has(item.key) ? <ModuleContent tab={item.key} /> : null}
+              {visited.has(item.key) ? (
+                renderPane(item.key, <ModuleContent tab={item.key} />)
+              ) : null}
             </View>
           ))}
         </ScrollView>
+      </View>
+        )}
+      </CollapsingHeader>
+      {/* 发布按钮固定在可视区，不随整列移动 */}
+      <PublishFab />
       </View>
     </Screen>
   );
 }
 
-function ModuleContent({ tab }: { tab: HomeTab }): React.ReactElement {
+/**
+ * ⚠️ 必须 `memo`：壳在收起 / 展开和切 Tab 时重渲染，未 memo 时 5 个 pane 会跟着重渲染
+ * （列表、图片、输入状态全部白算）——收敛后只有"内容真的变了"才重渲染。
+ */
+const ModuleContent = React.memo(function ModuleContent({
+  tab,
+}: {
+  tab: HomeTab;
+}): React.ReactElement {
   switch (tab) {
     case 'today': return <TodayPane />;
     case 'canteen': return <CanteenHome embedded />;
@@ -149,4 +168,4 @@ function ModuleContent({ tab }: { tab: HomeTab }): React.ReactElement {
     // 树洞 / 万能墙：模块入口统一由 `CampusFeed` 决定（⛔ 不再有第二个搜索入口/发布入口）
     default: return <CampusFeed kind={tab} />;
   }
-}
+});

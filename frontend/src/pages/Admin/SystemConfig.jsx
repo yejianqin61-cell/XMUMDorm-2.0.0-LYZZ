@@ -10,7 +10,7 @@ const CONFIG_META = {
   report_auto_delist_threshold: { label: '自动下架阈值', labelEn: 'Auto-delist', desc: '二手/跑腿被举报N次下架', descEn: 'Auto-delist after N reports' },
 };
 
-const LEVEL_NAMES = { 1: 'Lv1 新生', 2: 'Lv2 探索者', 3: 'Lv3 贡献者', 4: 'Lv4 校园达人', 5: 'Lv5 资深成员', 6: 'Lv6 校园传奇' };
+const LEVEL_NAMES = { 1: 'Lv1 奶豆', 2: 'Lv2 奶蛋', 3: 'Lv3 奶包', 4: 'Lv4 奶蛙', 5: 'Lv5 奶龙', 6: 'Lv6 奶祖' };
 const DAILY_CAP_LABELS = { login: '每日登录', like: '每日点赞', comment: '每日评论', post: '每日发帖', canteen_review: '每日食堂点评' };
 const REWARD_LABELS = { login: '登录奖励', like: '点赞奖励', comment: '评论奖励', post: '发帖奖励', canteen_review: '食堂点评奖励' };
 const ACTION_LABELS_EN = { login: 'Login', like: 'Like', comment: 'Comment', post: 'Post', canteen_review: 'Canteen review' };

@@ -14,7 +14,7 @@ describe('P2X 树洞 HeroUI Native spike', () => {
     };
     const dependencies = pkg.dependencies ?? {};
 
-    expect(dependencies['heroui-native']).toBe('1.0.10');
+    expect(dependencies['heroui-native']).toBe('1.1.1');
     expect(dependencies.uniwind).toBe('1.12.0');
     expect(dependencies['react-native-gesture-handler']).toBeDefined();
   });

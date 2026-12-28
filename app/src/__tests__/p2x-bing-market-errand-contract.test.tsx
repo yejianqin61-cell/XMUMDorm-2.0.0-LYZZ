@@ -10,8 +10,10 @@ it('二手列表保留服务端分类用于商品卡',()=>{
  expect(readMarketPage({list:[{...market,category:'books'}],hasMore:false}).rows[0].category).toBe('books');
 });
 it('二手详情使用服务端viewer及actions权限',()=>{
- const row=readMarketDetail({...market,sellerInfo:{name:'Seller'},viewer:{want:true},actions:{want:false},images:[{url:'https://example.com/book.jpg'}]});
+ const row=readMarketDetail({...market,delivery_method:'meetup',dorm_area:'LY1',tags:['books'],sellerInfo:{name:'Seller'},viewer:{want:true,canEdit:true},actions:{want:false,markSold:true},images:[{url:'https://example.com/book.jpg'}]});
  expect(row.sellerName).toBe('Seller');expect(row.want).toBe(true);expect(row.canWant).toBe(false);
+ expect(row.canEdit).toBe(true);expect(row.canMarkSold).toBe(true);
+ expect(row.deliveryMethod).toBe('meetup');expect(row.dormArea).toBe('LY1');expect(row.tags).toEqual(['books']);
 });
 it('跑腿按实际返回页大小计算分页',()=>{
  expect(readErrandPage({list:[errand],page:1,pageSize:5,total:6}).hasMore).toBe(true);
@@ -24,7 +26,7 @@ it('跑腿列表保留类型地点和截止时间用于任务卡',()=>{
  expect(row.deadline).toBe('2026-10-16T12:00:00.000Z');
 });
 it('跑腿截止时间格式化为本地可读时间，空值保持为空',()=>{
- expect(formatErrandDeadline('2026-10-16T12:00:00.000Z','zh')).toContain('2026');
+ expect(formatErrandDeadline('2026-10-16T12:00:00.000Z','zh')).toContain('10月16日');
  expect(formatErrandDeadline(null,'zh')).toBeNull();
 });
 it('跑腿列表响应包含联系方式判为契约违例，不能靠隐藏掩盖',()=>{

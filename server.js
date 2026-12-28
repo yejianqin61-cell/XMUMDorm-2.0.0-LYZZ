@@ -24,6 +24,9 @@ require('dotenv').config();
 // 当前是否生产环境
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+// 生产环境漏配 JWT_SECRET 时直接起不来，而不是静默使用公开的默认密钥
+require('./utils/jwtSecret').getJwtSecret();
+
 // 6. 引入数据库连接
 // 创建时间: 2025-01-26
 // 在服务器启动时测试数据库连接
@@ -46,14 +49,19 @@ const organizationsRoutes = require('./routes/organizations');
 const squareRoutes = require('./routes/square');
 const todosRoutes = require('./routes/todos');
 const adminRoutes = require('./routes/admin');
+const campusNewsRoutes = require('./services/campusNews');
 const reportRoutes = require('./routes/reports');
 const advertisementRoutes = require('./routes/advertisements');
 const confessionRoutes = require('./routes/confessions');
-const materialsRoutes = require('./routes/materials');
+const agentRoutes = require('./routes/agent');
 const previewRoutes = require('./routes/preview');
+const agentPersonalRoutes = require('./routes/agentPersonal');
 
 // 8. 创建一个 Express 应用实例
 const app = express();
+if (process.env.STAGE2_LOCAL_ISOLATED === '1') {
+  app.use(require('./scripts/stage2-local/http-boundary.cjs').localHttpBoundary);
+}
 
 // 如果部署在 Vercel / Railway 等反向代理之后，需要开启 trust proxy
 // 否则 express-rate-limit 在看到 X-Forwarded-For 头时会报错
@@ -126,6 +134,9 @@ app.use(express.static(publicDir));
 // 10.3 将 Rate Limit 应用于所有 /api 开头的接口
 app.use('/api', apiLimiter);
 
+// 只读开关（READ_ONLY_MODE=1 时拒绝写请求）
+app.use('/api', require('./middleware/readOnlyMode'));
+
 // 10.4 /api 请求耗时日志（不需要断点就能定位“卡”在哪）
 app.use('/api', (req, res, next) => {
   const start = Date.now();
@@ -164,6 +175,7 @@ app.use('/api/canteen', canteenRoutes);
 app.use('/api/handbook', handbookRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/academic-directory', require('./routes/academicDirectory'));
 app.use('/api/schedule', scheduleRoutes);
 app.use('/api/diary', diaryRoutes);
 app.use('/api/push', pushRoutes);
@@ -173,13 +185,25 @@ app.use('/api/clubs', clubsRoutes);
 app.use('/api/organizations', organizationsRoutes);
 app.use('/api/square', squareRoutes);
 app.use('/api/todos', todosRoutes);
+// Dedicated route checks current database admin status; never inherit JWT-role shortcut.
+app.use('/api/admin/campus-news', campusNewsRoutes.adminRouter);
+app.use('/api/campus-news', campusNewsRoutes.publicRouter);
+// 学校通知邮件 → 快讯草稿（issue 232）
+app.use('/api/inbound/school-mail', require('./routes/schoolMail').createSchoolMailRouter({ news: campusNewsRoutes.service }));
 app.use('/api/admin', adminRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/wishes', require('./routes/wishes'));
 app.use('/api/advertisements', advertisementRoutes);
 app.use('/api/confessions', confessionRoutes);
-app.use('/api/materials', materialsRoutes);
+app.use('/api/agent', agentRoutes);
+app.use('/internal/campus-agent/personal', agentPersonalRoutes);
 app.use('/api/preview', previewRoutes);
 app.use('/api/shop', require('./routes/shop'));
+app.use('/api/translate', require('./routes/translate'));
+app.use('/api/date', require('./routes/date'));
+app.use('/api/contribute', require('./routes/contribute'));
+// MelayuDuolingo 支付 / 权益模块（默认代理模式：零配置即可用，转发到上游后端）
+app.use('/api/md-pay', require('./routes/mdPay'));
 
 // ============================================
 // 错误处理中间件
@@ -209,22 +233,7 @@ app.listen(PORT, process.env.HOST || undefined, async () => {
   
   // 测试数据库连接
   await testConnection();
-
-  // 资料 PR 的合并发生在 GitHub 侧；状态回收不能依赖上传者一直停留在网页上。
-  try {
-    const { syncPendingMaterialStatuses } = require('./services/materialStatusSync');
-    const runMaterialStatusSync = () => {
-      syncPendingMaterialStatuses().then((summary) => {
-        if (summary.merged || summary.rejected || summary.errors) {
-          console.log('[materials] PR 状态回收:', summary);
-        }
-      }).catch((e) => console.warn('[materials] PR 状态回收未完成:', e.message || e));
-    };
-    runMaterialStatusSync();
-    setInterval(runMaterialStatusSync, 60 * 1000);
-  } catch (e) {
-    console.warn('[materials] PR 状态回收未启动:', e.message);
-  }
+  campusNewsRoutes.startDeliveryLoop();
 
   // 后台定时任务（本地开发默认关闭，避免“没开页面也在狂查库”导致你觉得很卡）
   const ENABLE_JOBS = String(process.env.ENABLE_BACKGROUND_JOBS || '') === '1';
@@ -247,6 +256,29 @@ app.listen(PORT, process.env.HOST || undefined, async () => {
       console.warn('排行榜每周重置未启动:', e.message);
     }
 
+    // 账号注销：冷静期到期后执行匿名化（#207）
+    try {
+      const { runDueDeletions } = require('./services/accountDeletion');
+      const { deleteObject, isObjectStorageConfigured } = require('./services/objectStorage');
+      // 只删我们自己上传的头像对象；外链与默认头像不碰
+      const deleteFile = async (key) => {
+        if (isObjectStorageConfigured() && /^\/?avatars\//.test(key)) await deleteObject({ key });
+      };
+      const tick = () => runDueDeletions({ deleteFile }).catch((e) => console.warn('[account-deletion]', e.message || e));
+      setInterval(tick, 60 * 60 * 1000);
+      tick();
+    } catch (e) {
+      console.warn('账号注销任务未启动:', e.message);
+    }
+
+    // 商城：超过付款期限还没上传截图的订单，自动取消并退回库存
+    try {
+      const { runUnpaidExpiry } = require('./services/shopNotify');
+      setInterval(runUnpaidExpiry, 60 * 1000);
+    } catch (e) {
+      console.warn('商城订单过期任务未启动:', e.message);
+    }
+
     // Web Push：课前约 30 分钟提醒（吉隆坡时间，周次由 shared/config/semesters.js 自动跟进）
     try {
       const { runClassReminderTick } = require('./services/classReminderPush');
@@ -254,6 +286,12 @@ app.listen(PORT, process.env.HOST || undefined, async () => {
         runClassReminderTick().catch((e) => console.warn('[class-reminder]', e.message || e));
       }, 60 * 1000);
       runClassReminderTick().catch(() => {});
+      // 原生推送的两个定时闭环（#225）：课前、活动报名截止
+      const pushEvents = require('./services/pushEvents');
+      setInterval(() => {
+        pushEvents.runNativeClassReminders();
+        pushEvents.runDeadlineReminders();
+      }, 60 * 1000);
     } catch (e) {
       console.warn('上课提醒任务未启动:', e.message);
     }

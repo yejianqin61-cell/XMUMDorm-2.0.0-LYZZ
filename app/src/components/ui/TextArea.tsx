@@ -15,8 +15,8 @@ import * as React from 'react';
 import { TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
 
+import { FONT_FAMILY } from '@/design-system/typography';
 import { useTheme } from '@/design-system/theme';
-import { useI18n } from '@/i18n';
 import { Icon } from './Icon';
 import { inputAccessibilityLabel } from './Input';
 import { Text } from './Text';
@@ -42,6 +42,10 @@ export type TextAreaProps = {
   placeholder?: string;
   /** 自动增高（2–8 行）或固定高度 */
   grow?: 'auto' | 'fixed';
+  /** 页面主角是这段文字时用大框（约 8 行） */
+  tall?: boolean;
+  /** 整页就是写字时去掉标签和框（读屏仍念 `label`） */
+  bare?: boolean;
   /** 是否显示计数器 */
   counter?: boolean;
   maxLength?: number;
@@ -63,6 +67,8 @@ export function TextArea({
   label,
   placeholder,
   grow = 'auto',
+  tall = false,
+  bare = false,
   counter = false,
   maxLength,
   errorText,
@@ -73,29 +79,25 @@ export function TextArea({
   testID,
 }: TextAreaProps): React.ReactElement {
   const theme = useTheme();
-  const { t } = useI18n();
   const hasError = typeof errorText === 'string' && errorText.length > 0;
   const state = counterState(value.length, maxLength);
   // 与 C04 共用同一个标签构造器：错误文案必须**是 label 的一部分**（§7.3）
   const a11yLabel = inputAccessibilityLabel(label, {
     required,
-    requiredLabel: t('form.required'),
     errorText: hasError ? errorText : undefined,
   });
 
   return (
     <View style={[{ gap: theme.space('space_1') }, style]}>
-      <Text role="label" colorToken={disabled ? 'text-disabled' : 'text-secondary'}>
+      {bare ? null : <Text role="label" colorToken={disabled ? 'text-disabled' : 'text-secondary'}>
         {required ? `${label} *` : label}
-      </Text>
+      </Text>}
       <View
-        style={{
-          backgroundColor: theme.color['bg-sunken'].value,
+        style={bare ? undefined : {
+          backgroundColor: theme.color['bg-input'].value,
           borderRadius: theme.radius('radius_medium'),
           borderWidth: theme.borderWidth('border_width_hairline'),
-          borderColor: theme.color[hasError ? 'state-danger' : 'border-subtle'].value,
-          paddingHorizontal: theme.space('space_3'),
-          paddingVertical: theme.space('space_2'),
+          borderColor: theme.color[hasError ? 'state-danger' : 'border-input'].value,
         }}
       >
         <TextInput
@@ -112,7 +114,9 @@ export function TextArea({
           allowFontScaling
           accessibilityLabel={counter ? `${a11yLabel}，${counterLabel(value.length, maxLength)}` : a11yLabel}
           accessibilityState={{ disabled }}
-          style={{ color: theme.color['text-primary'].value, minHeight: theme.space('space_12') }}
+          style={{ fontFamily: FONT_FAMILY, color: theme.color['text-primary'].value, minHeight: theme.space('space_12') * (tall ? 4 : 2),
+            // 内边距长在输入框上，整个框都点得进去
+            paddingHorizontal: theme.space('space_3'), paddingVertical: theme.space('space_2'), textAlignVertical: 'top' }}
         />
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

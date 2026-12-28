@@ -11,19 +11,18 @@
  */
 
 import * as React from 'react';
-import { PixelRatio, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Divider } from '@/components/ui/Divider';
-import { Pressable } from '@/components/ui/Pressable';
 import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
-import { useI18n } from '@/i18n';
 import { TreeholeMedia } from './TreeholeMedia';
-import { TreeholeActionBar, TreeholeAuthorLine, TreeholeTagList, TreeholeAttribution } from './TreeholePostParts';
+import { TreeholeActionBar, TreeholeAuthorLine, TreeholeTagList } from './TreeholePostParts';
 import type { TreeholePostViewModel } from './treeholePostViewModel';
-import { treeholeCanExpand, treeholePreviewLines } from './treeholePreview';
+import type { TreeholeImageSaveOptions } from './TreeholeImageSaveControls';
 
 export type TreeholePostDetailProps = {
+  onAuthor?: () => void;
   post: TreeholePostViewModel;
   /** 绝对时间（详情口径） */
   timeLabel: string;
@@ -32,15 +31,23 @@ export type TreeholePostDetailProps = {
   commentCount: number | null;
   onLike: () => void;
   onComment: () => void;
+  /** 万能墙：收藏（树洞不传） */
+  favorited?: boolean;
+  onFavorite?: () => void;
+  favoriteLabel?: string;
   /** 万能墙：匿名投影，丢弃标题/媒体/标签 */
   anonymous?: boolean;
   /** 万能墙正文（六种版式模板）；给了它就替代纯文本正文 */
   wallContent?: React.ReactNode;
   likeNotice?: React.ReactNode;
+  /** 正文下方的附加内容（例如 AI 翻译）；由页面组合 */
+  contentAccessory?: React.ReactNode;
   testID?: string;
+  imageSave?: TreeholeImageSaveOptions;
 };
 
 export function TreeholePostDetail({
+  onAuthor,
   post,
   timeLabel,
   liked,
@@ -48,19 +55,17 @@ export function TreeholePostDetail({
   commentCount,
   onLike,
   onComment,
+  favorited = false,
+  onFavorite,
+  favoriteLabel,
   anonymous = false,
   wallContent,
   likeNotice,
+  contentAccessory,
   testID = 'treehole-post-detail',
+  imageSave,
 }: TreeholePostDetailProps): React.ReactElement {
   const theme = useTheme();
-  const { t } = useI18n();
-  const fontScale = PixelRatio.getFontScale();
-  // 长正文折叠：与列表/搜索共用同一把尺子（`treeholePreview`），换帖时回到收起态
-  const [expanded, setExpanded] = React.useState(false);
-  React.useEffect(() => setExpanded(false), [post.id]);
-  const canExpand = treeholeCanExpand(post.content, fontScale);
-  const bodyLines = treeholePreviewLines(post.content, fontScale, expanded);
   const hasMedia = !anonymous && post.mediaUrls.length > 0;
   return (
     <View
@@ -76,9 +81,8 @@ export function TreeholePostDetail({
         avatarUrl={post.avatarUrl}
         level={post.authorLevel}
         anonymous={anonymous}
+        onAuthor={onAuthor}
       />
-
-      {anonymous ? null : <TreeholeAttribution post={post} />}
 
       {/* 详情标题是**页面级标题**（24sp），比列表标题大一档、比昵称(14sp)大两档：
           所有者 2026-10-18 第五轮「标题字体小一点」后，标题不再用 32sp 把整屏压成两行字。 */}
@@ -88,37 +92,17 @@ export function TreeholePostDetail({
         </Text>
       ) : null}
 
-      {wallContent ?? (
-        <>
-          <Text
-            role="body"
-            colorToken="text-primary"
-            testID="treehole-post-content"
-            numberOfLines={bodyLines}
-          >
-            {post.content}
-          </Text>
-          {canExpand ? (
-            <Pressable
-              testID="treehole-detail-read-more"
-              onPress={() => setExpanded((value) => !value)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                expanded ? t('screen.campus.read.collapse') : t('screen.campus.read.more')
-              }
-              style={{ alignSelf: 'flex-start' }}
-            >
-              <Text role="caption" colorToken="text-brand">
-                {expanded ? t('screen.campus.read.collapse') : t('screen.campus.read.more')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </>
-      )}
+      {wallContent ?? (post.content.trim() ? (
+        <Text role="body" colorToken="text-primary" testID="treehole-post-content">
+          {post.content}
+        </Text>
+      ) : null)}
+
+      {contentAccessory ?? null}
 
       {anonymous ? null : <TreeholeTagList tags={post.tags} />}
 
-      {hasMedia ? <TreeholeMedia postId={post.id} urls={post.mediaUrls} mode="detail" /> : null}
+      {hasMedia ? <TreeholeMedia postId={post.id} urls={post.mediaUrls} mode="detail" imageSave={imageSave} /> : null}
 
       <Divider />
 
@@ -130,6 +114,9 @@ export function TreeholePostDetail({
           commentCount={commentCount}
           onLike={onLike}
           onComment={onComment}
+          favorited={favorited}
+          {...(onFavorite === undefined ? {} : { onFavorite })}
+          favoriteLabel={favoriteLabel}
           likeNotice={likeNotice}
           timeLabel={timeLabel}
         />

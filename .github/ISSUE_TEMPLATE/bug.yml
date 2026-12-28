@@ -1,0 +1,48 @@
+name: 缺陷
+description: 行为不对、崩溃、显示错误。复现步骤要写到能直接改成测试。
+title: "[App·P?] <模块>：<现象>"
+labels: [bug]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 端
+      options: [App · Android, App · iOS, Web, 后端, shared 层]
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 从打开 App / 页面开始，一步一行。写明账号状态（游客 / 已登录 / 管理员）。
+      placeholder: |
+        1. 游客身份打开广场
+        2. 点「树洞」第一条帖子的点赞
+        3. ……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望 vs 实际
+      placeholder: |
+        期望：弹出登录面板，登录后回到原帖并完成点赞
+        实际：提示「会话已过期」
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 证据
+      description: 截图、日志、请求与响应、提交号。
+  - type: input
+    id: rules
+    attributes:
+      label: 违反的设计规则或原型
+      description: 例如 IX-19、PR-17。见 docs/design/README.md
+  - type: checkboxes
+    id: sediment
+    attributes:
+      label: 沉淀
+      options:
+        - label: 修复时会先写一个能复现此问题的测试（见 docs/testing/渐进式测试沉淀机制.md）

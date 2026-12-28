@@ -1,13 +1,13 @@
-import { FeatureScreen } from '@/components/ui/FeatureScreen';
+/** 社团：我的社团与动态详情；首页、主页、活动详情、管理页在各自文件里 */
 import * as React from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { Button } from '@/components/ui/Button';
-import { AlertDialog } from '@/components/ui/AlertDialog';
+import { Avatar } from '@/components/ui/Avatar';
+import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
+import { ListItem } from '@/components/ui/ListItem';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { MediaGrid } from '@/components/ui/MediaGrid';
 import { Screen } from '@/components/ui/Screen';
@@ -15,49 +15,22 @@ import { Text } from '@/components/ui/Text';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { DetailScreen } from '@/proto/P3';
-import { deleteClubActivity, deleteClubPost, getActivityDetail, getClubPostDetail, getClubProfile, listClubs, listMyClubs, removeClubMember } from '../../../../shared/api/clubs';
-import { readClubActivityDetail, readClubPage, readClubPostDetail, readClubProfile, type ClubActivityDetail, type ClubPostDetail, type ClubProfile, type ClubSummary } from './model';
-import { useClubActivityRegistration } from './useClubActivityRegistration';
-import { useClubComments } from './useClubComments';
-import { exportClubActivityRegistrationsToDevice } from './exportRegistrations';
-import { useClubFollow } from './useClubFollow';
-import { useClubLike } from './useClubLike';
+import { formatWhen } from '@/shared/time';
+import { useLoginSheet } from '@/features/auth/useLoginSheet';
+import { resumeIfOff } from '@/features/auth/resumeIfOff';
 import { useSession } from '@/features/auth/session';
-import { classifyAuthFailure, isSessionInvalid } from '@/features/auth/authFailure';
+import { getClubPostDetail, listMyClubs, toggleClubLike } from '../../../../shared/api/clubs';
+import { readClubPostDetail, type ClubPostDetail } from './model';
+import { appError, asPositiveId, ClubActionNotice, ClubDetailState, detailLabels } from './shared';
+import { useClubComments } from './useClubComments';
+import { useClubLike } from './useClubLike';
 
-function asPositiveId(value: string): number | null {
-  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
-}
+export { ClubDiscoveryScreen } from './ClubHomeScreen';
+export { ClubProfileScreen } from './ClubProfileScreen';
+export { ClubActivityDetailScreen } from './ClubActivityDetailScreen';
+export { ClubManageScreen } from './ClubManageScreen';
 
-function appError(error: unknown): { kind: 'content' | 'permission' | 'unreachable' | 'unknown' } {
-  const status = (error as { status?: unknown } | null)?.status;
-  if (status === 404) return { kind: 'content' };
-  if (status === 401 || status === 403) return { kind: 'permission' };
-  return { kind: error instanceof TypeError ? 'unreachable' : 'unknown' };
-}
-
-type ClubActivityPreview = { id: number; title: string };
-type ClubPostPreview = { id: number; content: string };
-
-function profileActivities(value: readonly unknown[]): readonly ClubActivityPreview[] {
-  return value.flatMap((row) => {
-    const data = row && typeof row === 'object' && !Array.isArray(row) ? row as Record<string, unknown> : null;
-    return data && Number.isSafeInteger(data.id) && Number(data.id) > 0 && typeof data.title === 'string'
-      ? [{ id: Number(data.id), title: data.title }]
-      : [];
-  });
-}
-
-function profilePosts(value: readonly unknown[]): readonly ClubPostPreview[] {
-  return value.flatMap((row) => {
-    const data = row && typeof row === 'object' && !Array.isArray(row) ? row as Record<string, unknown> : null;
-    return data && Number.isSafeInteger(data.id) && Number(data.id) > 0 && typeof data.content === 'string'
-      ? [{ id: Number(data.id), content: data.content }]
-      : [];
-  });
-}
-
-type MyClub = { id: number; name: string; description: string; followers: number; role: 'admin' | 'member' };
+type MyClub = { id: number; name: string; description: string; followers: number; role: 'admin' | 'member'; avatar: string | null };
 
 function readMyClubs(value: unknown): readonly MyClub[] {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Array.isArray((value as { list?: unknown }).list)) {
@@ -66,153 +39,8 @@ function readMyClubs(value: unknown): readonly MyClub[] {
   return (value as { list: unknown[] }).list.map((row) => {
     const item = row && typeof row === 'object' && !Array.isArray(row) ? row as Record<string, unknown> : null;
     if (!item || !Number.isSafeInteger(item.id) || Number(item.id) <= 0 || typeof item.name !== 'string' || typeof item.description !== 'string' || !Number.isSafeInteger(item.followers) || Number(item.followers) < 0 || (item.role !== 'admin' && item.role !== 'member')) throw new Error('Invalid my clubs');
-    return { id: Number(item.id), name: item.name, description: item.description, followers: Number(item.followers), role: item.role };
+    return { id: Number(item.id), name: item.name, description: item.description, followers: Number(item.followers), role: item.role, avatar: typeof item.avatar === 'string' ? item.avatar : null };
   });
-}
-
-export function ClubDiscoveryScreen({ embedded = false }: { embedded?: boolean } = {}): React.ReactElement {
-  const router = useRouter();
-  const { t } = useI18n();
-  const { pagination, dispatch } = useListPagination({ initial: { hasMore: true } });
-  const [rows, setRows] = React.useState<readonly ClubSummary[]>([]);
-  const page = React.useRef(0);
-  const pending = React.useRef(false);
-
-  const load = React.useCallback(async (mode: 'refresh' | 'append') => {
-    if (pending.current || (mode === 'append' && !pagination.hasMore)) return;
-    pending.current = true;
-    const nextPage = mode === 'refresh' ? 1 : page.current + 1;
-    dispatch({ type: mode === 'refresh' ? 'refresh:start' : 'append:start' });
-    try {
-      const data = readClubPage(await listClubs({ page: nextPage, pageSize: 20 }));
-      page.current = nextPage;
-      setRows((current) => {
-        if (mode === 'refresh') return data.rows;
-        return [...new Map([...current, ...data.rows].map((row) => [row.id, row])).values()];
-      });
-      dispatch({ type: mode === 'refresh' ? 'refresh:success' : 'append:success', hasMore: data.hasMore });
-    } catch (error) {
-      dispatch({ type: mode === 'refresh' ? 'refresh:failure' : 'append:failure', error: appError(error) });
-    } finally {
-      pending.current = false;
-    }
-  }, [dispatch, pagination.hasMore]);
-
-  React.useEffect(() => {
-    void load('refresh');
-  }, [load]);
-
-  return (
-    <FeatureScreen embedded={embedded} titleKey="clubs.title" showMailbox={false} testID="clubs-screen">
-      <ListScreen
-        testID="club-list"
-        data={rows}
-        keyExtractor={(row) => String(row.id)}
-        pagination={pagination}
-        onRefresh={() => void load('refresh')}
-        onEndReached={() => void load('append')}
-        onRetryRefresh={() => void load('refresh')}
-        onRetryAppend={() => void load('append')}
-        labels={{
-          retryLabel: t('action.retry'),
-          endLabel: t('clubs.end'),
-          empty: { kind: 'noResult', title: t('clubs.empty'), actionLabel: t('action.refresh'), onAction: () => void load('refresh') },
-        }}
-        renderItem={(club) => (
-          <Button
-            testID={`club-list-row-${club.id}`}
-            label={`${club.name} · ${t('clubs.followers', { n: club.followers })}`}
-            variant="secondary"
-            fullWidth
-            onPress={() => router.push(`/clubs/${club.id}` as never)}
-          />
-        )}
-      />
-    </FeatureScreen>
-  );
-}
-
-export function ClubProfileScreen({ clubId }: { clubId: string }): React.ReactElement {
-  const router = useRouter();
-  const { t } = useI18n();
-  const theme = useTheme();
-  const id = asPositiveId(clubId);
-  const [profile, setProfile] = React.useState<ClubProfile | null>(null);
-  const [loading, setLoading] = React.useState(id !== null);
-  const [error, setError] = React.useState<{ kind: 'content' | 'permission' | 'unreachable' | 'unknown' } | null>(id === null ? { kind: 'content' } : null);
-  const follow = useClubFollow({
-    clubId: id ?? 0,
-    following: profile?.basicInfo.viewer.following ?? false,
-    followers: profile?.basicInfo.followers ?? 0,
-  });
-
-  const load = React.useCallback(async () => {
-    if (id === null) return;
-    setLoading(true);
-    setError(null);
-    try {
-      setProfile(readClubProfile(await getClubProfile(id)));
-    } catch (cause) {
-      setProfile(null);
-      setError(appError(cause));
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  React.useEffect(() => {
-    void load();
-  }, [load]);
-
-  const backToDiscovery = (): void => router.replace('/clubs' as never);
-  if (id === null) {
-    return (
-      <Screen titleKey="clubs.title" showMailbox={false} testID="club-profile-unavailable">
-        <EmptyState kind="noResult" title={t('clubs.unavailable')} actionLabel={t('clubs.back')} onAction={backToDiscovery} />
-        <Button testID="club-profile-back" label={t('clubs.back')} variant="link" onPress={backToDiscovery} />
-      </Screen>
-    );
-  }
-  if (loading) return <Screen titleKey="clubs.title" showMailbox={false} testID="club-profile-loading"><LoadingState /></Screen>;
-  if (error || profile === null) {
-    return (
-      <Screen titleKey="clubs.title" showMailbox={false} testID="club-profile-error">
-        <ErrorState error={error ?? { kind: 'unknown' }} onAction={() => void load()} />
-      </Screen>
-    );
-  }
-
-  const { basicInfo, joinInfo, members } = profile;
-  const activities = profileActivities(profile.activities);
-  const posts = profilePosts(profile.posts);
-  return (
-    <Screen titleKey="clubs.title" showMailbox={false} testID="club-profile">
-      <View style={{ gap: theme.space('space_3') }}>
-        <Text role="title" emphasis="strong">{basicInfo.name}</Text>
-        <Text role="body">{basicInfo.description}</Text>
-        <Text testID="club-profile-followers" role="body">{t('clubs.followers', { n: follow.followers })}</Text>
-        <Button
-          testID="club-profile-follow"
-          label={t(follow.following ? 'clubs.unfollow' : 'clubs.follow')}
-          disabled={follow.state === 'working'}
-          onPress={() => void follow.toggle()}
-        />
-        {joinInfo.contactText ? <Text role="body">{joinInfo.contactText}</Text> : null}
-        <Text role="caption">{t('clubs.members', { n: members.length })}</Text>
-        {activities.length > 0 ? <Text role="headline">{t('clubs.activities')}</Text> : null}
-        {activities.map((activity) => (
-          <Button key={activity.id} testID={`club-profile-activity-${activity.id}`} label={activity.title} variant="secondary" onPress={() => router.push(`/clubs/activity/${activity.id}` as never)} />
-        ))}
-        {posts.length > 0 ? <Text role="headline">{t('clubs.posts')}</Text> : null}
-        {posts.map((post) => (
-          <Button key={post.id} testID={`club-profile-post-${post.id}`} label={post.content} variant="secondary" onPress={() => router.push(`/clubs/post/${post.id}` as never)} />
-        ))}
-        {basicInfo.viewer.canManage ? (
-          <Button testID="club-profile-manage" label={t('clubs.manage')} variant="secondary" onPress={() => router.push(`/clubs/${profile.id}/manage` as never)} />
-        ) : null}
-      </View>
-    </Screen>
-  );
 }
 
 export function MyClubsScreen(): React.ReactElement {
@@ -229,178 +57,23 @@ export function MyClubsScreen(): React.ReactElement {
   React.useEffect(() => { void load(); }, [load]);
   const displayRows = rows ?? [];
   return (
-    <Screen titleKey="clubs.my" showMailbox={false} testID="my-clubs-screen">
-      {rows === null && error === null ? <LoadingState /> : error ? <ErrorState error={error} onAction={() => void load()} /> : displayRows.length === 0 ? <EmptyState kind="noResult" title={t('clubs.myEmpty')} actionLabel={t('action.refresh')} onAction={() => void load()} /> : (
-        <View style={{ gap: theme.space('space_2') }}>
-          {displayRows.map((club) => <Button key={club.id} testID={`my-club-row-${club.id}`} label={`${club.name} · ${t('clubs.followers', { n: club.followers })}`} variant="secondary" fullWidth onPress={() => router.push(`/clubs/${club.id}` as never)} />)}
+    <Screen titleKey="clubs.my" showMailbox={false} testID="my-clubs-screen" scroll>
+      {rows === null && error === null ? <LoadingState /> : error ? <ErrorState error={error} onAction={() => void load()} /> : displayRows.length === 0 ? <EmptyState testID="my-clubs-empty" kind="firstRun" title={t('clubs.myEmpty')} actionLabel={t('clubs.discover')} onAction={() => router.push('/clubs' as never)} /> : (
+        <View style={{ padding: theme.space('space_4'), gap: theme.space('space_2') }}>
+          {displayRows.map((club) => (
+            <Card key={club.id} padding="space_2">
+              <ListItem testID={`my-club-row-${club.id}`} title={club.name} subtitle={t('clubs.followers', { n: club.followers })} meta={t(club.role === 'admin' ? 'clubs.role.admin' : 'clubs.role.member')} leading={<Avatar kind="club" size="space_12" uri={club.avatar} fallbackText={club.name} />} variant="nav" onPress={() => router.push(`/clubs/${club.id}` as never)} />
+            </Card>
+          ))}
         </View>
       )}
     </Screen>
   );
 }
 
-export function ClubManageScreen({ clubId }: { clubId: string }): React.ReactElement {
-  const router = useRouter();
-  const { t } = useI18n();
-  const theme = useTheme();
-  const id = asPositiveId(clubId);
-  const [profile, setProfile] = React.useState<ClubProfile | null>(null);
-  const [loading, setLoading] = React.useState(id !== null);
-  const [error, setError] = React.useState<ReturnType<typeof appError> | null>(id === null ? { kind: 'content' } : null);
-  const [removing, setRemoving] = React.useState<ClubProfile['members'][number] | null>(null);
-  const [actionError, setActionError] = React.useState(false);
-  const load = React.useCallback(async () => {
-    if (id === null) return;
-    setLoading(true); setError(null);
-    try { setProfile(readClubProfile(await getClubProfile(id))); }
-    catch (cause) { setProfile(null); setError(appError(cause)); }
-    finally { setLoading(false); }
-  }, [id]);
-  React.useEffect(() => { void load(); }, [load]);
-  const back = (): void => router.replace(id === null ? '/clubs' as never : `/clubs/${id}` as never);
-  const mutate = async (operation: () => Promise<unknown>): Promise<void> => {
-    setActionError(false);
-    try {
-      const acknowledgement = await operation();
-      if (!acknowledgement || typeof acknowledgement !== 'object' || (acknowledgement as { status?: unknown }).status !== 0) throw new Error('Invalid management acknowledgement');
-      await load();
-    } catch { setActionError(true); }
-  };
-  if (id === null) {
-    return <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage-unavailable"><EmptyState kind="noResult" title={t('clubs.unavailable')} actionLabel={t('clubs.back')} onAction={back} /></Screen>;
-  }
-  if (loading) return <Screen titleKey="clubs.manage" showMailbox={false}><LoadingState /></Screen>;
-  if (error || profile === null) {
-    return <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage-unavailable"><ErrorState error={error ?? { kind: 'unknown' }} onAction={() => void load()} /></Screen>;
-  }
-  const managedProfile = profile;
-  if (!managedProfile.basicInfo.viewer.canManage) {
-    return <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage-denied"><EmptyState kind="broken" title={t('clubs.manageDenied')} actionLabel={t('clubs.back')} onAction={back} /><Button testID="club-manage-back" label={t('clubs.back')} variant="link" onPress={back} /></Screen>;
-  }
-  const activities = profileActivities(managedProfile.activities);
-  const posts = profilePosts(managedProfile.posts);
-  return (
-    <Screen titleKey="clubs.manage" showMailbox={false} testID="club-manage">
-      <View style={{ gap: theme.space('space_3') }}>
-        <Text role="title" emphasis="strong">{managedProfile.basicInfo.name}</Text>
-        {actionError ? <Text role="body" colorToken="text-danger">{t('clubs.actionFailed')}</Text> : null}
-        <Text role="headline">{t('clubs.members', { n: managedProfile.members.length })}</Text>
-        {managedProfile.members.map((member) => <View key={member.id} style={{ gap: theme.space('space_1') }}><Text role="body">{member.nickname}</Text>{member.role === 'member' ? <Button testID={`club-manage-remove-${member.id}`} label={t('clubs.removeMember')} variant="danger" onPress={() => setRemoving(member)} /> : null}</View>)}
-        {activities.map((activity) => <Button key={activity.id} label={`${t('clubs.deleteActivity')} · ${activity.title}`} variant="danger" onPress={() => void mutate(() => deleteClubActivity(activity.id))} />)}
-        {posts.map((post) => <Button key={post.id} label={`${t('clubs.deletePost')} · ${post.content}`} variant="danger" onPress={() => void mutate(() => deleteClubPost(post.id))} />)}
-      </View>
-      <AlertDialog testID="club-manage-remove-dialog" visible={removing !== null} variant="danger" title={t('clubs.removeMember')} body={t('clubs.removeMemberBody')} confirmLabel={t('clubs.removeMember')} cancelLabel={t('action.cancel')} onCancel={() => setRemoving(null)} onConfirm={() => { const member = removing; setRemoving(null); if (member) void mutate(() => removeClubMember(managedProfile.id, member.id)); }} />
-    </Screen>
-  );
-}
-
-function detailLabels(t: ReturnType<typeof useI18n>['t']) {
-  return {
-    back: t('action.back'),
-    like: t('square.guides.like'),
-    favorite: t('action.save'),
-    comment: t('square.guides.comments'),
-    report: t('square.guides.more'),
-    countPlaceholder: '—',
-    anonymous: t('screen.campus.read.anonymous'),
-    comments: {
-      anonymous: t('screen.campus.read.anonymous'), deleteLabel: t('square.guides.delete'), replyLabel: t('square.guides.reply'),
-      likeLabel: t('square.guides.like'), moreReplies: (count: number) => String(count), collapse: t('square.guides.collapse'),
-    },
-    commentsEnd: t('clubs.end'), commentsRetry: t('action.retry'),
-  };
-}
-
-function ClubDetailState({
-  detail,
-  loading,
-  error,
-  onRetry,
-  onBack,
-  testID,
-}: {
-  detail: ClubActivityDetail | ClubPostDetail | null;
-  loading: boolean;
-  error: ReturnType<typeof appError> | null;
-  onRetry: () => void;
-  onBack: () => void;
-  testID: string;
-}): React.ReactElement | null {
-  const { t } = useI18n();
-  return (
-    <DetailScreen
-      testID={testID}
-      title={t('clubs.title')}
-      author={{ kind: 'named', name: t('clubs.title') }}
-      interactions={{}}
-      onBack={onBack}
-      onRetry={onRetry}
-      state={loading ? 'loading' : error?.kind === 'content' ? 'empty' : 'error'}
-      error={error}
-      empty={{ kind: 'noResult', title: t('clubs.unavailable'), actionLabel: t('clubs.back'), onAction: onBack }}
-      labels={detailLabels(t)}
-    />
-  );
-}
-
-export function ClubActivityDetailScreen({ activityId }: { activityId: string }): React.ReactElement {
-  const router = useRouter();
-  const { t } = useI18n();
-  const session = useSession();
-  const id = asPositiveId(activityId);
-  const [detail, setDetail] = React.useState<ClubActivityDetail | null>(null);
-  const [loading, setLoading] = React.useState(id !== null);
-  const [error, setError] = React.useState<ReturnType<typeof appError> | null>(id === null ? { kind: 'content' } : null);
-  const registration = useClubActivityRegistration(id);
-  const like = useClubLike({ targetType: 'activity', targetId: id ?? 0, liked: detail?.viewer.liked ?? false, count: detail?.stats.likes ?? 0 });
-  const comments = useClubComments('activity', id ?? 0);
-  const [exporting, setExporting] = React.useState(false);
-  const [exportFailed, setExportFailed] = React.useState(false);
-  React.useEffect(() => { setExporting(false); setExportFailed(false); }, [id]);
-  const load = React.useCallback(async () => {
-    if (id === null) return;
-    setLoading(true); setError(null);
-    try { setDetail(readClubActivityDetail(await getActivityDetail(id))); }
-    catch (cause) { setDetail(null); setError(appError(cause)); }
-    finally { setLoading(false); }
-  }, [id]);
-  React.useEffect(() => { void load(); }, [load]);
-  const back = (): void => {
-    if (router.canGoBack()) router.back();
-    else router.replace(detail ? `/clubs/${detail.clubId}` as never : '/clubs' as never);
-  };
-  if (detail === null) return <ClubDetailState detail={detail} loading={loading} error={error} onRetry={() => void load()} onBack={back} testID="club-activity-detail" />;
-  const current = registration.snapshot ?? detail.registration;
-  const exportRegistrations = async (): Promise<void> => {
-    if (id === null || !detail.viewer.canManage || exporting) return;
-    setExporting(true); setExportFailed(false);
-    try { await exportClubActivityRegistrationsToDevice(id); }
-    catch (error) {
-      if (isSessionInvalid(classifyAuthFailure(error))) await session.handleAuthFailure(error);
-      setExportFailed(true);
-    }
-    finally { setExporting(false); }
-  };
-  return (
-    <DetailScreen
-      testID="club-activity-detail"
-      title={detail.title}
-      author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.time ?? undefined}
-      onBack={back}
-      onToggleLike={() => void like.toggle()}
-      interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}
-      hero={detail.images.length > 0 ? <MediaGrid testID="club-activity-media" variant="hero" uris={detail.images} /> : undefined}
-      body={<><Text role="body">{detail.summary}</Text><Button testID="club-activity-registration" label={`${t(current.registered ? 'clubs.cancelRegistration' : 'clubs.register')} · ${t('clubs.registrationCount', { n: current.count })}`} loading={registration.state === 'working'} onPress={() => void (current.registered ? registration.cancel() : registration.register())} />{detail.viewer.canManage ? <><Button testID="club-activity-export-registrations" label={t('clubs.exportRegistrations')} loading={exporting} onPress={() => void exportRegistrations()} />{exportFailed ? <Text role="body" colorToken="text-danger">{t('clubs.exportFailed')}</Text> : null}</> : null}{comments.body}</>}
-      comments={comments.comments}
-      labels={detailLabels(t)}
-    />
-  );
-}
-
 export function ClubPostDetailScreen({ postId }: { postId: string }): React.ReactElement {
   const router = useRouter();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const id = asPositiveId(postId);
   const [detail, setDetail] = React.useState<ClubPostDetail | null>(null);
   const [loading, setLoading] = React.useState(id !== null);
@@ -414,23 +87,35 @@ export function ClubPostDetailScreen({ postId }: { postId: string }): React.Reac
     catch (cause) { setDetail(null); setError(appError(cause)); }
     finally { setLoading(false); }
   }, [id]);
-  React.useEffect(() => { void load(); }, [load]);
+  const session = useSession();
+  React.useEffect(() => { void load(); }, [load, session.isSignedIn]);
+  const login = useLoginSheet();
+  const loadRef = React.useRef(load);
+  loadRef.current = load;
+  const toggleLike = (): void => {
+    if (session.isSignedIn) void like.toggle();
+    else if (id !== null) login.ask('auth.sheet.like', () => void resumeIfOff(
+      async () => readClubPostDetail(await getClubPostDetail(id)).viewer.liked,
+      () => toggleClubLike('post', id),
+      () => loadRef.current()
+    ));
+  };
   const back = (): void => {
     if (router.canGoBack()) router.back();
     else router.replace(detail ? `/clubs/${detail.clubId}` as never : '/clubs' as never);
   };
-  if (detail === null) return <ClubDetailState detail={detail} loading={loading} error={error} onRetry={() => void load()} onBack={back} testID="club-post-detail" />;
+  if (detail === null) return <ClubDetailState loading={loading} error={error} onRetry={() => void load()} onBack={back} testID="club-post-detail" />;
   return (
     <DetailScreen
       testID="club-post-detail"
       title={detail.title}
       author={{ kind: 'named', name: detail.clubName }}
-      metaLabel={detail.createdAt ?? undefined}
+      metaLabel={detail.createdAt ? formatWhen(detail.createdAt, locale) : undefined}
       onBack={back}
-      onToggleLike={() => void like.toggle()}
+      onToggleLike={toggleLike}
       interactions={{ liked: like.liked, likeCount: like.count, commentCount: detail.stats.comments }}
       hero={detail.images.length > 0 ? <MediaGrid testID="club-post-media" variant="hero" uris={detail.images} /> : undefined}
-      body={<><Text role="body">{detail.content}</Text>{comments.body}</>}
+      body={<>{login.sheet}<ClubActionNotice state={like.state} testID="club-like-notice" onLogin={() => router.push('/login')} /><Text role="body">{detail.content}</Text>{comments.body}</>}
       comments={comments.comments}
       labels={detailLabels(t)}
     />

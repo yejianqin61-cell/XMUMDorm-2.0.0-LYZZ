@@ -1,8 +1,8 @@
 /**
  * P2D-02 · 安全区 10 条清单（甲域）—— 自动化用例
  *
- * 依据：[骨架规范 §6.5](../../../docs/app/design/App页面骨架与布局规范.md) 与宪法第 17 条（八条铁律）。
- * 台账文档：[甲-安全区10条清单.md](../../../docs/app/test/甲-安全区10条清单.md)。
+ * 依据：[骨架规范 §6.5](../../../docs/design/authority/App页面骨架与布局规范.md) 与宪法第 17 条（八条铁律）。
+ * 台账文档：[甲-安全区10条清单.md](../../../docs/testing/app/甲-安全区10条清单.md)。
  *
  * ## 本用例只测**能机器验证**的那 5 条
  * 第 3/5/9/10 条依赖真机（滚动到最后一项、横屏、系统最大字号、机型矩阵），
@@ -42,6 +42,8 @@ describe('P2D-02 安全区 10 条清单', () => {
     expect(callers).toEqual([
       path.join('app', '_layout.tsx'),
       path.join('components', 'ui', 'Screen.tsx'),
+      // iOS 原生底栏不像安卓的导航器那样把安全区传进来，由布局自己取
+      path.join('features', 'navigation', 'TabsLayout.ios.tsx'),
     ]);
   });
 
@@ -54,14 +56,16 @@ describe('P2D-02 安全区 10 条清单', () => {
       if (!screen.includes('bottomMode="tabbar"')) continue;
       expect({ file, tabBarHeight: screen.includes('tabBarHeight') }).toEqual({ file, tabBarHeight: true });
     }
-    // 原生 Tab 栏高度只在一处定义，四屏共用
-    expect(stripComments(readApp(path.join('(tabs)', '_layout.tsx')))).toContain('TAB_BAR_CLEARANCE');
+    // 悬浮胶囊盖在内容上：净空不由整屏留白，而由滚动容器垫在末尾（两处共用容器）
+    for (const file of ['Screen.tsx', path.join('ListScreen.tsx')]) {
+      expect(readUi(file)).toContain('useTabBarScroll');
+    }
   });
 
-  it('第 2 条 · 消息改为一级 Tab 后，列表复用唯一 Tab 栏净空（⛔ 沿用旧全屏模式）', () => {
+  it('第 2 条 · 消息是一级 Tab：仍按 tabbar 模式，⛔ 不整屏重复留白', () => {
     const mailbox = stripComments(read(path.join('features', 'mailbox', 'MailboxScreen.tsx')));
     expect(mailbox).toContain('bottomMode="tabbar"');
-    expect(mailbox).toContain('tabBarHeight={TAB_BAR_HEIGHT}');
+    expect(mailbox).toContain('tabBarHeight={0}');
   });
 
   it('第 4 条 · 键盘：走容器显式计算（⛔ 不用 `KeyboardAvoidingView` 的隐式行为）', () => {
@@ -91,7 +95,7 @@ describe('P2D-02 安全区 10 条清单', () => {
     expect(layout).toMatch(/scheme === 'dark' \? 'light' : 'dark'/);
   });
 
-  it('第 6 条 · 大屏（`sw≥600dp`）：**只有两处读宽度**，未见断点式布局 → 未验', () => {
+  it('第 6 条 · 大屏（`sw≥600dp`）：窗口尺寸读取已登记，平板断点仍未验', () => {
     const walk = (dir: string, out: string[] = []): string[] => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         if (entry.name === '__tests__') continue;
@@ -101,17 +105,31 @@ describe('P2D-02 安全区 10 条清单', () => {
       }
       return out;
     };
-    const widthReaders = walk(SRC_ROOT)
+    const windowReaders = walk(SRC_ROOT)
       .filter((file) => /useWindowDimensions|Dimensions\.get/.test(fs.readFileSync(file, 'utf8')))
       .map((file) => path.relative(SRC_ROOT, file))
       .sort();
     // ⚠️ 这是**事实登记**而不是"合格判定"：读宽度 ≠ 做了大屏布局。
     //    台账里第 6 条标 `❌ 未验`；若将来真的做了断点布局，这里会红，逼着同步改台账。
-    expect(widthReaders).toEqual([
+    expect(windowReaders).toEqual([
       path.join('components', 'ui', 'BannerSlot.tsx'),
       // 2026-10-18：O06 BottomSheet 读窗口**高度**算半屏高度，不参与宽度断点
       path.join('components', 'ui', 'BottomSheet.tsx'),
+      // 第四轮：商品图全屏看图按窗口宽度分页（全屏弹层，不是大屏断点布局）
+      path.join('components', 'ui', 'ImageViewer.tsx'),
       path.join('components', 'ui', 'Screen.tsx'),
+      // LoginLayout 按窗口尺寸安排品牌画，不等于实现平板断点。
+      path.join('features', 'auth', 'LoginLayout.tsx'),
+      // 2026-10-31：树洞详情全屏看图器按窗口宽度分页/对齐（全屏弹层，不是大屏断点布局）
+      path.join('features', 'campus', 'TreeholeMedia.tsx'),
+      // 2026-11-09：阶段 2 文字海报按窗口宽度决定行宽 / 预览列数（不是平板断点布局）
+      path.join('features', 'campus', 'WallFeed.tsx'),
+      path.join('features', 'campus', 'WallPosterDetail.tsx'),
+      path.join('features', 'campus', 'WallStylePicker.tsx'),
+      // 2026-12-24：悬浮胶囊底栏按窗口宽度定胶囊宽（上限固定，不是平板断点）
+      path.join('features', 'navigation', 'CapsuleTabBar.tsx'),
+      // 2026-12-25：iOS 应用内图库按窗口宽度算四列格子
+      path.join('features', 'publish', 'useGallery.ios.tsx'),
     ]);
   });
 
@@ -122,7 +140,7 @@ describe('P2D-02 安全区 10 条清单', () => {
 
   it('台账完整性：`甲-安全区10条清单.md` 正好 10 行结论，且每行都有结论标记', () => {
     const doc = fs.readFileSync(
-      path.resolve(__dirname, '..', '..', '..', 'docs', 'app', 'test', '甲-安全区10条清单.md'),
+      path.resolve(__dirname, '..', '..', '..', 'docs', 'testing', 'app', '甲-安全区10条清单.md'),
       'utf8'
     );
     const rows = doc

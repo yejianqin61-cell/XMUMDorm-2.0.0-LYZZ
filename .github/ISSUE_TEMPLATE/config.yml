@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 设计规则与原型（先读）
+    url: https://github.com/yejianqin61-cell/XMUMDorm-2.0.0-LYZZ/blob/main/docs/design/README.md
+    about: 开 issue 前请先查规则编号与原型屏编号

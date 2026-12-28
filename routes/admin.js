@@ -6,6 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const { query } = require('../database');
+const { assetUrl } = require('../utils/assets');
 const authenticateToken = require('../middleware/auth');
 const requireAdmin = require('../middleware/adminAuth');
 const { logAudit } = require('../services/auditLog');
@@ -37,7 +38,6 @@ router.get('/dashboard', async (req, res) => {
       query('SELECT COUNT(*) AS c FROM posts WHERE deleted_at IS NULL AND type != \'announcement\''),
       query('SELECT COUNT(*) AS c FROM product_comments WHERE deleted_at IS NULL'),
       query('SELECT COUNT(*) AS c FROM trending_posts WHERE deleted_at IS NULL'),
-      query('SELECT COUNT(*) AS c FROM course_reviews WHERE deleted_at IS NULL'),
       query('SELECT COUNT(*) AS c FROM club_activities'),
       query('SELECT COUNT(*) AS c FROM marketplace_items WHERE deleted_at IS NULL'),
       query('SELECT COUNT(*) AS c FROM errands'),
@@ -54,7 +54,7 @@ router.get('/dashboard', async (req, res) => {
     ]);
 
     const count = (i) => results[i]?.[0]?.c ?? 0;
-    const recentReports = results[17] || [];
+    const recentReports = results[16] || [];
 
     logAudit({
       userId: adminId,
@@ -80,11 +80,10 @@ router.get('/dashboard', async (req, res) => {
           treeholePosts: count(9),
           canteenReviews: count(10),
           trendingPosts: count(11),
-          courseReviews: count(12),
-          clubActivities: count(13),
-          marketplaceItems: count(14),
-          errandPosts: count(15),
-          handbookArticles: count(16),
+          clubActivities: count(12),
+          marketplaceItems: count(13),
+          errandPosts: count(14),
+          handbookArticles: count(15),
         },
         recentReports,
       },
@@ -393,6 +392,64 @@ router.delete('/users/:id', async (req, res) => {
   } catch (err) {
     console.error('[admin/users/:id/delete]', err);
     res.status(500).json({ status: -1, message: '删除账号失败' });
+  }
+});
+
+// ============================================
+// 许愿池（用户反馈的问题和建议）
+// ============================================
+
+router.get('/wishes', async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize, 10) || 20));
+    const offset = (page - 1) * pageSize;
+    const conditions = [];
+    const params = [];
+    if (['open', 'done'].includes(req.query.status)) { conditions.push('w.status = ?'); params.push(req.query.status); }
+    if (['bug', 'idea'].includes(req.query.kind)) { conditions.push('w.kind = ?'); params.push(req.query.kind); }
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const [count, rows] = await Promise.all([
+      query(`SELECT COUNT(*) AS total FROM wishes w ${where}`, params),
+      query(
+        `SELECT w.id, w.user_id, w.kind, w.content, w.images, w.client, w.status, w.handled_at, w.created_at,
+                COALESCE(u.nickname, u.username) AS user_name
+           FROM wishes w LEFT JOIN users u ON u.id = w.user_id
+           ${where}
+          ORDER BY w.id DESC LIMIT ${pageSize} OFFSET ${offset}`,
+        params
+      ),
+    ]);
+    const total = count[0]?.total || 0;
+    const list = (rows || []).map((row) => {
+      const keys = typeof row.images === 'string' ? JSON.parse(row.images) : row.images;
+      return { ...row, images: (Array.isArray(keys) ? keys : []).map(assetUrl) };
+    });
+    res.json({ status: 0, data: { list, total, page, pageSize, hasMore: offset + list.length < total } });
+  } catch (err) {
+    console.error('[admin/wishes]', err);
+    res.status(500).json({ status: -1, message: '获取许愿池失败' });
+  }
+});
+
+router.patch('/wishes/:id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const { status } = req.body || {};
+    if (!id || !['open', 'done'].includes(status)) return res.status(400).json({ status: -1, message: '参数不正确' });
+    const result = await query(
+      `UPDATE wishes SET status = ?, handler_id = ?, handled_at = ${status === 'done' ? 'NOW()' : 'NULL'} WHERE id = ?`,
+      [status, status === 'done' ? req.user.id : null, id]
+    );
+    if (!result?.affectedRows) return res.status(404).json({ status: -1, message: '这条不存在' });
+    logAudit({
+      userId: req.user.id, role: 'admin', action: 'ADMIN_HANDLE_WISH', targetType: 'wish', targetId: id,
+      ip: req.ip, userAgent: req.headers['user-agent']?.slice(0, 255), meta: { status },
+    }).catch(() => {});
+    return res.json({ status: 0, message: status === 'done' ? '已标记处理' : '已重新打开' });
+  } catch (err) {
+    console.error('[admin/wishes/:id]', err);
+    return res.status(500).json({ status: -1, message: '操作失败' });
   }
 });
 
@@ -947,7 +1004,6 @@ async function resolveContentUrl(targetType, targetId) {
     club_activity: '查看社团活动', club_post: '查看社团帖子',
     marketplace: '查看二手商品', errand: '查看跑腿帖子',
     handbook_article: '查看一站通文章', handbook_comment: '查看一站通评论',
-    course_review: '查看课程点评',
   };
 
   try {
@@ -980,11 +1036,6 @@ async function resolveContentUrl(targetType, targetId) {
         if (t?.target_type === 'post') return { url: `/about/club/post/${t.target_id}`, label: `社团评论 → 帖子#${t.target_id}` };
         return { url: null, label: '社团评论' };
       }
-      case 'course_review_comment': {
-        const crr = await query('SELECT review_id FROM course_review_comments WHERE id = ?', [id]);
-        const rid = crr[0]?.review_id;
-        return { url: rid ? `/about/freshman-guide/course-review/${rid}` : null, label: rid ? `课程评论 → #${rid}` : '课程评论' };
-      }
       case 'product_comment': {
         const pcRows = await query('SELECT product_id FROM product_comments WHERE id = ?', [id]);
         const productId = pcRows[0]?.product_id;
@@ -996,6 +1047,11 @@ async function resolveContentUrl(targetType, targetId) {
         return { url: `/about/club/post/${id}`, label: labels.club_post };
       case 'marketplace':
         return { url: `/about/second-hand/item/${id}`, label: labels.marketplace };
+      case 'marketplace_comment': {
+        const mc = await query('SELECT item_id FROM marketplace_item_comments WHERE id = ?', [id]);
+        const itemId = mc[0]?.item_id;
+        return { url: itemId ? `/about/second-hand/item/${itemId}` : null, label: itemId ? `二手留言 → 商品#${itemId}` : '二手留言' };
+      }
       case 'errand':
         return { url: `/about/errands/${id}`, label: labels.errand };
       case 'handbook_article':
@@ -1005,8 +1061,6 @@ async function resolveContentUrl(targetType, targetId) {
         const articleId = hcRows[0]?.article_id;
         return { url: articleId ? `/about/freshman-guide/a/${articleId}` : null, label: articleId ? `${labels.handbook_comment} → 文章#${articleId}` : labels.handbook_comment };
       }
-      case 'course_review':
-        return { url: `/about/freshman-guide/course-review/${id}`, label: labels.course_review };
       default:
         return { url: null, label: null };
     }
@@ -1190,6 +1244,14 @@ const CONTENT_MODULES = {
     listFields: 'mi.id, mi.title, u.username, mi.created_at, mi.deleted_at, mi.status',
     listOrder: 'mi.created_at DESC',
     tableAlias: 'mi',
+    hasComments: true,
+    commentTable: 'marketplace_item_comments',
+    commentIdField: 'id',
+    commentParentField: 'item_id',
+    commentUserField: 'user_id',
+    commentContentField: 'content',
+    commentTimeField: 'created_at',
+    commentDeletedField: 'deleted_at',
   },
   errand: {
     label: '跑腿帖子',
@@ -1233,30 +1295,6 @@ const CONTENT_MODULES = {
     commentTimeField: 'created_at',
     commentDeletedField: 'deleted_at',
   },
-  'course-review': {
-    label: '课程点评',
-    table: 'course_reviews',
-    idField: 'id',
-    titleField: 'cr.title AS title',
-    contentField: 'cr.content',
-    userField: 'cr.created_by',
-    timeField: 'cr.created_at',
-    deletedField: 'cr.deleted_at',
-    hiddenField: null,
-    searchFields: ['cr.title', 'cr.content'],
-    joinUser: true,
-    listFields: 'cr.id, cr.title, u.username, cr.created_at, cr.deleted_at',
-    listOrder: 'cr.created_at DESC',
-    tableAlias: 'cr',
-    hasComments: true,
-    commentTable: 'course_review_comments',
-    commentIdField: 'id',
-    commentParentField: 'review_id',
-    commentUserField: 'user_id',
-    commentContentField: 'content',
-    commentTimeField: 'created_at',
-    commentDeletedField: 'deleted_at',
-  },
 };
 
 // 内容列表
@@ -1274,7 +1312,9 @@ router.get('/contents/:module', async (req, res) => {
     let where = 'WHERE 1=1';
     const params = [];
 
-    if (mod.deletedField) {
+    // 软删模块默认只看未删除记录；includeDeleted=1 用于管理端找回并恢复已删除内容。
+    const includeDeleted = req.query.includeDeleted === '1' || req.query.includeDeleted === 'true';
+    if (mod.deletedField && !includeDeleted) {
       where += ` AND ${mod.deletedField} IS NULL`;
     }
     if (mod.hiddenField) {
@@ -1360,7 +1400,7 @@ router.get('/contents/:module/:id', async (req, res) => {
          ORDER BY ${cAlias}.${mod.commentTimeField} DESC
          LIMIT 100`,
         commentParams
-      );
+      ).catch((e) => { if (e.code === 'ER_NO_SUCH_TABLE') return []; throw e; });
     }
 
     res.json({ status: 0, data: { ...item, comments, moduleLabel: mod.label } });
@@ -1384,13 +1424,18 @@ router.patch('/contents/:module/:id/toggle-visibility', async (req, res) => {
       return res.status(400).json({ status: -1, message: '该模块不支持隐藏/恢复操作，请使用删除' });
     }
 
-    if (mod.hiddenField) {
-      await query(`UPDATE ${mod.table} SET ${mod.hiddenField} = ? WHERE ${mod.idField} = ?`, [hidden ? 1 : 0, contentId]);
-    } else if (mod.deletedField) {
+    // UPDATE 语句里没有表别名，列名必须去掉配置中的 `alias.` 前缀。
+    const idColumn = mod.idField.split('.').pop();
+    const hiddenColumn = mod.hiddenField ? mod.hiddenField.split('.').pop() : null;
+    const deletedColumn = mod.deletedField ? mod.deletedField.split('.').pop() : null;
+
+    if (hiddenColumn) {
+      await query(`UPDATE ${mod.table} SET ${hiddenColumn} = ? WHERE ${idColumn} = ?`, [hidden ? 1 : 0, contentId]);
+    } else if (deletedColumn) {
       if (hidden) {
-        await query(`UPDATE ${mod.table} SET ${mod.deletedField} = NOW() WHERE ${mod.idField} = ?`, [contentId]);
+        await query(`UPDATE ${mod.table} SET ${deletedColumn} = NOW() WHERE ${idColumn} = ?`, [contentId]);
       } else {
-        await query(`UPDATE ${mod.table} SET ${mod.deletedField} = NULL WHERE ${mod.idField} = ?`, [contentId]);
+        await query(`UPDATE ${mod.table} SET ${deletedColumn} = NULL WHERE ${idColumn} = ?`, [contentId]);
       }
     }
 
@@ -1419,10 +1464,12 @@ router.delete('/contents/:module/:id', async (req, res) => {
     const contentId = parseInt(req.params.id, 10);
     const adminId = req.user.id;
 
+    const idColumn = mod.idField.split('.').pop();
     if (mod.deletedField) {
-      await query(`UPDATE ${mod.table} SET ${mod.deletedField} = NOW() WHERE ${mod.idField} = ?`, [contentId]);
+      const deletedColumn = mod.deletedField.split('.').pop();
+      await query(`UPDATE ${mod.table} SET ${deletedColumn} = NOW() WHERE ${idColumn} = ?`, [contentId]);
     } else {
-      await query(`DELETE FROM ${mod.table} WHERE ${mod.idField} = ?`, [contentId]);
+      await query(`DELETE FROM ${mod.table} WHERE ${idColumn} = ?`, [contentId]);
     }
 
     logAudit({

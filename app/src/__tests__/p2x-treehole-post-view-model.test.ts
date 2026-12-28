@@ -1,36 +1,8 @@
 import { toTreeholePostViewModel } from '@/features/campus/treeholePostViewModel';
-import { asPost, asWall } from '@/features/campus/campusModel';
 
 const base = { id: 7, content: '正文', author: { nickname: '小蓝' } };
 
 describe('P2X Treehole post view model', () => {
-  it('旧帖经过正式校验和投影仍保留正文，匿名墙丢弃原始声明', () => {
-    const legacy = toTreeholePostViewModel(asPost({ id: 8, content: '旧正文' }));
-    expect(legacy).toMatchObject({ content: '旧正文', contentOrigin: null, repostSource: null });
-    const wall = toTreeholePostViewModel(asWall({ id: 9, content: '匿名正文', content_origin: 'repost', repost_source: '学院群聊', author: { nickname: '不应出现' } }));
-    expect(wall).toMatchObject({ content: '匿名正文', contentOrigin: null, repostSource: null, authorName: null });
-  });
-  it('投影 WX 转载，原创忽略残留来源', () => {
-    expect(toTreeholePostViewModel({ ...base, content_origin: 'repost', repost_source: 'WX' })).toMatchObject({ contentOrigin: 'repost', repostSource: 'WX' });
-    expect(toTreeholePostViewModel({ ...base, content_origin: 'original', repost_source: 'WX' })).toMatchObject({ contentOrigin: 'original', repostSource: null });
-  });
-  it('保留规范化的自定义来源和长度上限', () => {
-    expect(toTreeholePostViewModel({ ...base, content_origin: 'repost', repost_source: '  学院群聊  ' })).toMatchObject({ contentOrigin: 'repost', repostSource: '学院群聊' });
-    expect(toTreeholePostViewModel({ ...base, content_origin: 'repost', repost_source: '来'.repeat(100) })).toMatchObject({ contentOrigin: 'repost', repostSource: '来'.repeat(100) });
-  });
-
-  it.each([
-    {},
-    { content_origin: null },
-    { content_origin: 'unknown', repost_source: 'WX' },
-    { content_origin: 'repost', repost_source: '' },
-    { content_origin: 'repost', repost_source: '<script>bad</script>' },
-    { content_origin: 'repost', repost_source: '来'.repeat(101) },
-    { content_origin: 'repost', repost_source: '学院\n群聊' },
-  ])('历史与不合法声明不被推断为原创：%j', metadata => {
-    expect(toTreeholePostViewModel({ ...base, ...metadata })).toMatchObject({ contentOrigin: null, repostSource: null });
-  });
-
   it('保留三图原始顺序，并忽略无效 URL', () => {
     expect(toTreeholePostViewModel({ ...base, images: [{ url: 'one' }, { url: '' }, { url: 'two' }, { url: 'three' }] }).mediaUrls)
       .toEqual(['one', 'two', 'three']);

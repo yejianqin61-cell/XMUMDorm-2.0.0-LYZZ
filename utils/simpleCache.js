@@ -30,6 +30,13 @@ class SimpleCache {
     this.store.delete(key);
   }
 
+  /** 按前缀批量失效（写操作后清掉同一对象的所有读缓存变体） */
+  deleteByPrefix(prefix) {
+    for (const key of this.store.keys()) {
+      if (key.startsWith(prefix)) this.store.delete(key);
+    }
+  }
+
   async getOrSet(key, ttlMs, loader) {
     const hit = this.store.get(key);
     const now = Date.now();

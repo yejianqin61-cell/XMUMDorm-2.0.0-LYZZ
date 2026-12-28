@@ -17,7 +17,7 @@ function messageFromRaw(data) {
  * 登录
  * @param {string} studentIdOrEmail - 邮箱或商家用户名（与登录页一致）
  * @param {string} password
- * @returns {Promise<{ success: boolean, message?: string, token?: string, data?: object }>}
+ * @returns {Promise<{ success: boolean, message?: string, token?: string, data?: object, httpStatus?: number, code?: string, scheduledAt?: string }>}
  */
 export async function login(studentIdOrEmail, password) {
   const s = typeof studentIdOrEmail === 'string' ? studentIdOrEmail.trim() : '';
@@ -31,7 +31,7 @@ export async function login(studentIdOrEmail, password) {
   if (data.status === 0 && data.token) {
     return { success: true, token: data.token, data: data.data };
   }
-  return { success: false, message: messageFromRaw(data) };
+  return { success: false, message: messageFromRaw(data), httpStatus: data.__httpStatus, code: data.code, scheduledAt: data.data?.scheduled_at };
 }
 
 /**
@@ -48,7 +48,7 @@ export async function register(body) {
   if (data.status === 0 && data.token) {
     return { success: true, token: data.token, data: data.data };
   }
-  return { success: false, message: messageFromRaw(data) };
+  return { success: false, code: typeof data.code === 'string' ? data.code : undefined, message: messageFromRaw(data) };
 }
 
 /**
@@ -74,7 +74,21 @@ export async function sendVerificationCode(email) {
       verificationCode: typeof data.verification_code === 'string' ? data.verification_code : undefined,
     };
   }
-  return { success: false, message: messageFromRaw(data) };
+  return { success: false, code: typeof data.code === 'string' ? data.code : undefined, message: messageFromRaw(data) };
+}
+
+/**
+ * 注册第 1 步：只核对验证码（不消耗，#161）。失败时带服务端的 `code`。
+ * @returns {Promise<{ success: boolean, code?: string, message?: string }>}
+ */
+export async function verifyRegisterCode(email, verificationCode) {
+  const data = await requestRaw('/api/auth/verify-code', {
+    method: 'POST',
+    body: { email, verification_code: verificationCode },
+    skipAuth: true,
+  });
+  if (data.status === 0) return { success: true };
+  return { success: false, code: typeof data.code === 'string' ? data.code : undefined, message: messageFromRaw(data) };
 }
 
 /**
@@ -113,4 +127,14 @@ export async function resetPassword(body) {
     return { success: true, message: data.message || '密码重置成功' };
   }
   return { success: false, message: messageFromRaw(data) };
+}
+
+/** 冷静期内撤销注销（#207）。 */
+export async function restoreAccount({ email, username, password }) {
+  const data = await requestRaw('/api/auth/restore-account', {
+    method: 'POST',
+    body: { email, username, password },
+    skipAuth: true,
+  });
+  return { success: data.status === 0, message: messageFromRaw(data) };
 }

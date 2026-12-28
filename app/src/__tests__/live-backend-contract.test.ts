@@ -19,7 +19,7 @@
  * ## 覆盖范围（如实）
  * 只覆盖**公开端点**（无需令牌）。需要登录的端点（`/api/users/me`、`/api/todos/today`、
  * `/api/schedule/week`、`/api/notifications`）在没有**测试凭据**时无法真验 —— 见
- * `docs/app/test/甲-真实后端契约验证.md` §3「未验清单」。
+ * `docs/testing/app/甲-真实后端契约验证.md` §3「未验清单」。
  */
 
 import { normalizeProfilePosts } from '@/features/me/posts';
@@ -185,11 +185,11 @@ authDescribe('真实后端契约 · 需登录', () => {
         expect(item).toHaveProperty(key);
       }
       // 真实 `type` 必须能映射到一个**存在**的词条（否则界面会露出原始 key）
-      const { notificationKindKey } = require('@/features/mailbox/notifications');
+      const { noticeKind } = require('@/features/mailbox/feed');
       const { zh, en } = require('@/i18n');
       const seen = new Set<string>();
       for (const row of list.json.data.list) {
-        const key = notificationKindKey(String(row.type));
+        const key = `mailbox.notice.${noticeKind(String(row.type))}`;
         expect(Object.keys(zh)).toContain(key);
         expect(Object.keys(en)).toContain(key);
         seen.add(`${row.type}->${key}`);

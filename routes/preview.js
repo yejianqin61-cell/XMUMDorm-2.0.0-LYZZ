@@ -1,5 +1,5 @@
 /**
- * 只读本地预览接口。只允许已登记协作者读取固定的课程资料数据。
+ * 只读本地预览接口。只允许已登记协作者读取已发布指南。
  */
 
 const express = require('express');
@@ -40,33 +40,17 @@ router.get('/health', (req, res) => {
   res.json({ status: 0, data: { clientId: req.previewClientId } });
 });
 
-router.get('/materials/courses', async (req, res, next) => {
-  try {
-    const courses = await gateway.listCourses({ q: req.query.q, limit: req.query.limit });
-    res.json({ status: 0, data: { courses } });
-  } catch (error) {
-    next(error);
+router.get('/handbook/export', async (req, res) => {
+  if (Object.keys(req.query).some(key => !['afterId', 'snapshot', 'limit'].includes(key))) {
+    return res.status(400).json({ status: -1, message: '不支持的导出参数' });
   }
-});
-
-router.get('/materials', async (req, res, next) => {
   try {
-    const items = await gateway.listMaterials({
-      q: req.query.q,
-      // Keep the public Materials API's query name so the Web client can use
-      // its existing call shape without a broad /api proxy.
-      courseId: req.query.courseId || req.query.course,
-      type: req.query.type,
-      examNode: req.query.examNode,
-      lesson: req.query.lesson,
-      kind: req.query.kind,
-      sort: req.query.sort,
-      page: req.query.page,
-      pageSize: req.query.pageSize,
-    });
-    res.json({ status: 0, data: items });
+    const data = await gateway.exportGuides(req.query);
+    return res.json({ status: 0, data });
   } catch (error) {
-    next(error);
+    const status = [400, 409, 413].includes(error.status) ? error.status : 503;
+    return res.status(status).json({ status: -1,
+      message: status === 409 ? '指南已更新，请重新同步' : '指南导出暂不可用' });
   }
 });
 

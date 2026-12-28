@@ -1,7 +1,7 @@
 /**
  * 食堂内容共建入口与删除权限守卫
  *
- * 规格：docs/01-Requirement/module-specs/食堂内容共建权限开放规格.md
+ * 规格：docs/archive/01-Requirement/module-specs/食堂内容共建权限开放规格.md
  * 任务：M03-Task011 分区页新增商铺共建入口 / Task012 商铺与分类共建维护入口 / Task013 菜品共建维护与管理员删除
  *
  * 后端权限契约由 __tests__/routes/canteenPermissions.test.js 覆盖；

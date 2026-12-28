@@ -22,6 +22,7 @@ import * as React from 'react';
 import { render, type RenderResult } from '@testing-library/react-native';
 import { SafeAreaProvider, type Metrics } from 'react-native-safe-area-context';
 import { HeroUINativeProvider } from 'heroui-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { ThemeProvider } from '@/design-system/theme';
 import { I18nProvider, type Locale } from '@/i18n';
@@ -78,5 +79,5 @@ export async function renderApp(
    *    它们在 `useScreenInsets()` 里需要 provider —— 少了就会直接抛。
    *    对不需要它的组件多包一层是无害的。
    */
-  return render(<SafeAreaProvider initialMetrics={TEST_METRICS}>{tree}</SafeAreaProvider>);
+  return render(<GestureHandlerRootView><SafeAreaProvider initialMetrics={TEST_METRICS}>{tree}</SafeAreaProvider></GestureHandlerRootView>);
 }

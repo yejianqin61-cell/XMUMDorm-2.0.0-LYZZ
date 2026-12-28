@@ -85,7 +85,7 @@ export function ErrorSummary({
 }: ErrorSummaryProps): React.ReactElement | null {
   const theme = useTheme();
   const { t } = useI18n();
-  const summaryRef = React.useRef<View>(null);
+  const summaryRef = React.useRef<React.ComponentRef<typeof View>>(null);
 
   const hasFieldErrors = fieldErrors.length > 0;
   const copy = formError ? toErrorCopy(formError, t) : null;

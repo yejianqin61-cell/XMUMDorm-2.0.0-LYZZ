@@ -26,24 +26,26 @@ it('assigns every course in the week a stable course accent (2026-10-18 redesign
   expect(map.size).toBe(1);
 });
 
-it('retains Friday and removes both weekend buckets from grid input without mutating the cache', () => {
+it('retains weekday and weekend courses in grid input without mutating the cache', () => {
   const original = normalizeTimetableWeek(payload(1))!;
   const shown = weekdayTimetableWeek(original);
-  expect(Object.keys(shown.days)).toEqual(['1', '2', '3', '4', '5']);
+  expect(Object.keys(shown.days)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
   expect(shown.days[5][0].courseCode).toBe('CS101');
   expect(original.days[6]).toHaveLength(1);
 });
 
-it('selects a numeric week from the horizontal filter and passes the existing renderer its new inputs', async () => {
+it('steps to the next week and passes the existing renderer its new inputs', async () => {
+  // 固定在学期第 2 周：最后一周没有「下一周」，跟着真实日期走会在学期末失败
+  jest.useFakeTimers({ now: new Date('2026-10-05T12:00:00+08:00'), advanceTimers: true });
   const view = await renderApp(<TimetableScreen renderGrid={grid} />);
   await waitFor(() => expect(view.getByTestId('grid-probe')).toBeTruthy());
-  await fireEvent.press(view.getByTestId('week-number-14'));
-  await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(14));
-  await waitFor(() => expect(gridProps?.week.week).toBe(14));
-  expect(gridProps?.visibleWeekdays).toEqual([1, 2, 3, 4, 5]);
-  expect(view.getByTestId('week-number-14').props.accessibilityLabel).toBe('第 14 周');
-  expect(view.queryByTestId('timetable-prev')).toBeNull();
-  expect(view.queryByTestId('timetable-next')).toBeNull();
+  const target = gridProps!.week.week + 1;
+  await fireEvent.press(view.getByTestId('timetable-next'));
+  await waitFor(() => expect(api.getScheduleWeek).toHaveBeenCalledWith(target));
+  await waitFor(() => expect(gridProps?.week.week).toBe(target));
+  expect(gridProps?.visibleWeekdays).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(view.getByText(`第 ${target} 周`)).toBeTruthy();
+  jest.useRealTimers();
 });
 
 it('preserves a cached week when the network fails', async () => {
@@ -70,14 +72,11 @@ it.each([1e308, 1000000, NaN, Infinity, -1, 0, 1.5])('falls back to the configur
   expect(normalizeTimetableWeek({ week: 1, days: {}, totalWeeks: count })?.totalWeeks).toBe(20);
 });
 
-it('keeps every valid configured teaching week and recovers the filter after an extreme response', async () => {
+it('bounds the week count to the configured semester even after an extreme response', async () => {
   expect(safeTimetableWeekCount(14)).toBe(14);
   expect(safeTimetableWeekCount(20)).toBe(20);
   api.getScheduleWeek.mockImplementation(async (week: number) => ({ ...payload(week), totalWeeks: 1e308 }));
-  const view = await renderApp(<TimetableScreen renderGrid={grid} />);
-  await waitFor(() => expect(view.getByTestId('grid-probe')).toBeTruthy());
-  expect(view.getByTestId('week-number-20')).toBeTruthy();
-  expect(view.queryByTestId('week-number-21')).toBeNull();
-  await fireEvent.press(view.getByTestId('week-number-20'));
+  const view = await renderApp(<TimetableScreen renderGrid={grid} initialWeek={20} />);
   await waitFor(() => expect(gridProps?.week.week).toBe(20));
+  expect(view.getByTestId('timetable-next').props.accessibilityState.disabled).toBe(true);
 });

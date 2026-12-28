@@ -1,7 +1,7 @@
 # <Feature Name> — Architecture Design
 
 **版本**: V1.0
-**依据 PRD**: `docs/01-Requirement/<feature>-PRD.md`
+**依据 PRD**: `docs/product/requirements/<feature>-PRD.md`
 **编写日期**: <YYYY-MM-DD>
 
 ---

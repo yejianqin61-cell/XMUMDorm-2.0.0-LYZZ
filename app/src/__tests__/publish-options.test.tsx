@@ -41,9 +41,13 @@ it('treehole topic picker searches and creates through the registered publish ho
   (createPostTag as jest.Mock).mockResolvedValue({ id: 17, slug: 'group-study', name_zh: '组队自习', name_en: 'Group study' });
   const onChange = jest.fn();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = await renderApp(<QueryClientProvider client={client}><ConfessionProbe onChange={onChange} /></QueryClientProvider>);
+  const view = await renderApp(<QueryClientProvider client={client}><ConfessionProbe onChange={onChange} /></QueryClientProvider>, { inScreen: true });
 
   await waitFor(() => expect(getPostTagsList).toHaveBeenCalledWith({ q: '', limit: 20 }));
+  // 中英文名称收在下拉面板的第二页里
+  expect(view.queryByTestId('publish-post-tags-name-zh')).toBeNull();
+  await act(async () => { fireEvent.press(view.getByTestId('publish-post-tags')); });
+  await act(async () => { fireEvent.press(view.getByTestId('publish-post-tags-new')); });
   await act(async () => { fireEvent.changeText(view.getByTestId('publish-post-tags-name-zh'), '组队自习'); });
   await act(async () => { fireEvent.changeText(view.getByTestId('publish-post-tags-name-en'), 'Group study'); });
   await act(async () => { fireEvent.press(view.getByTestId('publish-post-tags-create')); });

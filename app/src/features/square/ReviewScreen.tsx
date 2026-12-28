@@ -68,7 +68,7 @@ export function ReviewScreen(props: ReviewProps): React.ReactElement {
   const badge = useMailboxBadge();
   const { t } = useI18n();
   const router = useRouter();
-  if (session.status !== 'signedIn') return <Screen titleKey={titleKey} bottomMode="own" {...badge}><EmptyState kind="firstRun" title={t('auth.login')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} /></Screen>;
+  if (session.status !== 'signedIn') return <Screen titleKey={titleKey} bottomMode="own" {...badge}><EmptyState kind="signin" title={t('auth.login')} actionLabel={t('auth.login')} onAction={() => router.push('/login')} /></Screen>;
   if (!Number.isSafeInteger(productId) || productId <= 0 || (parentId !== undefined && (!Number.isSafeInteger(parentId) || parentId <= 0))) return <Screen titleKey="canteen.review.title" bottomMode="own" {...badge}>
     <EmptyState testID="review-product-missing" kind="noResult" title={t('canteen.dishMissing')} actionLabel={t('action.back')} onAction={() => router.replace('/canteen')} />
   </Screen>;

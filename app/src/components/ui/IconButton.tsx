@@ -61,7 +61,11 @@ export function IconButton({
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       hitSlop={theme.space('space_2')}
-      style={hitArea}
+      style={({ pressed }) => [
+        hitArea,
+        pressed ? { opacity: 0.6 } : null,
+        pressed && !theme.reduceMotion ? { transform: [{ scale: 0.97 }] } : null,
+      ]}
     >
       <Icon size={theme.space('space_6')} color={iconColor} />
       {showBadge ? (

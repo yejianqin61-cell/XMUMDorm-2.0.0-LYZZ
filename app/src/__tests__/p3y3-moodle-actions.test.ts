@@ -33,7 +33,7 @@ it('p3y3 reminds only explicit actionable events; false or unknown never become 
     { ...base, id: 2, action: { name: 'Submit', itemCount: 1, actionable: false } }, { ...base, id: 3 }];
   const buckets = partitionMoodleDeadlines([state], events, now);
   expect(buckets.valid).toHaveLength(3);
-  expect(planMoodleDeadlineReminders(buckets, now)).toEqual([{ id: 'moodle:1:1', fireAt: now + 86400000 - 1800000 }]);
+  expect(planMoodleDeadlineReminders(buckets, now)).toEqual([{ id: 'moodle:1:1', fireAt: now + 86400000 - 1800000, title: 'Assignment' }]);
 });
 
 it('p3y3 accepts only known machine deadline types without guessing from event names', () => {

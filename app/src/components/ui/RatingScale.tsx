@@ -83,7 +83,7 @@ export function RatingScale({
   return (
     <View
       testID={testID}
-      style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space('space_2') }, style]}
+      style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space('space_1') }, style]}
     >
       {RATING_TIERS.map((tier) => {
         const isSelected = tier.key === value;
@@ -100,7 +100,9 @@ export function RatingScale({
             accessibilityLabel={t('a11y.ratingTier', { label, weight: tier.weight })}
             accessibilityState={{ checked: isSelected, disabled: disabled || readOnly }}
             style={{
-              paddingHorizontal: theme.space('space_3'),
+              flexGrow: 1,
+              flexBasis: 0,
+              paddingHorizontal: theme.space('space_1'),
               paddingVertical: theme.space('space_2'),
               borderRadius: theme.radius('radius_full'),
               backgroundColor: isSelected
@@ -113,7 +115,8 @@ export function RatingScale({
             }}
           >
             <Text
-              role="label"
+              role="caption"
+              numberOfLines={1}
               emphasis={isSelected ? 'strong' : 'regular'}
               colorToken={isSelected ? tier.onFill : 'text-secondary'}
             >

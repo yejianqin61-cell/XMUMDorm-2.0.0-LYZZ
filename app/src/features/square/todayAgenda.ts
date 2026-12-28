@@ -10,7 +10,7 @@
  */
 
 import {
-  KL_TIME_ZONE,
+  klWallClock,
   kualaLumpurCalendarParts,
   ymdToDayNumber,
 } from '../../../../shared/config/semesters';
@@ -77,12 +77,7 @@ export type DeadlineWhen = {
 };
 
 function klClock(instant: number): string {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: KL_TIME_ZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(instant));
+  return klWallClock(new Date(instant)).toISOString().slice(11, 16);
 }
 
 /** 截止时间的展示口径（纯函数；非法时间返回 `null`，⛔ 不出现 NaN） */

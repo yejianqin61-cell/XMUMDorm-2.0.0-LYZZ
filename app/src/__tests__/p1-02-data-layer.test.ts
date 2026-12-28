@@ -33,7 +33,7 @@ const APP_PKG = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'app/package.jso
   devDependencies: Record<string, string>;
 };
 const ADMISSION_DOC = fs.readFileSync(
-  path.join(REPO_ROOT, 'docs/app/evaluation/App依赖准入登记.md'),
+  path.join(REPO_ROOT, 'docs/registers/App依赖准入登记.md'),
   'utf8'
 );
 

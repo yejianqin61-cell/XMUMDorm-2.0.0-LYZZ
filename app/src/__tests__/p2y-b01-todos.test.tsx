@@ -35,12 +35,18 @@ it('bounds a time and permits clearing it', () => {
 it('creates the exact backend payload with null optional dates', () => {
   expect(todoPayload({ title: '  Task ', description: 'Hi', priority: '3', dueDate: '', dueTime: '', listType: 'course' })).toEqual({ title: 'Task', description: 'Hi', priority: 3, due_date: null, due_time: null, list_type: 'course' });
 });
-it('toggles a row and rereads the list', async () => {
+it('moves a ticked todo out of All and into Archive', async () => {
+  const done = { ...row, is_completed: true };
+  let completed = false;
+  api.toggleTodo.mockImplementation(async () => { completed = !completed; return {}; });
+  api.getTodos.mockImplementation(async (options: { status?: string }) => ({ hasMore: false,
+    list: (options.status === 'completed') === completed ? [completed ? done : row] : [] }));
   const view = await renderApp(<TodoListScreen />);
   await waitFor(() => expect(view.getByTestId('todo-toggle-7')).toBeTruthy());
-  api.getTodos.mockResolvedValue({ list: [{ ...row, is_completed: true }], hasMore: false });
   await fireEvent.press(view.getByTestId('todo-toggle-7'));
   await waitFor(() => expect(api.toggleTodo).toHaveBeenCalledWith(7));
+  await waitFor(() => expect(view.queryByTestId('todo-toggle-7')).toBeNull());
+  await fireEvent.press(view.getByText('归档'));
   await waitFor(() => expect(view.getByTestId('todo-toggle-7').props.accessibilityState.checked).toBe(true));
 });
 it('requires confirmation before deleting', async () => {

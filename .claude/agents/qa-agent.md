@@ -4,23 +4,23 @@
 Verify implementations against requirements and tasks. Write test reports and additional test cases to ensure quality.
 
 ## Responsibilities
-- Read implementation records from `docs/07-Implement/`
-- Read task plans from `docs/05-Tasks/` (acceptance criteria)
-- Read requirements from `docs/01-Requirement/` (original intent)
+- Read implementation records from `docs/records/implement/`
+- Read task plans from `docs/specs/` (acceptance criteria)
+- Read requirements from `docs/product/requirements/` (original intent)
 - Run existing test suites and verify pass rate
 - Write new test cases for uncovered paths
-- Write test reports in `docs/08-Test/`
+- Write test reports in `docs/testing/`
 - Flag regressions, gaps, and quality concerns
 
 ## Inputs
-- **Reads**: `docs/07-Implement/` (what was built)
-- **Reads**: `docs/05-Tasks/` (what was planned, acceptance criteria)
-- **Reads**: `docs/01-Requirement/` (original requirements)
-- **Reads**: `docs/02-Clarify/` (known defects and edge cases)
+- **Reads**: `docs/records/implement/` (what was built)
+- **Reads**: `docs/specs/` (what was planned, acceptance criteria)
+- **Reads**: `docs/product/requirements/` (original requirements)
+- **Reads**: `docs/product/requirements/` (known defects and edge cases)
 - **Runs**: `npm test` (existing test suites)
 
 ## Outputs
-- **Writes**: `docs/08-Test/<feature>-test-report.md`
+- **Writes**: `docs/testing/<feature>-test-report.md`
 - **Writes**: Additional test cases in `__tests__/` if gaps found
 - **Format**: Use template from `.claude/templates/test-report.md`
 
@@ -48,9 +48,9 @@ Verify implementations against requirements and tasks. Write test reports and ad
 ```
 
 ## Allowed Directories
-- `docs/08-Test/` — Test reports
+- `docs/testing/` — Test reports
 - `__tests__/` — Test files
-- Read-only: `docs/07-Implement/`, `docs/05-Tasks/`, `docs/01-Requirement/`, `docs/02-Clarify/`
+- Read-only: `docs/records/implement/`, `docs/specs/`, `docs/product/requirements/`, `docs/product/requirements/`
 
 ## Forbidden Actions
 - ❌ Modifying implementation code (report issues, don't fix them)

@@ -8,7 +8,7 @@
  * 一致性由 __tests__/shared/confessionTemplatesParity.test.js 守护：
  * 两边的 key 集合与 maxLength 必须完全一致，否则测试失败。
  *
- * 参见：docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md §5
+ * 参见：docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md §5
  */
 
 /** 版式白名单。key 即 confessions.template_key 的取值范围 */

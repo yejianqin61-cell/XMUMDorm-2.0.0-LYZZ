@@ -11,39 +11,41 @@
  * `secondaryTabStore` 里，由 `ListScreen` 恢复，不需要靠重新取数来"刷新观感"）。
  *
  * ## 两处如实登记（从 `PostsScreen` 原样带来）
- *   1. 行**不可点**：帖子详情（`C-02`）是丙的页面，App 里还没有这个路由 —— ⛔ 不跳到 404；
- *   2. 删帖成功后**本地先移除**：服务端 profile 有 10s 缓存，等它过期会让用户以为没删掉。
+ *   1. 帖子整卡点进详情；删除在详情页做，列表收到通知后立刻拿掉那一行；
+ *   2. 不在列表行上放删除按钮（所有者 2026-12-24）。
  */
 
 import * as React from 'react';
+import Footprints from 'lucide-react-native/icons/footprints';
+import Star from 'lucide-react-native/icons/star';
+import Tag from 'lucide-react-native/icons/tag';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import Trash from 'lucide-react-native/icons/trash';
 
-import { AlertDialog } from '@/components/ui/AlertDialog';
 import { EntityCard } from '@/components/ui/EntityCard';
-import { IconButton } from '@/components/ui/IconButton';
 import { ListScreen, useListPagination } from '@/components/ui/ListScreen';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { getMe, getProfile } from '../../../../shared/api/users';
-import { deletePost } from '../../../../shared/api/posts';
 import { getMyProductReviews } from '../../../../shared/api/canteen';
-import { listMarketplaceMyItems } from '../../../../shared/api/marketplace';
+import { listMarketplaceMyItems, listMarketplaceMyWants } from '../../../../shared/api/marketplace';
 import { listMyErrands } from '../../../../shared/api/errands';
 import { toMailboxError } from '@/features/mailbox/conversations';
 import { readMarketPage, type MarketItem } from '@/features/marketplace/model';
 import { readErrandPage, type ErrandItem } from '@/features/errand/model';
+import { onPostRemoved } from '@/features/campus/postRemoved';
+import { MyPostCard } from './MyPostCard';
 import { readMyReviewPage, type MyReviewRow } from './content';
 import {
   mergePostRows,
   normalizeProfilePosts,
-  postExcerpt,
   removePostRow,
   type MyPostRow,
 } from './posts';
 
 const PAGE_SIZE = 20;
+const PANE_ICON = { marketplace: Tag, errands: Footprints, reviews: Star } as const;
 
 export type MeContentKey = 'posts' | 'marketplace' | 'errands' | 'reviews';
 type ContentRow = MarketItem | ErrandItem | MyReviewRow;
@@ -65,7 +67,6 @@ function MePostsPane({ active }: { active: boolean }): React.ReactElement {
   const router = useRouter();
 
   const [rows, setRows] = React.useState<readonly MyPostRow[]>([]);
-  const [pendingDelete, setPendingDelete] = React.useState<MyPostRow | null>(null);
   const myIdRef = React.useRef<number | null>(null);
   const pageRef = React.useRef(1);
   const loadedRef = React.useRef(false);
@@ -111,19 +112,8 @@ function MePostsPane({ active }: { active: boolean }): React.ReactElement {
     void load('refresh');
   }, [active, load]);
 
-  const confirmDelete = React.useCallback(async () => {
-    const target = pendingDelete;
-    setPendingDelete(null);
-    if (target === null) return;
-    // 本地先移除：服务端 profile 有 10s 缓存，等它过期会让用户以为"没删掉"
-    setRows((previous) => removePostRow(previous, target.id));
-    try {
-      await deletePost(target.id);
-    } catch {
-      // 删失败就把列表拉回来（⛔ 不静默吞掉）
-      await load('refresh');
-    }
-  }, [load, pendingDelete]);
+  // 删除在详情页做；这里立刻拿掉那一行（服务端 profile 有 10s 缓存）
+  React.useEffect(() => onPostRemoved(id => setRows(previous => removePostRow(previous, id))), []);
 
   return (
     <View style={{ flex: 1 }} testID="me-content-pane-posts">
@@ -148,41 +138,13 @@ function MePostsPane({ active }: { active: boolean }): React.ReactElement {
           },
           errorActionLabel: t('action.retry'),
           retryLabel: t('action.retry'),
-          endLabel: t('mailbox.conversations.end'),
+          endLabel: t('screen.list.end'),
         }}
         renderItem={(item) => (
-          <View
-            testID={`me-post-${item.id}`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space('space_1') }}
-          >
-            <View style={{ flex: 1 }}>
-              {/* ⛔ 行不可点：帖子详情（C-02）是丙的页面，App 里还没有这个路由 */}
-              <EntityCard
-                domain="post"
-                title={postExcerpt(item.excerpt, t('me.posts.noText'))}
-                subtitle={t('me.posts.meta', { likes: item.likeCount, comments: item.commentCount })}
-                mediaUri={item.imageUri ?? undefined}
-              />
-            </View>
-            <IconButton
-              testID={`me-post-delete-${item.id}`}
-              Icon={Trash}
-              accessibilityLabel={t('me.posts.delete')}
-              onPress={() => setPendingDelete(item)}
-            />
+          <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
+            <MyPostCard post={item} onPress={() => router.push(`/campus/${item.id}` as never)} />
           </View>
         )}
-      />
-      <AlertDialog
-        testID="me-posts-delete-dialog"
-        visible={pendingDelete !== null}
-        variant="danger"
-        title={t('me.posts.delete.title')}
-        body={t('me.posts.delete.body')}
-        confirmLabel={t('me.posts.delete.confirm')}
-        cancelLabel={t('action.cancel')}
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={() => void confirmDelete()}
       />
     </View>
   );
@@ -195,9 +157,13 @@ function MeOwnedPane({
   kind: Exclude<MeContentKey, 'posts'>;
   active: boolean;
 }): React.ReactElement {
+  const theme = useTheme();
   const { t } = useI18n();
   const router = useRouter();
   const [rows, setRows] = React.useState<readonly ContentRow[]>([]);
+  /** 阶段B-05：二手面板内的两段（我的商品 / 我的想要），⛔ 不新增内容 Tab */
+  const [marketMode, setMarketMode] = React.useState<'items' | 'wants'>('items');
+  const marketModeRef = React.useRef<'items' | 'wants'>('items');
   const pageRef = React.useRef(0);
   const loadedRef = React.useRef(false);
   const { pagination, dispatch, restoredScrollOffset, persistScrollOffset } = useListPagination({
@@ -212,7 +178,11 @@ function MeOwnedPane({
         let nextRows: readonly ContentRow[];
         let hasMore: boolean;
         if (kind === 'marketplace') {
-          const result = readMarketPage(await listMarketplaceMyItems({ page, pageSize: PAGE_SIZE }));
+          const result = readMarketPage(
+            marketModeRef.current === 'wants'
+              ? await listMarketplaceMyWants({ page, pageSize: PAGE_SIZE })
+              : await listMarketplaceMyItems({ page, pageSize: PAGE_SIZE })
+          );
           nextRows = result.rows;
           hasMore = result.hasMore;
         } else if (kind === 'errands') {
@@ -234,7 +204,7 @@ function MeOwnedPane({
         });
       }
     },
-    [dispatch, kind]
+    [dispatch, kind, marketModeRef]
   );
 
   React.useEffect(() => {
@@ -243,17 +213,51 @@ function MeOwnedPane({
     void load('refresh');
   }, [active, load]);
 
+  /** 切换"我的商品 / 我的想要"：重置分页与行，再按新数据源重取 */
+  const switchMarketMode = (next: string): void => {
+    const mode = next === 'wants' ? 'wants' : 'items';
+    if (mode === marketModeRef.current) return;
+    marketModeRef.current = mode;
+    setMarketMode(mode);
+    pageRef.current = 0;
+    setRows([]);
+    dispatch({ type: 'reset' });
+    void load('refresh');
+  };
+
   const emptyCopy = {
     marketplace: ['me.content.marketplace.empty.title', 'me.content.marketplace.empty.description'],
     errands: ['me.content.errands.empty.title', 'me.content.errands.empty.description'],
     reviews: ['me.content.reviews.empty.title', 'me.content.reviews.empty.description'],
   } as const;
-  const [titleKey, descriptionKey] = emptyCopy[kind];
+  const [titleKey, descriptionKey] = kind === 'marketplace' && marketMode === 'wants'
+    ? (['me.content.wants.empty.title', 'me.content.wants.empty.description'] as const)
+    : emptyCopy[kind];
+  // 下一步：想要 → 去市场逛；评价没有直接的创建入口 → 不放按钮；其余去发布中心
+  const emptyAction =
+    kind === 'reviews'
+      ? undefined
+      : kind === 'marketplace' && marketMode === 'wants'
+        ? { label: t('action.browse'), run: () => router.push('/market' as never) }
+        : { label: t('action.goPublish'), run: () => router.push('/publish-center' as never) };
 
   return (
     <View style={{ flex: 1 }} testID={`me-content-pane-${kind}`}>
       <ListScreen
         testID={`me-content-${kind}`}
+        listHeader={kind === 'marketplace' ? (
+          <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}>
+            <SegmentedControl
+              testID="me-market-mode"
+              value={marketMode}
+              onChange={switchMarketMode}
+              options={[
+                { value: 'items', label: t('me.content.marketplace.tabItems') },
+                { value: 'wants', label: t('me.content.marketplace.tabWants') },
+              ]}
+            />
+          </View>
+        ) : undefined}
         data={rows}
         keyExtractor={(row) => String(row.id)}
         pagination={pagination}
@@ -265,17 +269,22 @@ function MeOwnedPane({
         onScrollOffset={persistScrollOffset}
         labels={{
           empty: {
-            kind: 'noResult',
+            kind: 'firstRun',
             title: t(titleKey),
             description: t(descriptionKey),
-            actionLabel: t('action.retry'),
-            onAction: () => void load('refresh'),
+            icon: PANE_ICON[kind],
+            actionLabel: emptyAction?.label,
+            onAction: emptyAction?.run,
           },
           errorActionLabel: t('action.retry'),
           retryLabel: t('action.retry'),
-          endLabel: t('mailbox.conversations.end'),
+          endLabel: t('screen.list.end'),
         }}
-        renderItem={(row) => renderOwnedContentCard(row, kind, t, router)}
+        renderItem={(row) => (
+          <View style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_3') }}>
+            {renderOwnedContentCard(row, kind, t, router)}
+          </View>
+        )}
       />
     </View>
   );

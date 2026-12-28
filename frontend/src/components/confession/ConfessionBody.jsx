@@ -1,7 +1,7 @@
 /**
  * 万能墙六款版式的正文渲染 — M09
  *
- * 版式契约见 docs/04-Module/M09-万能墙/Module09-万能墙模块设计.md §5.2。
+ * 版式契约见 docs/engineering/modules/M09-万能墙/Module09-万能墙模块设计.md §5.2。
  * 三款版式共用同一个卡片外壳（ConfessionCard），差异只在这里的正文排布。
  */
 import {  normalizeTemplateKey } from '@shared/constants/confessionTemplates';

@@ -13,6 +13,7 @@ export function NotificationSettingsSection(): React.ReactElement {
   const theme = useTheme();
   const [status, setStatus] = React.useState<NotificationPermission | null>(null);
   const [working, setWorking] = React.useState(false);
+  const [exact, setExact] = React.useState<boolean | null>(null);
 
   const refresh = React.useCallback(async (): Promise<void> => {
     try {
@@ -20,6 +21,7 @@ export function NotificationSettingsSection(): React.ReactElement {
     } catch {
       setStatus('denied');
     }
+    setExact(await notificationPermission.readExactAlarm());
   }, []);
 
   React.useEffect(() => {
@@ -45,16 +47,30 @@ export function NotificationSettingsSection(): React.ReactElement {
     <View style={{gap: theme.space('space_2')}}>
       <SectionHeader title={t('me.settings.notifications')} />
       <Text role="body" colorToken="text-secondary">
-        {t('me.settings.notifications.description')}
+        {/* D-2（团队领导 2026-10-31）：提醒说明全 App 用同一句，含 30 分钟提前量 */}
+        {t('tools.reminders.class.explanation')}
       </Text>
       {status === 'unavailable' ? (
         <Text testID="settings-notifications-unavailable" role="body">
           {t('me.settings.notifications.unavailable')}
         </Text>
       ) : status === 'granted' ? (
-        <Text testID="settings-notifications-granted" role="body">
-          {t('me.settings.notifications.enabled')}
-        </Text>
+        <>
+          <Text testID="settings-notifications-granted" role="body">
+            {t('me.settings.notifications.enabled')}
+          </Text>
+          {exact === false ? (
+            <>
+              <Text role="body">{t('me.settings.notifications.exactOff')}</Text>
+              <Button
+                testID="settings-notifications-exact-alarm"
+                variant="secondary"
+                label={t('me.settings.notifications.exactOpen')}
+                onPress={() => { void notificationPermission.requestExactAlarm(); }}
+              />
+            </>
+          ) : null}
+        </>
       ) : status === 'denied' ? (
         <>
           <Text role="body">{t('me.settings.notifications.disabled')}</Text>

@@ -4,7 +4,7 @@
  * ⛔ **纪律（宪法 4.1.2-4）**：只做"打开 + 保持会话"。
  *    注入脚本里**不得**出现任何代替用户完成的校方动作（自动签到 / 模拟点击 / 批量提交）。
  *
- * 时机（R3 已核实，`react-native-webview@13.16.1`）：
+ * 时机（R3 已核实，对 `react-native-webview@13.16.1`；v1.6 升级后实际为 `14.0.1`，**须复核**）：
  *   - `injectedJavaScript` 只在**文档加载完成时跑一次**（重新加载/导航不会重跑）
  *     → 必须在 `onLoadEnd` 里用 `ref.injectJavaScript()` 再补一枪
  *   - `injectedJavaScriptBeforeContentLoaded` 在 Android 上官方标注 **"may work, but it is not 100% reliable"**
@@ -124,4 +124,26 @@ export function parseWebViewMessage(raw: string): WebViewMessage {
     return { kind: 'schedule', raw };
   }
   return { kind: 'unknown' };
+}
+
+/**
+ * AC 页面没有 viewport，手机上按桌面宽度缩得看不清（issue 183）。
+ * 按页面里最宽的表格/表单/图片定视口宽度，并允许双指缩放；页面自己声明了 viewport 就不动。
+ */
+export function buildViewportScript(): string {
+  return [
+    '(function () {',
+    "  if (!document.head || document.querySelector('meta[name=viewport]')) return;",
+    '  var widest = 0;',
+    "  document.querySelectorAll('body table, body form, body img').forEach(function (node) {",
+    '    widest = Math.max(widest, node.getBoundingClientRect().width);',
+    '  });',
+    '  var width = widest ? Math.min(1200, Math.max(420, Math.ceil(widest) + 16)) : 980;',
+    "  var meta = document.createElement('meta');",
+    "  meta.name = 'viewport';",
+    "  meta.content = 'width=' + width + ', minimum-scale=0.25, maximum-scale=5, user-scalable=yes';",
+    '  document.head.appendChild(meta);',
+    '})();',
+    'true;',
+  ].join('\n');
 }

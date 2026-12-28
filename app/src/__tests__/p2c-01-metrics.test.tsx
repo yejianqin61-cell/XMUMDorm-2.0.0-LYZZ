@@ -1,7 +1,7 @@
 /**
  * P2C-01 · `K09 StatTile` + `K10 MetricRow` —— 自动化用例
  *
- * 依据：`docs/app/task/phase-2/P2C-01-K09指标格与K10指标行.md`、组件定义 §2.3、宪法 16.2-4。
+ * 依据：`docs/archive/app/task/phase-2/P2C-01-K09指标格与K10指标行.md`、组件定义 §2.3、宪法 16.2-4。
  */
 import * as fs from 'fs';
 import * as path from 'path';

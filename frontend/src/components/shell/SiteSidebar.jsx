@@ -17,7 +17,6 @@ export default function SiteSidebar({ children = null, className = '' }) {
     ...item,
     label: isZh ? item.labelZh : item.labelEn,
   }));
-
   return (
     <aside className={joinClassNames('site-web-shell__sidebar', className)}>
       <div className="site-web-shell__panel site-web-shell__panel--sidebar">
@@ -28,6 +27,7 @@ export default function SiteSidebar({ children = null, className = '' }) {
                 <ShellNavItem
                   key={item.key}
                   to={item.to}
+                  href={item.href}
                   label={item.label}
                   Icon={item.icon}
                   active={isSiteNavActive(location.pathname, item)}

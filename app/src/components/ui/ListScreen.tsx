@@ -16,7 +16,7 @@
  */
 
 import * as React from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 
 import { useTheme } from '@/design-system/theme';
@@ -27,8 +27,11 @@ import {
   type SecondaryTabKey,
   type SecondaryTabState,
 } from '@/features/navigation/secondaryTabs';
+import { PaneScrollView, useSquarePaneScroll } from '@/features/square/SquarePaneScroll';
+import { useTabBarScroll } from '@/features/navigation/tabBarState';
 import { EmptyState, type EmptyKind } from './EmptyState';
 import { ErrorState } from './ErrorState';
+import type { IconComponent } from './Icon';
 import { ListFooter } from './ListFooter';
 import { LoadingState } from './LoadingState';
 import { PullToRefresh } from './PullToRefresh';
@@ -245,8 +248,11 @@ export type ListScreenLabels = {
     kind: EmptyKind;
     title: string;
     description?: string;
-    actionLabel: string;
-    onAction: () => void;
+    icon?: IconComponent;
+    illustration?: React.ReactNode;
+    /** 只放真正的下一步；⛔ 不放「刷新 / 重试」——空页面本身能下拉刷新 */
+    actionLabel?: string;
+    onAction?: () => void;
   };
   /** 出错时的主行动文案（`T02` 的三段文案来自 `i18n/errors.ts`，这里只给动作） */
   errorActionLabel?: string;
@@ -292,6 +298,10 @@ export type ListScreenProps<T> = {
    *    所以新槽位换一个**不会与它混淆**的名字。
    */
   listHeader?: React.ReactNode;
+  /** 列表下方的内容区，随列表滚动（详情页评论区的「加载更多」等，issue 167） */
+  listFooter?: React.ReactNode;
+  /** 覆盖内容区内边距；不给则只留底栏避让 */
+  contentStyle?: ViewStyle;
   /**
    * 行间分隔（`A05 Divider` 这类组件）。列表产物**不替使用方决定是否有分隔线**
    * （与 `K06 ListItem` 同口径：组件内部写死下边框会让"最后一行为什么有线"不可控）。
@@ -327,6 +337,8 @@ export function ListScreen<T>({
   tabs,
   filterChips,
   listHeader,
+  listFooter,
+  contentStyle,
   itemSeparator,
   numColumns = 1,
   restoredScrollOffset = 0,
@@ -340,12 +352,29 @@ export function ListScreen<T>({
   const theme = useTheme();
   const screenState = resolveListState({ pagination, itemCount: data.length });
   const footer = listFooterState(pagination);
+  /**
+   * 广场接缝（阶段4-02）：只有被广场壳的 `SquarePaneScrollScope` 包住时才有句柄。
+   * ⛔ 单独使用的 26 个页面拿到的仍是 `null`，三个回调与下拉刷新都保持原样。
+   */
+  const paneScroll = useSquarePaneScroll();
+  const tabBar = useTabBarScroll();
 
   /**
    * 滚动位置恢复：只在**第一次拿到数据后**做一次。
    * ⚠️ 为什么不用 `initialScrollIndex`：那只在列表**首次挂载**时生效，
    *    而列表要等第一页数据回来才挂载 —— 时机对不上就会静默失效。
    */
+  // 首屏渐入（issue 164）：只在"先看到骨架屏、数据后到"时播一次；有缓存直接显示
+  const waited = React.useRef(screenState === 'loading');
+  if (screenState === 'loading') waited.current = true;
+  const fade = React.useRef(new Animated.Value(1)).current;
+  React.useLayoutEffect(() => {
+    if (screenState !== 'data' || !waited.current || theme.reduceMotion) return;
+    waited.current = false;
+    fade.setValue(0);
+    Animated.timing(fade, { toValue: 1, duration: 200, useNativeDriver: true }).start();
+  }, [screenState, theme.reduceMotion, fade]);
+
   const listRef = React.useRef<{ scrollToOffset?: (p: { offset: number; animated?: boolean }) => void } | null>(null);
   const restoredRef = React.useRef(false);
   React.useEffect(() => {
@@ -365,92 +394,115 @@ export function ListScreen<T>({
     listRef.current?.scrollToOffset?.({ offset: 0, animated: true });
   }, [scrollToTopSignal]);
 
-  if (screenState === 'loading') {
-    return (
-      <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
-        {tabs}
-        {filterChips}
+  /** 悬浮页头的让位：放进内容里，跟着一起滚 */
+  const topSpacer = paneScroll ? <View style={{ height: paneScroll.topInset }} /> : null;
+  const refreshControl = (
+    <PullToRefresh refreshing={pagination.refresh === 'loading'} onRefresh={onRefresh} offset={paneScroll?.topInset} />
+  );
+
+  /** 加载 / 空 / 错误也能滚、也能下拉刷新：空页面不需要再摆一个「刷新」按钮 */
+  const fallback = (content: React.ReactNode, refreshable = true) => (
+    <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
+      {paneScroll ? null : <>{tabs}{filterChips}</>}
+      <PaneScrollView
+        testID={testID ? `${testID}-static-scroll` : undefined}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: tabBar.clearance }}
+        onScroll={(event) => tabBar.onScrollOffset(event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
+        refreshControl={refreshable ? refreshControl : undefined}
+      >
+        {topSpacer}
+        {paneScroll ? <>{tabs}{filterChips}</> : null}
         {listHeader}
-        <LoadingState variant="skeleton" rows={skeletonRows} testID={testID ? `${testID}-loading` : undefined} />
-      </View>
+        {content}
+      </PaneScrollView>
+    </View>
+  );
+
+  if (screenState === 'loading') {
+    return fallback(
+      <LoadingState variant="skeleton" rows={skeletonRows} testID={testID ? `${testID}-loading` : undefined} />,
+      false
     );
   }
 
   if (screenState === 'error') {
-    return (
-      <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
-        {tabs}
-        {filterChips}
-        {listHeader}
-        <ErrorState
-          error={pagination.error ?? { kind: 'unknown' }}
-          onAction={onRetryRefresh ?? onRefresh}
-          testID={testID ? `${testID}-error` : undefined}
-        />
-      </View>
+    return fallback(
+      <ErrorState
+        error={pagination.error ?? { kind: 'unknown' }}
+        onAction={onRetryRefresh ?? onRefresh}
+        testID={testID ? `${testID}-error` : undefined}
+      />
     );
   }
 
   if (screenState === 'empty') {
-    return (
-      <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
-        {tabs}
-        {filterChips}
-        {/* 空态也保留 `listHeader`：例如店里没上架菜品时，店头信息与分类仍应可见 */}
-        {listHeader}
-        <EmptyState
-          kind={labels.empty.kind}
-          title={labels.empty.title}
-          description={labels.empty.description}
-          actionLabel={labels.empty.actionLabel}
-          onAction={labels.empty.onAction}
-          testID={testID ? `${testID}-empty` : undefined}
-        />
-      </View>
+    return fallback(
+      <EmptyState
+        kind={labels.empty.kind}
+        title={labels.empty.title}
+        description={labels.empty.description}
+        icon={labels.empty.icon}
+        illustration={labels.empty.illustration}
+        actionLabel={labels.empty.actionLabel}
+        onAction={labels.empty.onAction}
+        testID={testID ? `${testID}-empty` : undefined}
+      />
     );
   }
 
   return (
     <View testID={testID} style={[{ flex: 1, minHeight: 0 }, style]}>
-      {tabs}
-        {filterChips}
+      {paneScroll ? null : <>{tabs}{filterChips}</>}
+      <Animated.View style={{ flex: 1, minHeight: 0, opacity: fade }}>
       <FlashList
         style={{ flex: 1, minHeight: 0 }}
         ref={listRef as never}
+        // 广场壳要靠它驱动收起；给了 testID 才加后缀，避免影响既有页面的测试树
+        testID={testID ? `${testID}-scroll` : undefined}
         data={data as T[]}
         renderItem={({ item, index }) => renderItem(item, index)}
         keyExtractor={keyExtractor}
         numColumns={numColumns}
         ItemSeparatorComponent={(itemSeparator ?? undefined) as never}
-        ListHeaderComponent={listHeader === undefined || listHeader === null ? null : <>{listHeader}</>}
-        refreshControl={
-          <PullToRefresh refreshing={pagination.refresh === 'loading'} onRefresh={onRefresh} />
-        }
+        ListHeaderComponent={paneScroll
+          ? <>{topSpacer}{tabs}{filterChips}{listHeader}</>
+          : listHeader === undefined || listHeader === null ? null : <>{listHeader}</>}
+        renderScrollComponent={(paneScroll ? PaneScrollView : undefined) as never}
+        refreshControl={refreshControl}
         onEndReached={() => {
           // 双保险：reducer 也会挡，但这里挡掉就不必白跑一次滚动分支
           if (canAutoAppend(pagination)) onEndReached();
         }}
         onEndReachedThreshold={0.5}
-        onScroll={(event) => onScrollOffset?.(event.nativeEvent.contentOffset.y)}
+        onScroll={(event) => {
+          const offset = event.nativeEvent.contentOffset.y;
+          onScrollOffset?.(offset);
+          tabBar.onScrollOffset(offset);
+        }}
         scrollEventThrottle={16}
         ListFooterComponent={
-          footer === 'idle' ? null : (
-            <ListFooter
-              {...(footer === 'retry'
-                ? {
-                    state: 'retry' as const,
-                    onRetry: onRetryAppend ?? onRefresh,
-                    retryLabel: labels.retryLabel ?? '',
-                  }
-                : footer === 'end'
-                  ? { state: 'end' as const, endLabel: labels.endLabel }
-                  : { state: 'loading' as const })}
-              testID={testID ? `${testID}-footer` : undefined}
-            />
-          )
+          <>
+            {listFooter}
+            {footer === 'idle' ? null : (
+              <ListFooter
+                {...(footer === 'retry'
+                  ? {
+                      state: 'retry' as const,
+                      onRetry: onRetryAppend ?? onRefresh,
+                      retryLabel: labels.retryLabel ?? '',
+                    }
+                  : footer === 'end'
+                    ? { state: 'end' as const, endLabel: labels.endLabel }
+                    : { state: 'loading' as const })}
+                testID={testID ? `${testID}-footer` : undefined}
+              />
+            )}
+          </>
         }
-        contentContainerStyle={{ paddingBottom: theme.space('space_4') }}
+        contentContainerStyle={contentStyle ?? { paddingBottom: theme.space('space_4') + tabBar.clearance }}
       />
+      </Animated.View>
     </View>
   );
 }

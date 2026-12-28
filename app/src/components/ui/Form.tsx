@@ -275,7 +275,7 @@ export type UseFormReturn = {
   /** 字段级错误**已渲染成文案**（语言/词条变化会跟着变） */
   fieldErrors: readonly FieldErrorEntry[];
   /** 供 `K04` 的 "点条目 → 焦点移到该字段" */
-  registerFieldRef: (name: string, ref: View | null) => void;
+  registerFieldRef: (name: string, ref: React.ComponentRef<typeof View> | null) => void;
   focusField: (name: string) => void;
   /** 是否要显示离开确认 */
   shouldConfirmLeave: boolean;
@@ -294,7 +294,7 @@ export function useForm(options: UseFormOptions): UseFormReturn {
   );
   const [state, dispatch] = React.useReducer(formReducer, INITIAL_FORM_STATE);
   const [draftRestored, setDraftRestored] = React.useState(false);
-  const refs = React.useRef(new Map<string, View | null>());
+  const refs = React.useRef(new Map<string, React.ComponentRef<typeof View> | null>());
   const submittingRef = React.useRef(false);
 
   const draftAllowed = enableDraft && canPersistDraft(formId);
@@ -342,7 +342,7 @@ export function useForm(options: UseFormOptions): UseFormReturn {
     [state.fieldErrorKeys, fields, t]
   );
 
-  const registerFieldRef = React.useCallback((name: string, ref: View | null) => {
+  const registerFieldRef = React.useCallback((name: string, ref: React.ComponentRef<typeof View> | null) => {
     refs.current.set(name, ref);
   }, []);
 
@@ -382,8 +382,10 @@ export function useForm(options: UseFormOptions): UseFormReturn {
       // 成功即清草稿（否则下次打开会"恢复"上一次已提交的内容）
       if (draftAllowed) await removeItem(draftKeyFor(formId));
     } catch (error) {
+      // 服务端指到了具体字段（抛 `{ fieldErrorKeys }`）→ 按字段回填（§3.2.2-②），否则进表单级错误
+      const byField = (error as { fieldErrorKeys?: Record<string, MessageKey> } | undefined)?.fieldErrorKeys;
       const appError = (error as AppError | undefined) ?? { kind: 'unknown' as const };
-      dispatch({ type: 'submit:fail', formError: appError });
+      dispatch(byField ? { type: 'submit:fail', fieldErrorKeys: byField } : { type: 'submit:fail', formError: appError });
     } finally {
       submittingRef.current = false;
     }
@@ -425,16 +427,33 @@ export type FormLabels = {
   leaveCancel: string;
 };
 
+/**
+ * 提交位（S2-01）：`inline` 是**既有默认**（动作行在滚动内容末尾，7 个既有消费页零变化）；
+ * `footer` 把动作行交给**唯一安全区容器**的 `footer` 槽（键盘与底部留白都在那里合并计算）。
+ * ⛔ 只有发布表单启用 footer；表单自己不计算任何 inset。
+ */
+export type SubmitPlacement = 'inline' | 'footer';
+
 export type FormProps = {
   titleKey?: MessageKey;
   unreadCount?: ScreenProps['unreadCount'];
   onMailboxPress?: ScreenProps['onMailboxPress'];
+  /** 提交位形态；默认 `inline`（既有行为）。 */
+  submitPlacement?: SubmitPlacement;
+  /** 主按钮放到顶栏右侧（离开走返回键，仍受未保存确认保护），正文里不再有动作行 */
+  submitInTopBar?: boolean;
   /** 路由宿主启用系统返回保护；非导航环境的原语消费者不挂导航 hook。 */
   guardNavigation?: boolean;
   form: UseFormReturn;
   sections: readonly FormSectionDescriptor[];
   labels: FormLabels;
   semantic: SubmitSemantic;
+  /**
+   * 表单上方的**业务预览**（阶段A-06：万能墙模板预览）。
+   * 与 `tabs`/`filterChips`/`listHeader` 的区别：这里只放"当前输入长什么样"的即时映射，
+   * ⛔ 不放导航、筛选或校验结果；未传时不渲染（既有表单零变化）。
+   */
+  preview?: React.ReactNode;
   /** 成功后按 `postSubmitPlan(semantic)` 执行（页面负责真正的跳转/失效） */
   onSettled?: (plan: PostSubmitPlan) => void;
   onCancel?: () => void;
@@ -490,11 +509,14 @@ export function Form({
   titleKey,
   unreadCount,
   onMailboxPress,
+  submitPlacement = 'inline',
+  submitInTopBar = false,
   guardNavigation = false,
   form,
   sections,
   labels,
   semantic,
+  preview,
   onSettled,
   onCancel,
   onRetrySubmit,
@@ -516,8 +538,62 @@ export function Form({
   const validating = form.state.status === 'validating';
   const leaveGuard = useFormLeaveGuard({ dirty: form.shouldConfirmLeave, busy, discardDraft: form.discardDraft });
 
+  /**
+   * 动作行是**同一个元素树**，只换挂载位置（⛔ 不做第二套按钮实现）。
+   * `footer` 模式下 `Screen` 会忽略 `bottomMode`，底部留白归 footer 自己算
+   * （`resolveFooterBottomPadding`：键盘优先 / 收起用 bottomInset）——所以这里只给内边距。
+   */
+  const actionRow = (
+    <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
+      <Button
+        testID={testID ? `${testID}-submit` : undefined}
+        label={labels.submit}
+        variant="primary"
+        loading={busy || validating}
+        onPress={() => {
+          void form.submit();
+        }}
+      />
+      {labels.cancel ? (
+        <Button
+          testID={testID ? `${testID}-cancel` : undefined}
+          label={labels.cancel}
+          variant="ghost"
+          disabled={busy}
+          onPress={() => {
+            // 有未保存内容就先确认（DirtyGuard）
+            leaveGuard.requestLeave(onCancel ?? (() => undefined));
+          }}
+        />
+      ) : null}
+    </View>
+  );
+  const footer =
+    submitPlacement === 'footer' ? (
+      <View
+        testID={testID ? `${testID}-actions` : undefined}
+        style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2') }}
+      >
+        {actionRow}
+      </View>
+    ) : undefined;
+
   return (
-    <Screen bottomMode="own" testID={testID} titleKey={titleKey} unreadCount={unreadCount} onMailboxPress={onMailboxPress}>
+    <Screen
+      topMode="topbar"
+      bottomMode="own"
+      footer={footer}
+      testID={testID}
+      titleKey={titleKey}
+      topBarActions={submitInTopBar ? (
+        <View style={{ paddingRight: theme.space('space_3') }}>
+          <Button testID={testID ? `${testID}-submit` : undefined} label={labels.submit} variant="primary" size="small"
+            loading={busy || validating} onPress={() => { void form.submit(); }} />
+        </View>
+      ) : undefined}
+      unreadCount={unreadCount}
+      onMailboxPress={onMailboxPress}
+    >
       {guardNavigation ? <FormNavigationGuard prevent={leaveGuard.prevent} onBlocked={leaveGuard.requestLeave} /> : null}
       <ScrollView
         // ⛔ 提交中**不得**整屏变灰（§3.2.5-④）：表单保持可用，只有主按钮 loading
@@ -536,7 +612,8 @@ export function Form({
         {sections.map((section) => (
           <FormSection
             key={section.title}
-            title={t(section.title)}
+            // 分节标题与顶栏同名时不再重复画一遍
+            title={titleKey && t(section.title) === t(titleKey) ? '' : t(section.title)}
             description={section.description ? t(section.description) : undefined}
           >
             {section.fields.map((field) => (
@@ -554,30 +631,11 @@ export function Form({
           </FormSection>
         ))}
 
-        {/* 粘性底栏：主行动 + 次行动（§3.2.1 的 Footer） */}
-        <View style={{ flexDirection: 'row', gap: theme.space('space_2') }}>
-          <Button
-            testID={testID ? `${testID}-submit` : undefined}
-            label={labels.submit}
-            variant="primary"
-            loading={busy || validating}
-            onPress={() => {
-              void form.submit();
-            }}
-          />
-          {labels.cancel ? (
-            <Button
-              testID={testID ? `${testID}-cancel` : undefined}
-              label={labels.cancel}
-              variant="ghost"
-              disabled={busy}
-              onPress={() => {
-                // 有未保存内容就先确认（DirtyGuard）
-                leaveGuard.requestLeave(onCancel ?? (() => undefined));
-              }}
-            />
-          ) : null}
-        </View>
+        {/* 业务预览（阶段A-06）：只消费当前表单值，未传时不渲染 */}
+        {preview ?? null}
+
+        {/* inline 模式：动作行在内容末尾（既有行为）；footer 模式由 Screen 的 footer 槽承载 */}
+        {submitPlacement === 'inline' && !submitInTopBar ? actionRow : null}
       </ScrollView>
 
       {/* DirtyGuard：仅在**真有**未保存内容时触发（§3.2.1） */}

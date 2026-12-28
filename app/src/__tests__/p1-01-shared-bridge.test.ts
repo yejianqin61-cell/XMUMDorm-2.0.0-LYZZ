@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { getRegions } from '../../../shared/api/canteen';
+import { login, register } from '../../../shared/api/auth';
 import { API_BASE_URL, getUploadUrl } from '../../../shared/api/config';
 import { configureApi, resetApiConfiguration } from '../../../shared/api/platform';
 import { getToken, request } from '../../../shared/api/request';
@@ -114,6 +115,21 @@ describe('TC-P1-01-9A · getUploadUrl 也走注入的 baseUrl（否则 App 图�
 });
 
 describe('TC-P1-01-7A · 注入的 token 进入 Authorization 头', () => {
+  it('#215 · 登录和注册不携带旧身份，敏感字段不进入 URL', async () => {
+    const calls = installFetchMock();
+    configureApi({ baseUrl: 'https://example.test' });
+    setTokenGetter(() => 'fixture-jwt');
+    await login('00000000000', 'fixture-password');
+    await register({ username: '00000000000', password: 'fixture-password' });
+    await request('/api/me');
+    expect(calls.map(call => call.url)).toEqual([
+      'https://example.test/api/auth/login',
+      'https://example.test/api/auth/register',
+      'https://example.test/api/me',
+    ]);
+    expect(calls.map(call => call.headers.Authorization)).toEqual([undefined, undefined, 'Bearer fixture-jwt']);
+  });
+
   it('注入了 token → 请求头带 Bearer', async () => {
     const calls = installFetchMock();
     configureApi({ baseUrl: 'https://example.test' });

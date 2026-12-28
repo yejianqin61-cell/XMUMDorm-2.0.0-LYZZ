@@ -35,8 +35,6 @@ export function SquareModuleEntries(): React.ReactElement {
         flexDirection: 'row',
         alignItems: 'flex-start',
         gap: theme.space('space_2'),
-        paddingHorizontal: theme.space('space_4'),
-        paddingVertical: theme.space('space_2'),
       }}
     >
       {SQUARE_MODULES.map((entry) => {
@@ -46,31 +44,31 @@ export function SquareModuleEntries(): React.ReactElement {
             key={entry.key}
             testID={`square-module-${entry.key}`}
             accessibilityLabel={label}
-            onPress={() => router.push(entry.route)}
+            onPress={() => router.push(entry.route as never)}
             contentAlign="stretch"
             style={{ flex: 1, alignItems: 'center', gap: theme.space('space_1') }}
           >
             <View
               style={{
-                width: MODULE_TILE_SIZE,
-                height: MODULE_TILE_SIZE,
+                alignSelf: 'stretch',
+                paddingVertical: theme.space('space_3'),
                 borderRadius: theme.radius('radius_large'),
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: theme.color[entry.fill].value,
+                backgroundColor: theme.color['bg-surface'].value,
               }}
             >
-              <Icon source={entry.icon} size="large" tint={entry.iconTint} />
+              <Icon source={entry.icon} size="large" tint="brand" />
+              <Text
+                role="caption"
+                colorToken="text-primary"
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={{ marginTop: theme.space('space_1') }}
+              >
+                {label}
+              </Text>
             </View>
-            <Text
-              role="label"
-              emphasis="strong"
-              colorToken="text-primary"
-              numberOfLines={1}
-              maxFontSizeMultiplier={1.2}
-            >
-              {label}
-            </Text>
           </Pressable>
         );
       })}

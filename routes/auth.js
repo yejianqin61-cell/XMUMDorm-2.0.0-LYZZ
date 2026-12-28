@@ -14,10 +14,13 @@
 
 // 引入 Express 的 Router 对象
 const express = require('express');
+const crypto = require('crypto');
+const { getJwtSecret } = require('../utils/jwtSecret');
 const router = express.Router();
 
 // 引入密码加密库
 const bcrypt = require('bcryptjs');
+const accountDeletion = require('../services/accountDeletion');
 
 // 引入 JWT 库
 const jwt = require('jsonwebtoken');
@@ -28,15 +31,22 @@ const { logAudit } = require('../services/auditLog');
 const { sendVerificationEmail } = require('../services/email');
 const { grantExp } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
+const { withDormId } = require('../utils/dormId');
 
 // 从环境变量获取 JWT 密钥
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
 // JWT 令牌有效期（7天）
 const JWT_EXPIRES_IN = '7d';
 
 // 商家注册邀请码
 // 修改时间: 2025-01-26
-const MERCHANT_INVITE_CODE = 'yejianqinnb';
+// 商家邀请码只来自环境变量；未配置则不开放商家注册。旧的写死值已随源码公开，视为泄露，不再接受。
+function merchantInviteMatches(input) {
+  const expected = process.env.MERCHANT_INVITE_CODE;
+  if (!expected || typeof input !== 'string') return false;
+  const a = Buffer.from(input);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 // ============================================
 // 发送邮箱验证码接口（预留）
@@ -45,7 +55,7 @@ const MERCHANT_INVITE_CODE = 'yejianqinnb';
 // 功能: 发送邮箱验证码到指定邮箱（@xmu.edu.my）
 router.post('/send-verification-code', async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = campusEmail(req.body.email);
 
     // 验证邮箱格式
     // 修改时间: 2025-01-26
@@ -76,6 +86,7 @@ router.post('/send-verification-code', async (req, res) => {
       if (now.getTime() - lastTime.getTime() < 60 * 1000) {
         return res.status(429).json({
           status: -1,
+          code: 'SEND_TOO_OFTEN',
           message: '发送太频繁，请稍后再试'
         });
       }
@@ -90,6 +101,7 @@ router.post('/send-verification-code', async (req, res) => {
     if (dailyCount >= 10) {
       return res.status(429).json({
         status: -1,
+          code: 'SEND_LIMIT',
         message: '当日验证码发送次数已达上限，请明天再试'
       });
     }
@@ -119,6 +131,56 @@ router.post('/send-verification-code', async (req, res) => {
       status: -1,
       message: '服务器错误，请稍后重试'
     });
+  }
+});
+
+// ============================================
+// 注册验证码核对（#161）：第 1 步只核对，注册时再核对一次并消耗
+// ============================================
+const MAX_CODE_ATTEMPTS = 5;
+// ponytail: 次数记在进程内存（单实例部署够用）；扩到多实例时改成表字段
+const codeAttempts = new Map();
+
+const campusEmail = (value) => String(value || '').trim().toLowerCase();
+const fail = (res, code, message) => res.status(400).json({ status: -1, code, message });
+
+/** 返回 `{ id }` 或 `{ code, message }`；连错 MAX_CODE_ATTEMPTS 次把该验证码作废 */
+async function checkRegisterCode(email, verificationCode) {
+  const rows = await query(
+    `SELECT id, code_hash, expires_at, used_at
+     FROM email_verification_codes
+     WHERE email = ? AND scene = 'register'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [email]
+  );
+  const latest = rows && rows[0];
+  if (!latest) return { code: 'CODE_MISSING', message: '验证码不存在或已过期' };
+  if (latest.used_at) return { code: 'CODE_USED', message: '验证码已被使用，请重新获取' };
+  if (new Date(latest.expires_at).getTime() <= Date.now()) return { code: 'CODE_EXPIRED', message: '验证码已过期，请重新获取' };
+  if (await bcrypt.compare(String(verificationCode), latest.code_hash)) return { id: latest.id };
+  const attempts = (codeAttempts.get(latest.id) || 0) + 1;
+  codeAttempts.set(latest.id, attempts);
+  if (attempts < MAX_CODE_ATTEMPTS) return { code: 'CODE_WRONG', message: '验证码错误' };
+  await query('UPDATE email_verification_codes SET used_at = NOW() WHERE id = ?', [latest.id]);
+  codeAttempts.delete(latest.id);
+  return { code: 'CODE_LOCKED', message: '验证码错误次数过多，请重新获取' };
+}
+
+router.post('/verify-code', async (req, res) => {
+  try {
+    const email = campusEmail(req.body && req.body.email);
+    const verificationCode = req.body && req.body.verification_code;
+    if (!email || !verificationCode) return fail(res, 'CODE_MISSING', '邮箱和验证码不能为空');
+    if (!email.endsWith('@xmu.edu.my')) return fail(res, 'EMAIL_DOMAIN', '邮箱必须是 @xmu.edu.my 格式');
+    const existing = await query('SELECT id FROM users WHERE email = ?', [email]);
+    if (existing.length > 0) return fail(res, 'EMAIL_TAKEN', '该邮箱已被注册');
+    const checked = await checkRegisterCode(email, verificationCode);
+    if (checked.code) return fail(res, checked.code, checked.message);
+    res.status(200).json({ status: 0, message: '验证通过' });
+  } catch (error) {
+    console.error('核对验证码错误:', error);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
   }
 });
 
@@ -252,7 +314,8 @@ router.post('/register', async (req, res) => {
     // 修改时间: 2025-01-26
     // 非商家: { role: 'student', email, username, password, verification_code }
     // 商家: { role: 'merchant', username, password, invite_code }
-    const { role, email, username, password, verification_code, invite_code } = req.body;
+    const { role, username, password, verification_code, invite_code } = req.body;
+    const email = req.body.email ? campusEmail(req.body.email) : req.body.email;
 
     // 2. 验证角色
     // 修改时间: 2025-01-26
@@ -292,45 +355,14 @@ router.post('/register', async (req, res) => {
           message: '请输入邮箱验证码'
         });
       }
-      const rows = await query(
-        `SELECT id, code_hash, expires_at, used_at
-         FROM email_verification_codes
-         WHERE email = ? AND scene = 'register'
-         ORDER BY created_at DESC
-         LIMIT 1`,
-        [email]
-      );
-      if (!rows || rows.length === 0) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码不存在或已过期'
-        });
-      }
-      const latest = rows[0];
-      if (latest.used_at) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码已被使用，请重新获取'
-        });
-      }
-      if (new Date(latest.expires_at).getTime() <= Date.now()) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码已过期，请重新获取'
-        });
-      }
-      const ok = await bcrypt.compare(String(verification_code), latest.code_hash);
-      if (!ok) {
-        return res.status(400).json({
-          status: -1,
-          message: '验证码错误'
-        });
-      }
+      const latest = await checkRegisterCode(email, verification_code);
+      if (latest.code) return fail(res, latest.code, latest.message);
 
       // 3.4 验证密码强度
       if (password.length < 6) {
         return res.status(400).json({
           status: -1,
+          code: 'PASSWORD_SHORT',
           message: '密码长度至少为6个字符'
         });
       }
@@ -345,6 +377,7 @@ router.post('/register', async (req, res) => {
       if (existingEmail.length > 0) {
         return res.status(400).json({
           status: -1,
+          code: 'EMAIL_TAKEN',
           message: '该邮箱已被注册'
         });
       }
@@ -359,6 +392,7 @@ router.post('/register', async (req, res) => {
       if (existingUsername.length > 0) {
         return res.status(400).json({
           status: -1,
+          code: 'USERNAME_TAKEN',
           message: '该用户名已被使用'
         });
       }
@@ -368,10 +402,10 @@ router.post('/register', async (req, res) => {
 
       // 3.8 保存用户信息到数据库（非商家）
       // 修改时间: 2025-01-26
-      const result = await query(
-        'INSERT INTO users (username, email, password_hash, role, email_verified) VALUES (?, ?, ?, ?, ?)',
-        [username, email, password_hash, 'student', 1]
-      );
+      const { dormId, result } = await withDormId((id) => query(
+        'INSERT INTO users (username, email, dorm_id, password_hash, role, email_verified) VALUES (?, ?, ?, ?, ?, ?)',
+        [username, email, id, password_hash, 'student', 1]
+      ));
 
       // 3.8.1 标记验证码已使用
       await query('UPDATE email_verification_codes SET used_at = NOW() WHERE id = ?', [latest.id]);
@@ -383,7 +417,7 @@ router.post('/register', async (req, res) => {
           email: email,
           role: 'student'
         },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: JWT_EXPIRES_IN }
       );
 
@@ -394,6 +428,7 @@ router.post('/register', async (req, res) => {
         token: token,
         data: {
           id: result.insertId,
+          dorm_id: dormId,
           username: username,
           email: email,
           role: 'student'
@@ -415,7 +450,13 @@ router.post('/register', async (req, res) => {
 
       //========= 3.2 验证邀请码===========
       // 修改时间: 2025-01-26
-      if (invite_code !== MERCHANT_INVITE_CODE) {
+      if (!process.env.MERCHANT_INVITE_CODE) {
+        return res.status(503).json({
+          status: -1,
+          message: '商家注册暂未开放'
+        });
+      }
+      if (!merchantInviteMatches(invite_code)) {
         return res.status(400).json({
           status: -1,
           message: '邀请码错误'
@@ -449,10 +490,10 @@ router.post('/register', async (req, res) => {
 
       // 3.6 保存用户信息到数据库（商家）
       // 修改时间: 2025-01-26
-      const result = await query(
-        'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)',
-        [username, password_hash, 'merchant']
-      );
+      const { dormId, result } = await withDormId((id) => query(
+        'INSERT INTO users (username, dorm_id, password_hash, role) VALUES (?, ?, ?, ?)',
+        [username, id, password_hash, 'merchant']
+      ));
 
       //========= 3.7 生成 JWT 令牌==============
       const token = jwt.sign(
@@ -461,7 +502,7 @@ router.post('/register', async (req, res) => {
           username: username,
           role: 'merchant'
         },
-        JWT_SECRET,
+        getJwtSecret(),
         { expiresIn: JWT_EXPIRES_IN }
       );
 
@@ -472,6 +513,7 @@ router.post('/register', async (req, res) => {
         token: token,
         data: {
           id: result.insertId,
+          dorm_id: dormId,
           username: username,
           role: 'merchant'
         }
@@ -532,18 +574,7 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    let users;
-    if (hasEmail) {
-      users = await query(
-        'SELECT id, student_id, username, email, password_hash, role, status FROM users WHERE email = ?',
-        [String(email).trim()]
-      );
-    } else {
-      users = await query(
-        'SELECT id, student_id, username, email, password_hash, role, status FROM users WHERE username = ?',
-        [String(username).trim()]
-      );
-    }
+    const users = await findLoginUser(hasEmail, hasEmail ? email : username);
 
     if (!users || users.length === 0) {
       return res.status(401).json({
@@ -566,6 +597,16 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    // 冷静期内：密码对了也不发令牌，让用户选择是否撤销注销
+    if (user.deletion_scheduled_at) {
+      return res.status(403).json({
+        status: -1,
+        code: 'ACCOUNT_PENDING_DELETION',
+        message: '账号正在等待注销，可以恢复账号后登录。 / This account is scheduled for deletion. Restore it to sign in.',
+        data: { scheduled_at: user.deletion_scheduled_at }
+      });
+    }
+
     // 6. 生成 JWT 令牌
     const token = jwt.sign(
       {
@@ -575,7 +616,7 @@ router.post('/login', async (req, res) => {
         email: user.email,
         role: user.role
       },
-      JWT_SECRET,
+      getJwtSecret(),
       { expiresIn: JWT_EXPIRES_IN }
     );
 
@@ -609,6 +650,7 @@ router.post('/login', async (req, res) => {
       token: token,
       data: {
         id: user.id,
+        dorm_id: user.dorm_id,
         student_id: user.student_id,
         username: user.username,
         email: user.email,
@@ -627,5 +669,42 @@ router.post('/login', async (req, res) => {
 });
 
 // 导出路由对象
+/** 按邮箱或用户名取登录用户；086 迁移未执行时退回不带注销字段的查询。 */
+async function findLoginUser(byEmail, identifier) {
+  const columns = 'id, dorm_id, student_id, username, email, password_hash, role, status';
+  const where = byEmail ? 'email = ?' : 'username = ?';
+  const params = [String(identifier).trim()];
+  try {
+    return await query(`SELECT ${columns}, deletion_scheduled_at FROM users WHERE ${where}`, params);
+  } catch (error) {
+    if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
+    return query(`SELECT ${columns} FROM users WHERE ${where}`, params);
+  }
+}
+
+// 撤销注销：冷静期内没有可用令牌，用账号 + 密码验明身份（限流随 /api/auth）
+router.post('/restore-account', async (req, res) => {
+  try {
+    const { email, username, password } = req.body || {};
+    const hasEmail = typeof email === 'string' && email.trim() !== '';
+    const identifier = hasEmail ? email : username;
+    if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string' || !password) {
+      return res.status(400).json({ status: -1, message: '请输入账号和密码' });
+    }
+    const users = await findLoginUser(hasEmail, identifier);
+    const user = users?.[0];
+    if (!user || user.status === 'deactivated' || !(await bcrypt.compare(password, user.password_hash))) {
+      return res.status(401).json({ status: -1, message: '账号或密码不正确' });
+    }
+    if (!(await accountDeletion.restoreAccount(user.id))) {
+      return res.status(409).json({ status: -1, code: 'NOT_PENDING_DELETION', message: '该账号没有待执行的注销' });
+    }
+    res.json({ status: 0, message: '账号已恢复，请登录' });
+  } catch (e) {
+    console.error('恢复账号错误:', e);
+    res.status(500).json({ status: -1, message: '服务器错误，请稍后重试' });
+  }
+});
+
 module.exports = router;
 

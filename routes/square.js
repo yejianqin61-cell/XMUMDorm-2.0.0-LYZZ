@@ -4,12 +4,17 @@
  * ============================================
  */
 const express = require('express');
+const { getJwtSecret } = require('../utils/jwtSecret');
 const router = express.Router();
 const path = require('path');
 const jwt = require('jsonwebtoken');
-const { query } = require('../database');
-const { checkSanction } = require('../middleware/checkSanction');
+const { query, pool } = require('../database');
+const { createCampusInteractions, replyInteractionError } = require('../services/campusInteractions');
+const { campusLikeStats } = require('../services/campusLikeStats');
+const { checkSanction, checkCampusSanction } = require('../middleware/checkSanction');
+const { rejectLegacyCampusImages } = require('../scripts/stage2-local/http-boundary.cjs');
 const sensitiveWordFilter = require('../middleware/sensitiveWordFilter');
+const { requireCurrentTerms } = require('../services/termsAcceptance');
 const { createNotification } = require('../services/notificationService');
 const authenticateToken = require('../middleware/auth');
 const { bannerImageUpload, postImagesUpload } = require('../middleware/upload');
@@ -24,6 +29,7 @@ const { attachExp } = require('../utils/expResponse');
 const { isPostContentEligible, isCommentEligible } = require('../utils/expEligibility');
 const { validateAdvertisementTarget } = require('../services/advertisementTarget');
 const { getSquareHomeSummary } = require('../services/squareHomeService');
+const userBlocks = require('../services/userBlocks');
 const {
   getSquarePersonalizedSummary,
   getSquareRecommendations,
@@ -45,7 +51,7 @@ function parseOptionalUser(req) {
   const token = authHeader && authHeader.split(' ')[1];
   if (!token) return null;
   try {
-    return jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key-change-in-production');
+    return jwt.verify(token, getJwtSecret());
   } catch (_) {
     return null;
   }
@@ -60,6 +66,8 @@ function mapCommentAuthor(r) {
     avatar: assetUrl(r.avatar),
   };
 }
+
+const campusInteractions = createCampusInteractions({ pool, cleanText, mapAuthor: mapCommentAuthor });
 
 function nestCommentRows(rows) {
   const top = (rows || []).filter((r) => r.parent_id == null);
@@ -235,9 +243,11 @@ router.get('/trending/:id/posts', async (req, res) => {
     const pageSize = Math.min(20, Math.max(1, parseInt(req.query.pageSize, 10) || 10));
     const offset = (page - 1) * pageSize;
 
+    const viewerId = userBlocks.viewerIdFrom(req);
+    const excluded = userBlocks.excludeSql('user_id', await userBlocks.blockedIds(viewerId));
     const countRows = await query(
-      'SELECT COUNT(*) AS total FROM trending_posts WHERE topic_id = ? AND deleted_at IS NULL AND hidden_by_admin = 0',
-      [topicId]
+      `SELECT COUNT(*) AS total FROM trending_posts WHERE topic_id = ? AND deleted_at IS NULL AND hidden_by_admin = 0${excluded.sql}`,
+      [topicId, ...excluded.params]
     );
     const total = (countRows && countRows[0]) ? countRows[0].total : 0;
 
@@ -246,22 +256,23 @@ router.get('/trending/:id/posts', async (req, res) => {
               u.id AS user_id, u.username, u.nickname, u.avatar
        FROM trending_posts p
        JOIN users u ON p.user_id = u.id
-       WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.hidden_by_admin = 0
+       WHERE p.topic_id = ? AND p.deleted_at IS NULL AND p.hidden_by_admin = 0${excluded.sql.replace(/user_id/g, 'p.user_id')}
        ORDER BY p.created_at DESC
        LIMIT ${pageSize} OFFSET ${offset}`,
-      [topicId]
+      [topicId, ...excluded.params]
     );
 
     // 批量获取图片、点赞数、评论数
     const postIds = (rows || []).map((r) => r.id);
-    const [imageRows, likeRows, commentRows] = await Promise.all(
+    const [imageRows, likeRows, commentRows, likedRows] = await Promise.all(
       postIds.length > 0
         ? [
             query(`SELECT post_id, file_path, sort_order FROM trending_post_images WHERE post_id IN (${postIds.join(',')}) ORDER BY sort_order ASC`),
             query(`SELECT post_id, COUNT(*) AS cnt FROM trending_post_likes WHERE post_id IN (${postIds.join(',')}) GROUP BY post_id`),
             query(`SELECT post_id, COUNT(*) AS cnt FROM trending_post_comments WHERE post_id IN (${postIds.join(',')}) AND deleted_at IS NULL GROUP BY post_id`),
+            viewerId ? query(`SELECT post_id FROM trending_post_likes WHERE user_id = ? AND post_id IN (${postIds.join(',')})`, [viewerId]) : [],
           ]
-        : [[], [], []]
+        : [[], [], [], []]
     );
 
     const imagesMap = {};
@@ -273,9 +284,11 @@ router.get('/trending/:id/posts', async (req, res) => {
     for (const l of likeRows || []) likesMap[l.post_id] = l.cnt;
     const commentsMap = {};
     for (const c of commentRows || []) commentsMap[c.post_id] = c.cnt;
+    const likedIds = new Set((likedRows || []).map((r) => Number(r.post_id)));
 
     const list = (rows || []).map((r) => ({
       id: r.id,
+      user_liked: likedIds.has(Number(r.id)),
       content: r.content,
       created_at: r.created_at,
       images: imagesMap[r.id] || [],
@@ -296,12 +309,12 @@ router.get('/trending/:id/posts', async (req, res) => {
 });
 
 // ---------- 发帖到热搜（支持图片） ----------
-router.post('/trending/:id/posts', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/trending/:id/posts', authenticateToken, requireCurrentTerms, checkSanction, (req, res, next) => {
   postImagesUpload(req, res, (err) => {
     if (err) return res.status(400).json({ status: -1, message: err.message || '图片上传失败' });
     next();
   });
-}, async (req, res) => {
+}, sensitiveWordFilter, async (req, res) => {
   try {
     const topicId = parseInt(req.params.id, 10);
     const content = cleanText(req.body.content);
@@ -351,11 +364,14 @@ router.get('/trending/posts/:id', async (req, res) => {
               u.id AS user_id, u.username, u.nickname, u.avatar
        FROM trending_posts p
        JOIN users u ON p.user_id = u.id
-       WHERE p.id = ? AND p.deleted_at IS NULL`,
+       WHERE p.id = ? AND p.deleted_at IS NULL AND p.hidden_by_admin = 0`,
       [postId]
     );
     if (!rows || rows.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
     const r = rows[0];
+    if ((await userBlocks.blockedIds(viewerUid)).includes(Number(r.user_id))) {
+      return res.status(200).json({ status: -1, message: '帖子不存在' });
+    }
 
     const [imgRows, likeRows, commentRows, userLikedRows] = await Promise.all([
       query('SELECT file_path, sort_order FROM trending_post_images WHERE post_id = ? ORDER BY sort_order ASC', [postId]),
@@ -406,7 +422,7 @@ router.get('/trending/posts/:id/comments', async (req, res) => {
       [postId]
     );
     const list = nestCommentRows(rows || []);
-    res.status(200).json({ status: 0, message: '获取成功', data: list });
+    res.status(200).json({ status: 0, message: '获取成功', data: userBlocks.filterComments(list, await userBlocks.blockedIds(userBlocks.viewerIdFrom(req))) });
   } catch (e) {
     console.error('热搜帖评论列表错误:', e);
     res.status(500).json({ status: -1, message: '服务器错误' });
@@ -422,7 +438,7 @@ router.post('/trending/posts/:id/comments', authenticateToken, checkSanction, se
     if (!content) return res.status(200).json({ status: -1, message: '内容不能为空' });
 
     // 校验帖子存在
-    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL AND hidden_by_admin = 0', [postId]);
     if (!posts || posts.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
 
     // 如果是回复，校验父评论存在且属于同一帖子
@@ -432,6 +448,12 @@ router.post('/trending/posts/:id/comments', authenticateToken, checkSanction, se
     }
 
     const [postRow] = await query('SELECT user_id FROM trending_posts WHERE id = ?', [postId]);
+
+    if (await userBlocks.hasBlocked(postRow?.user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
+    if (parentId) {
+      const [parent] = (await query('SELECT user_id FROM trending_post_comments WHERE id = ?', [parentId])) || [];
+      if (await userBlocks.hasBlocked(parent?.user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
+    }
 
     const result = await query(
       'INSERT INTO trending_post_comments (post_id, user_id, parent_id, content) VALUES (?, ?, ?, ?)',
@@ -464,7 +486,7 @@ router.post('/trending/posts/:id/comments', authenticateToken, checkSanction, se
 router.post('/trending/posts/:id/like', authenticateToken, async (req, res) => {
   try {
     const postId = parseInt(req.params.id, 10);
-    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL', [postId]);
+    const posts = await query('SELECT id FROM trending_posts WHERE id = ? AND deleted_at IS NULL AND hidden_by_admin = 0', [postId]);
     if (!posts || posts.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
 
     const [postAuthor] = await query('SELECT user_id FROM trending_posts WHERE id = ?', [postId]);
@@ -573,6 +595,12 @@ router.delete('/trending/:id', authenticateToken, async (req, res) => {
 // ============================================
 
 // ---------- 校园动态列表 ----------
+// Shared visibility boundary for campus detail, comments/replies and likes.
+// Legacy anonymous reads remain supported; new news requires a valid login.
+const { createVisibilityGate, handleError: campusNewsError } = require('./campusNews');
+router.use('/campus-posts/:id', createVisibilityGate({ query, authenticate: authenticateToken }));
+router.use('/campus-posts/:id', campusNewsError);
+
 router.get('/campus-feed', async (req, res) => {
   try {
     const tab = req.query.tab === 'college' ? 'college' : 'school';
@@ -585,12 +613,13 @@ router.get('/campus-feed', async (req, res) => {
       ? "AND o.type IN ('College', 'Major')"
       : "AND o.type IN ('SchoolDepartment', 'Official')";
 
+    const excluded = userBlocks.excludeSql('cp.author_user_id', await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
     const countRows = await query(
       `SELECT COUNT(*) AS total
        FROM campus_posts cp
        JOIN organizations o ON cp.organization_id = o.id
-       WHERE cp.feed_tab = ? AND cp.deleted_at IS NULL AND cp.hidden_by_admin = 0 ${orgTypeCondition}`,
-      [tab]
+       WHERE cp.source_kind = 'legacy' AND cp.lifecycle_status = 'published' AND cp.feed_tab = ? AND cp.deleted_at IS NULL AND cp.hidden_by_admin = 0 ${orgTypeCondition}${excluded.sql}`,
+      [tab, ...excluded.params]
     );
     const total = (countRows && countRows[0]) ? countRows[0].total : 0;
 
@@ -601,10 +630,10 @@ router.get('/campus-feed', async (req, res) => {
        FROM campus_posts cp
        JOIN organizations o ON cp.organization_id = o.id
        JOIN users u ON cp.author_user_id = u.id
-       WHERE cp.feed_tab = ? AND cp.deleted_at IS NULL AND cp.hidden_by_admin = 0 ${orgTypeCondition}
+       WHERE cp.source_kind = 'legacy' AND cp.lifecycle_status = 'published' AND cp.feed_tab = ? AND cp.deleted_at IS NULL AND cp.hidden_by_admin = 0 ${orgTypeCondition}${excluded.sql}
        ORDER BY cp.created_at DESC
        LIMIT ${pageSize} OFFSET ${offset}`,
-      [tab]
+      [tab, ...excluded.params]
     );
     // 批量获取图片
     const postIds = (rows || []).map((r) => r.id);
@@ -644,14 +673,17 @@ router.get('/campus-feed', async (req, res) => {
 });
 
 // ---------- 发校园帖（组织身份，支持图片） ----------
-router.post('/campus-posts', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/campus-posts', authenticateToken, checkCampusSanction, (req, res, next) => {
   postImagesUpload(req, res, (err) => {
     if (err) return res.status(400).json({ status: -1, message: err.message || '图片上传失败' });
     next();
   });
-}, async (req, res) => {
+}, rejectLegacyCampusImages, sensitiveWordFilter.strict, async (req, res) => {
   try {
     const organizationId = parseInt(req.body.organization_id, 10);
+    if (Object.keys(req.body).some(key => !['organization_id','feed_tab','title','content'].includes(key))) {
+      return res.status(400).json({ status: -1, message: '旧组织发布入口不接受来源、生命周期或管理字段' });
+    }
     const feedTab = req.body.feed_tab === 'college' ? 'college' : 'school';
     const title = cleanText(req.body.title);
     const content = cleanText(req.body.content);
@@ -679,7 +711,7 @@ router.post('/campus-posts', authenticateToken, checkSanction, sensitiveWordFilt
     }
 
     const result = await query(
-      'INSERT INTO campus_posts (organization_id, author_user_id, feed_tab, title, content) VALUES (?, ?, ?, ?, ?)',
+      "INSERT INTO campus_posts (organization_id, author_user_id, feed_tab, title, content, source_kind, lifecycle_status) VALUES (?, ?, ?, ?, ?, 'legacy', 'published')",
       [organizationId, req.user.id, feedTab, title, content]
     );
     const postId = result.insertId;
@@ -705,26 +737,24 @@ router.get('/campus-posts/:id', async (req, res) => {
     const viewer = parseOptionalUser(req);
     const viewerUid = viewer && viewer.id != null ? parseInt(viewer.id, 10) : 0;
     const rows = await query(
-      `SELECT cp.id, cp.title, cp.content, cp.feed_tab, cp.created_at,
+      `SELECT cp.id, cp.title, cp.content, cp.feed_tab, cp.created_at, cp.source_kind, cp.category,
               o.id AS org_id, o.name AS org_name, o.type AS org_type, o.avatar AS org_avatar,
               u.id AS author_id, u.username, u.nickname, u.avatar AS author_avatar
        FROM campus_posts cp
-       JOIN organizations o ON cp.organization_id = o.id
+       LEFT JOIN organizations o ON cp.organization_id = o.id
        JOIN users u ON cp.author_user_id = u.id
-       WHERE cp.id = ? AND cp.deleted_at IS NULL`,
+       WHERE cp.id = ? AND cp.deleted_at IS NULL AND cp.hidden_by_admin = 0 AND cp.lifecycle_status = 'published'`,
       [id]
     );
     if (!rows || rows.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
     const r = rows[0];
+    if ((await userBlocks.blockedIds(viewerUid)).includes(Number(r.author_id))) return res.status(200).json({ status: -1, message: '帖子不存在' });
 
-    const [imgRows, likeRows, commentRows, userLikedRows] = await Promise.all([
-      query('SELECT file_path, sort_order FROM campus_post_images WHERE post_id = ? ORDER BY sort_order ASC', [id]),
-      query('SELECT COUNT(*) AS cnt FROM campus_post_likes WHERE post_id = ?', [id]),
-      query('SELECT COUNT(*) AS cnt FROM campus_post_comments WHERE post_id = ? AND deleted_at IS NULL', [id]),
-      viewerUid > 0
-        ? query('SELECT 1 AS v FROM campus_post_likes WHERE post_id = ? AND user_id = ? LIMIT 1', [id, viewerUid])
-        : Promise.resolve([]),
+    const [imgRows, interactionMap] = await Promise.all([
+      query('SELECT file_path, sort_order, 0 AS news_asset FROM campus_post_images WHERE post_id = ? UNION ALL SELECT a.object_key AS file_path, i.sort_order, 1 AS news_asset FROM campus_news_images i JOIN campus_news_assets a ON a.id=i.asset_id WHERE i.post_id=? ORDER BY sort_order ASC', [id, id]),
+      campusLikeStats(query, [id], viewerUid > 0 ? viewerUid : null),
     ]);
+    const interactions = interactionMap.get(String(id));
 
     res.status(200).json({
       status: 0, message: '获取成功',
@@ -733,11 +763,14 @@ router.get('/campus-posts/:id', async (req, res) => {
         title: r.title,
         content: r.content,
         feed_tab: r.feed_tab,
+        source_kind: r.source_kind,
+        category: r.category,
         created_at: r.created_at,
-        images: (imgRows || []).map((img) => ({ url: assetUrl(img.file_path), sort_order: img.sort_order })),
-        like_count: (likeRows && likeRows[0]) ? likeRows[0].cnt : 0,
-        comment_count: (commentRows && commentRows[0]) ? commentRows[0].cnt : 0,
-        user_liked: !!(userLikedRows && userLikedRows.length > 0),
+        images: (imgRows || []).map((img) => ({ url: img.news_asset ? require('../services/campusNews/assets').assetUrl(img.file_path, 'local', viewerUid) : assetUrl(img.file_path), sort_order: img.sort_order })),
+        like_count: interactions.like_count,
+        comment_count: interactions.comment_count,
+        user_liked: interactions.liked === true,
+        interactions,
         organization: { id: r.org_id, name: r.org_name, type: r.org_type, avatar: assetUrl(r.org_avatar) },
         author: {
           id: r.author_id,
@@ -757,130 +790,78 @@ router.get('/campus-posts/:id', async (req, res) => {
   }
 });
 
+// 校园帖评论是游标分页：过滤后某页可能偏少，但游标不受影响
+async function hideBlockedCampusComments(viewerId, data) {
+  const hidden = await userBlocks.blockedIds(viewerId);
+  if (!hidden.length || !data) return data;
+  if (Array.isArray(data)) return userBlocks.filterComments(data, hidden);
+  return Array.isArray(data.items) ? { ...data, items: userBlocks.filterComments(data.items, hidden) } : data;
+}
+
 // ---------- 校园帖评论列表 ----------
-router.get('/campus-posts/:id/comments', async (req, res) => {
+const optionalCampusAuth = (req,res,next) => req.headers.authorization ? authenticateToken(req,res,next) : next();
+router.get('/campus-posts/:id/comments', optionalCampusAuth, async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
-    const postId = parseInt(req.params.id, 10);
-    const rows = await query(
-      `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at,
-              u.username, u.nickname, u.avatar
-       FROM campus_post_comments c
-       LEFT JOIN users u ON c.user_id = u.id
-       WHERE c.post_id = ? AND c.deleted_at IS NULL
-       ORDER BY c.created_at ASC`,
-      [postId]
-    );
-    res.status(200).json({ status: 0, message: '获取成功', data: nestCommentRows(rows || []) });
-  } catch (e) {
-    if (e.code === 'ER_NO_SUCH_TABLE') {
-      return res.status(200).json({ status: 0, message: '获取成功', data: [] });
-    }
-    console.error('校园帖评论列表错误:', e);
-    res.status(500).json({ status: -1, message: '服务器错误' });
-  }
+    const data = await campusInteractions.comments(req.user?.id,req.params.id,{ threads:req.query.view==='threads',limit:req.query.limit,cursor:req.query.cursor });
+    res.json({status:0,data:await hideBlockedCampusComments(req.user?.id,data)});
+  } catch (error) { replyInteractionError(error,res); }
+});
+router.get('/campus-posts/:id/comments/:rootId/replies',optionalCampusAuth,async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  try { res.json({status:0,data:await hideBlockedCampusComments(req.user?.id,await campusInteractions.comments(req.user?.id,req.params.id,{threads:true,rootId:req.params.rootId,limit:req.query.limit,cursor:req.query.cursor}))}); }
+  catch(error){replyInteractionError(error,res);}
+});
+router.delete('/campus-posts/:id/comments/:commentId',authenticateToken,async(req,res)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  try { res.json({status:0,data:await campusInteractions.deleteComment(req.user.id,req.params.id,req.params.commentId,req.body)}); }
+  catch(error){replyInteractionError(error,res);}
 });
 
-// ---------- 发表校园帖评论 ----------
-router.post('/campus-posts/:id/comments', authenticateToken, checkSanction, sensitiveWordFilter, async (req, res) => {
+// ---------- Existing campus writes: same-connection permission/visibility transaction ----------
+router.post('/campus-posts/:id/comments', authenticateToken, checkCampusSanction, sensitiveWordFilter.strict, async (req, res) => {
   try {
-    const postId = parseInt(req.params.id, 10);
-    const content = cleanText(req.body.content);
-    const parentId = req.body.parent_id ? parseInt(req.body.parent_id, 10) : null;
-    if (!content) return res.status(200).json({ status: -1, message: '内容不能为空' });
-
-    const posts = await query('SELECT id FROM campus_posts WHERE id = ? AND deleted_at IS NULL', [postId]);
-    if (!posts || posts.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
-
-    if (parentId) {
-      const parents = await query(
-        'SELECT id, parent_id FROM campus_post_comments WHERE id = ? AND post_id = ? AND deleted_at IS NULL',
-        [parentId, postId]
-      );
-      if (!parents || parents.length === 0) return res.status(200).json({ status: -1, message: '父评论不存在' });
-      if (parents[0].parent_id != null) {
-        return res.status(200).json({ status: -1, message: '仅支持二级评论' });
-      }
-    }
-
-    const result = await query(
-      'INSERT INTO campus_post_comments (post_id, user_id, parent_id, content) VALUES (?, ?, ?, ?)',
-      [postId, req.user.id, parentId, content]
-    );
-    const rows = await query(
-      `SELECT c.id, c.post_id, c.user_id, c.parent_id, c.content, c.created_at,
-              u.username, u.nickname, u.avatar
-       FROM campus_post_comments c
-       LEFT JOIN users u ON c.user_id = u.id
-       WHERE c.id = ?`,
-      [result.insertId]
-    );
-    const row = rows && rows[0];
-    const data = row
-      ? {
-          id: row.id,
-          post_id: row.post_id,
-          user_id: row.user_id,
-          parent_id: row.parent_id,
-          content: row.content,
-          created_at: row.created_at,
-          author: mapCommentAuthor(row),
-        }
-      : { id: result.insertId, content };
-
-    // 通知帖主
-    const [cpAuthor] = await query('SELECT author_user_id FROM campus_posts WHERE id = ?', [postId]);
-    if (cpAuthor && cpAuthor.author_user_id && cpAuthor.author_user_id !== req.user.id) {
-      createNotification({ userId: cpAuthor.author_user_id, type: 'campus_comment', fromUserId: req.user.id, postId, commentId: result.insertId, extra: { content: content.slice(0, 80) } }).catch(() => {});
-    }
-
+    res.setHeader('Cache-Control','private, no-store');
+    if (!req.headers['idempotency-key']) { res.setHeader('X-API-Deprecated','true');res.setHeader('X-API-Retry-Safe','false'); }
+    const [post] = (await query('SELECT author_user_id FROM campus_posts WHERE id = ?', [req.params.id])) || [];
+    if (await userBlocks.hasBlocked(post?.author_user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
+    const data = await campusInteractions.comment(req.user.id, req.params.id, req.body, req.headers['idempotency-key']);
     res.status(200).json({ status: 0, message: '评论成功', data });
-  } catch (e) {
-    if (e.code === 'ER_NO_SUCH_TABLE') {
-      return res.status(503).json({ status: -1, message: '请先执行数据库迁移 054 Run migration 054' });
-    }
-    console.error('校园帖评论错误:', e);
-    res.status(500).json({ status: -1, message: '服务器错误' });
+  } catch (error) {
+    replyInteractionError(error, res);
   }
 });
 
-// ---------- 校园帖点赞/取消点赞 ----------
-router.post('/campus-posts/:id/like', authenticateToken, async (req, res) => {
+// Explicit state/count reads and idempotent writes. Legacy toggle stays separate below.
+router.get('/campus-posts/:id/interactions', (req, res, next) => req.headers.authorization ? authenticateToken(req, res, next) : next(), async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   try {
-    const postId = parseInt(req.params.id, 10);
-    const posts = await query('SELECT id FROM campus_posts WHERE id = ? AND deleted_at IS NULL', [postId]);
-    if (!posts || posts.length === 0) return res.status(200).json({ status: -1, message: '帖子不存在' });
-
-    const existing = await query(
-      'SELECT 1 FROM campus_post_likes WHERE post_id = ? AND user_id = ?',
-      [postId, req.user.id]
-    );
-    let liked;
-    if (existing && existing.length > 0) {
-      await query('DELETE FROM campus_post_likes WHERE post_id = ? AND user_id = ?', [postId, req.user.id]);
-      liked = false;
-    } else {
-      await query('INSERT INTO campus_post_likes (post_id, user_id) VALUES (?, ?)', [postId, req.user.id]);
-      liked = true;
-    }
-    // 通知帖主
-    if (liked) {
-      const [authorRow] = await query('SELECT author_user_id FROM campus_posts WHERE id = ?', [postId]);
-      if (authorRow && authorRow.author_user_id && authorRow.author_user_id !== req.user.id) {
-        createNotification({ userId: authorRow.author_user_id, type: 'campus_like', fromUserId: req.user.id, postId }).catch(() => {});
-      }
-    }
-    const [cntRow] = await query('SELECT COUNT(*) AS cnt FROM campus_post_likes WHERE post_id = ?', [postId]);
-    res.status(200).json({
-      status: 0,
-      message: liked ? '点赞成功' : '已取消点赞',
-      data: { liked, like_count: (cntRow && cntRow.cnt) || 0 },
-    });
-  } catch (e) {
-    if (e.code === 'ER_NO_SUCH_TABLE') {
-      return res.status(503).json({ status: -1, message: '请先执行数据库迁移 054 Run migration 054' });
-    }
-    console.error('校园帖点赞错误:', e);
-    res.status(500).json({ status: -1, message: '服务器错误' });
+    res.json({ status: 0, data: await campusInteractions.interactions(req.user?.id, req.params.id) });
+  } catch (error) { replyInteractionError(error, res); }
+});
+for (const [method, desired] of [['put', true], ['delete', false]]) {
+  router[method]('/campus-posts/:id/like', authenticateToken, async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+      if (req.body && Object.keys(req.body).length) return res.status(400).json({ status: -1, message: '显式点赞接口不接受状态覆盖字段' });
+      const data = await campusInteractions.setLike(req.user.id, req.params.id, desired);
+      res.json({ status: 0, data });
+    } catch (error) { replyInteractionError(error, res); }
+  });
+}
+router.post('/campus-posts/:id/like', authenticateToken, async (req, res) => {
+  res.setHeader('X-API-Deprecated', 'true');
+  res.setHeader('X-API-Retry-Safe', 'false');
+  try {
+    // No receipt table has been approved. Never silently execute a keyed toggle twice.
+    const keys = Object.keys(req.body || {});
+    if (!keys.length && req.headers['idempotency-key']) return res.status(503).json({ status: -1, code: 'CAMPUS_TOGGLE_RECEIPTS_UNAVAILABLE', message: '旧带标识切换接口尚未接入，请改用 PUT/DELETE' });
+    if (keys.length && (keys.length !== 1 || keys[0] !== 'liked' || typeof req.body.liked !== 'boolean')) return res.status(400).json({ status: -1, message: '点赞参数无效' });
+    const data = keys.length ? await campusInteractions.setLike(req.user.id, req.params.id, req.body.liked)
+      : await campusInteractions.toggleLike(req.user.id, req.params.id, true);
+    res.status(200).json({ status: 0, message: data.liked ? '点赞成功' : '已取消点赞', data });
+  } catch (error) {
+    replyInteractionError(error, res);
   }
 });
 

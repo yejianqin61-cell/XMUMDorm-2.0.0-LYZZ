@@ -27,6 +27,7 @@ import type { ColorToken, DarkColorTokenName } from '@/design-system/tokens';
 import {
   LABEL_MAX_FONT_SCALE,
   numericVariant,
+  FONT_FAMILY,
   resolveFontMetrics,
   resolveFontWeight,
   type TextEmphasis,
@@ -47,6 +48,8 @@ export type TextProps = {
    * （容器高度固定），其余角色**不设上限**（长文应当能无限放大）。
    */
   maxFontSizeMultiplier?: number;
+  /** 窄列里的长英文单词断开时带连字符（课表格子） */
+  hyphenate?: boolean;
   children?: React.ReactNode;
   style?: StyleProp<TextStyle>;
   testID?: string;
@@ -54,6 +57,14 @@ export type TextProps = {
   accessibilityRole?: RNTextProps['accessibilityRole'];
   /** 内容变化时的读屏播报级别（计数器 / 位置指示这类会变的文字） */
   accessibilityLiveRegion?: RNTextProps['accessibilityLiveRegion'];
+  /**
+   * 原生排版结果（行数 / 每行宽高）。
+   *
+   * 给自由帖的文字海报用：模板是否能安全容纳正文**不能靠字符数猜**，
+   * 必须在真实排版后按行数复核（阶段 2 §8.4）。这是 `Text` 向外暴露的
+   * **只读测量通道**，⛔ 不用它改字号或截断（那会绕开字阶令牌）。
+   */
+  onTextLayout?: RNTextProps['onTextLayout'];
 };
 
 export function Text({
@@ -63,11 +74,13 @@ export function Text({
   align,
   numberOfLines,
   maxFontSizeMultiplier,
+  hyphenate = false,
   children,
   style,
   testID,
   accessibilityRole = 'text',
   accessibilityLiveRegion,
+  onTextLayout,
 }: TextProps): React.ReactElement {
   const theme = useTheme();
   const token: ColorToken | undefined = theme.color[colorToken];
@@ -91,10 +104,13 @@ export function Text({
       // 2.5-7：显式开启（RN 默认就是 true，写出来是为了"这是我们的决定"）
       allowFontScaling
       maxFontSizeMultiplier={scaleCap}
+      onTextLayout={onTextLayout}
+      {...(hyphenate ? { android_hyphenationFrequency: 'full' as const } : null)}
       style={[
         {
           color: token?.value,
           // 2.5-②：字号**不在这里写数字**，取的是生成期分端生成的 M3 数值
+          fontFamily: FONT_FAMILY,
           fontSize: metrics.size,
           lineHeight: metrics.lineHeight,
           letterSpacing: metrics.tracking,

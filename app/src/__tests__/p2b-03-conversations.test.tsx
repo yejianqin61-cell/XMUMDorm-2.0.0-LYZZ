@@ -5,7 +5,7 @@
  *   S-4 纯规则：行规范化（形状不对丢掉、空字段兜底）、去重、未读判定；
  *   S-1 页面：空态 / 错误态各自的形态，点一行进 M-12。
  *
- * 依据：`docs/app/task/phase-2/P2B-03-M11会话列表页.md`。
+ * 依据：`docs/archive/app/task/phase-2/P2B-03-M11会话列表页.md`。
  */
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';
@@ -35,6 +35,8 @@ jest.mock('expo-router', () => {
       },
       canGoBack: () => true,
     }),
+    // 阶段D-01 起会话列表在**聚焦**时重取（读完后回来行上未读要跟着变）；测试里等价为挂载时一次
+    useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
   };
 });
 jest.mock('../../../shared/api/marketplace', () => ({ listMyChatThreads: jest.fn() }));
@@ -112,6 +114,25 @@ describe('P2B-03 M-11 会话列表页', () => {
       expect(merged.find((row) => row.thread_id === 11)?.last_content).toBe('新');
       expect(merged.map((row) => row.thread_id)).toEqual([12, 11]);
     });
+
+    it('按最后消息时间排序，同一时间再按 thread_id 排序', () => {
+      const merged = mergeThreadRows(
+        [],
+        [
+          { ...ROW, thread_id: 20, last_message_at: '2026-10-29 10:00:00' },
+          { ...ROW, thread_id: 21, last_message_at: '2026-10-29 10:01:00' },
+        ]
+      );
+      expect(merged.map((row) => row.thread_id)).toEqual([21, 20]);
+    });
+
+    it('空时间不会被猜成最新时间', () => {
+      const merged = mergeThreadRows([], [
+        { ...ROW, thread_id: 30, last_message_at: null },
+        { ...ROW, thread_id: 31, last_message_at: '2026-10-29 10:00:00' },
+      ]);
+      expect(merged.map((row) => row.thread_id)).toEqual([31, 30]);
+    });
   });
 
   describe('TC-P2B-03-4A · 空态与错误态是两件事', () => {
@@ -123,6 +144,18 @@ describe('P2B-03 M-11 会话列表页', () => {
         expect(view.getByText(zh['mailbox.conversations.empty.title'])).toBeTruthy()
       );
       expect(view.queryByText(zh['error.unknown.perceive'])).toBeNull();
+    });
+
+    it('空态动作落到二手列表（文案是「去看二手」，⛔ 不再跳食堂）', async () => {
+      api.listMyChatThreads.mockResolvedValue({ list: [] });
+      const view = await renderApp(<ConversationsScreen />);
+
+      await waitFor(() =>
+        expect(view.getByText(zh['mailbox.conversations.empty.title'])).toBeTruthy()
+      );
+      fireEvent.press(view.getByText(zh['mailbox.conversations.empty.action']));
+
+      expect(routerState.pushed).toEqual(['/market']);
     });
 
     it('接口报错 → 错误态（不是空态）', async () => {

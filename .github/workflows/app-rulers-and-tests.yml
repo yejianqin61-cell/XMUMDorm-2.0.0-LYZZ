@@ -136,7 +136,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          # ⚠️ 必须 ≥ 24.9（不能停在 22）：
+          #   2026-12-04 依赖漏洞清零那一轮把 `sanitize-html` 升到 2.18.2，它依赖的
+          #   `htmlparser2@12` / `domhandler` / `domutils` / `entities` / `dom-serializer` /
+          #   `domelementtype` **只发 ESM**。生产运行时 Node ≥ 22.12 的 `require(esm)` 能直接加载
+          #   （所以 `check:server-load` 是绿的），但 **Jest 的 `require(ESM)` 需要 Node ≥ 24.9**
+          #   的同步 vm module API —— 在 Node 22 上 `__tests__/routes` 下 18 个套件会直接
+          #   「无法启动」（`Must use import to load ES Module … requires Node v24.9+`）。
+          #   ⛔ 不要用「babel 把这些包转成 CJS」来绕：根 `test` 脚本带 `--experimental-vm-modules`，
+          #   那种情况下 Jest 会把它们当 ESM 加载，转成 CJS 反而报 `exports is not defined`。
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: package-lock.json
       - name: 安装依赖（npm ci，锁文件生效）

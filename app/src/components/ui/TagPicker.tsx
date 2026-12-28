@@ -13,6 +13,7 @@
 import * as React from 'react';
 import { TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { FONT_FAMILY } from '@/design-system/typography';
 import { useTheme } from '@/design-system/theme';
 import { Pressable } from './Pressable';
 import { Text } from './Text';
@@ -153,11 +154,12 @@ export function TagPicker({
           accessibilityLabel={hasError ? `${label}，${errorText}` : label}
           accessibilityState={{ disabled: disabled || atMax }}
           style={{
+            fontFamily: FONT_FAMILY,
             minHeight: theme.touchTarget,
             paddingHorizontal: theme.space('space_3'),
             borderRadius: theme.radius('radius_medium'),
             borderWidth: theme.borderWidth('border_width_hairline'),
-            borderColor: theme.color[hasError ? 'state-danger' : 'border-subtle'].value,
+            borderColor: theme.color[hasError ? 'state-danger' : 'border-input'].value,
             backgroundColor: theme.color['bg-sunken'].value,
             color: theme.color[disabled || atMax ? 'text-disabled' : 'text-primary'].value,
           }}

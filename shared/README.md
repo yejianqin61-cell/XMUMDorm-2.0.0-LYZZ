@@ -1,27 +1,22 @@
-# Shared Workspace
+# shared 层
 
-This directory contains logic shared by:
+Web（`frontend/`）与 App（`app/`）共用的逻辑。
 
-- `frontend/`
-- `frontend-app/`
+| 目录 | 内容 | 谁能用 |
+|---|---|---|
+| `api/` | 后端接口封装与 `request.js`；平台注入点 `platform.js` | Web、App |
+| `constants/` | 稳定的业务常量 | Web、App |
+| `utils/` | 纯函数工具 | Web、App |
+| `config/` | 配置 | Web、App |
+| `query/` | TanStack Query 的 key 与默认参数 | Web、App |
+| `components/` | `.jsx + .css` 组件 | **只给 Web**，App ⛔ 引用 |
 
-First-pass extraction is now in place for:
+## 规则
 
-- `api/`
-- `constants/`
-- `query/`
-- `utils/`
+- 保持与 UI 无关；⛔ 放页面、路由、布局代码。
+- App 只通过 `app/src/shared/api.ts` 注入 baseURL 与 token；业务模块直接 import `shared/api/<模块>`。
+- `request.js` 抛错时必须保留响应体（App 靠它区分 401 的两种情形）。
+- 改 `shared/` 等于同时改 Web 和 App：跑 `npm run verify -- --app`。
+- App 对齐 Web 新功能时，缺的接口先从 `frontend/` 抽到这里再用，⛔ 在 App 里另写一套请求。
 
-Current shared modules:
-
-- `shared/api/`: backend-facing API wrappers and request helpers
-- `shared/constants/`: stable business constants
-- `shared/query/`: TanStack Query keys and client defaults
-- `shared/utils/`: pure cross-platform helpers
-
-Rules:
-
-- Keep shared modules UI-agnostic whenever possible
-- Do not move page, route, or layout code here
-- Preserve Web and App behavioral parity for shared logic
-- Keep platform-specific helpers in each frontend until they are proven shareable
+详见 [08 工程与依赖约束 §4](../docs/design/08-工程与依赖约束.md)。

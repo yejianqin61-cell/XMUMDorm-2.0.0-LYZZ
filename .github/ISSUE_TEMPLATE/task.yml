@@ -1,0 +1,48 @@
+name: 功能 / 任务
+description: 一个 PR 能做完的一块工作。必须挂在某个 spec 下。
+title: "[App·P?] <模块>：<要做的事>"
+labels: [enhancement]
+body:
+  - type: input
+    id: spec
+    attributes:
+      label: 所属 spec
+      description: docs/specs/ 下的文件链接。还没有 spec 的，先写 spec（见 docs/specs/README.md）。
+    validations:
+      required: true
+  - type: input
+    id: prototype
+    attributes:
+      label: 原型屏 / 对齐项
+      description: 例如 PR-07、WP-02。原型没有覆盖的，写「待补原型」。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 要做什么
+      description: 用户能完成什么。写清楚做与不做。
+    validations:
+      required: true
+  - type: input
+    id: rules
+    attributes:
+      label: 约束（规则编号）
+      description: 例如 NV-07、IX-01、EN-12。不复述规则原文。
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收
+      description: 每条都能验证。至少包含「npm run verify -- --app 通过」与四态。
+      value: |
+        - [ ] 
+        - [ ] 加载 / 空 / 错误 / 无网 四态
+        - [ ] 模拟器截图与原型屏并排对照一致（设计 09 §1.1；原型未覆盖的先补线框）
+        - [ ] npm run verify -- --app 通过
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: "**领取**：先确认 yjq 在群里宣布的当前波次，只领当前波次及之前的 issue（见 docs/product/App-issue执行安排.md），禁止超前实现。在下面评论「我来」并把自己设为 assignee；**开始动手即加 `已开工` 标签**，开工评论写明当前波次和分支名。UI 类 issue 领取时附上 `devicectl doctor` 全绿的输出（没有模拟器不领）。3 个工作日没有进展视为释放，并去掉 `已开工`。"

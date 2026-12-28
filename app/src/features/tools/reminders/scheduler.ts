@@ -1,8 +1,11 @@
-export type ReminderDomain = 'class' | 'moodle';
-export type ReminderTime = { id: string; fireAt: number };
+export type ReminderDomain = 'class' | 'moodle' | 'todo';
+import type { ClassReminderTarget } from './plan';
+
+/** `labels` 只在每条文案不同时给（待办用自己的标题）；不给就用整个域的 */
+export type ReminderTime = { id: string; fireAt: number; target?: ClassReminderTarget; labels?: ReminderLabels };
 export type ReminderLabels = { title: string; body: string };
 export type ReminderDomainPlan = { plan: readonly ReminderTime[]; labels: ReminderLabels };
-export type OwnerReminderPlans = Record<ReminderDomain, ReminderDomainPlan>;
+export type OwnerReminderPlans = Record<'class' | 'moodle', ReminderDomainPlan> & { todo?: ReminderDomainPlan };
 
 export type NativeReminderRequest = {
   identifier: string;
@@ -28,7 +31,12 @@ export type ReminderScheduleResult = {
   deferred: number;
 };
 
-const DOMAINS: readonly ReminderDomain[] = ['class', 'moodle'];
+const DOMAINS: readonly ReminderDomain[] = ['class', 'moodle', 'todo'];
+/**
+ * 待办自己的名额：一学期的课会把共用的 50 个占满，待办挤不进去。
+ * iOS 每个 App 最多 64 条，50 + 14 刚好。
+ */
+export const TODO_CAPACITY = 14;
 const NAMESPACE = 'phase3-v1';
 const stale = (): ReminderScheduleResult => ({ status: 'stale', scheduled: [], deferred: 0 });
 
@@ -48,14 +56,15 @@ function isTagged(request: NativeReminderRequest, owner: string, domains: readon
     && domains.some((domain) => data.domain === domain);
 }
 
-type Candidate = { domain: ReminderDomain; id: string; time: number; labels: ReminderLabels };
+type Candidate = { domain: ReminderDomain; id: string; time: number; labels: ReminderLabels; target?: ClassReminderTarget };
 function candidatesFor(domain: ReminderDomain, input: ReminderDomainPlan): Candidate[] {
   const unique = new Map<string, Candidate>();
   for (const item of input.plan) {
     const time = item.fireAt;
     if (!item.id.trim() || !Number.isFinite(time)) continue;
     const prior = unique.get(item.id);
-    if (!prior || time < prior.time) unique.set(item.id, { domain, id: item.id, time, labels: { ...input.labels } });
+    if (!prior || time < prior.time) unique.set(item.id, { domain, id: item.id, time, labels: { ...(item.labels ?? input.labels) },
+      target: domain === 'class' && item.target ? { ...item.target } : undefined });
   }
   return [...unique.values()];
 }
@@ -129,7 +138,10 @@ export function createReminderScheduler(options: {
       // Foreign owners, other domains in a domain replacement, and untagged requests reserve capacity.
       const remaining = await port.getAllScheduledNotificationsAsync();
       if (!sameSession()) return stale();
-      const available = Math.max(0, capacity - remaining.length);
+      const isTodo = (request: NativeReminderRequest) => request.content.data?.dormReminder === NAMESPACE
+        && request.content.data.domain === 'todo';
+      const todosKept = remaining.filter(isTodo).length;
+      const slots = { todo: Math.max(0, TODO_CAPACITY - todosKept), shared: Math.max(0, capacity - (remaining.length - todosKept)) };
       const created: ScheduledReminder[] = [];
       const invalidCreated = () => created.filter((item) => !sameSession() || !sameVersion(item.domain));
       async function discardInvalid(): Promise<void> {
@@ -142,10 +154,12 @@ export function createReminderScheduler(options: {
           while (invalidCreated().length > 0) await discardInvalid();
           if (!sameSession()) return stale();
           if (!sameVersion(item.domain)) continue;
-          if (created.length >= available) break;
+          const pool = item.domain === 'todo' ? 'todo' : 'shared';
+          if (created.filter((other) => (other.domain === 'todo') === (pool === 'todo')).length >= slots[pool]) continue;
           if (item.time <= now().getTime()) continue;
           const notificationId = await port.scheduleNotificationAsync({
-            content: { ...item.labels, data: { dormReminder: NAMESPACE, owner, domain: item.domain } },
+            content: { ...item.labels, data: { dormReminder: NAMESPACE, owner, domain: item.domain,
+              ...(item.target ? { target: item.target } : {}) } },
             trigger: new Date(item.time),
           });
           created.push({ domain: item.domain, id: item.id, notificationId });
@@ -185,7 +199,7 @@ export function createReminderScheduler(options: {
     },
     clearDomain(owner: string, domain: ReminderDomain) { return clear(owner, [domain]); },
     reconcileOwner(owner: string, plans: OwnerReminderPlans) {
-      return replace(owner, DOMAINS, DOMAINS.flatMap((domain) => candidatesFor(domain, plans[domain])));
+      return replace(owner, DOMAINS, DOMAINS.flatMap((domain) => { const plan = plans[domain]; return plan ? candidatesFor(domain, plan) : []; }));
     },
     clearOwner(owner: string) { return clear(owner, DOMAINS); },
     /** Synchronously invalidate in-flight work before queueing precise old-owner cleanup. */

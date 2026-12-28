@@ -6,6 +6,7 @@
  */
 
 const express = require('express');
+const { getJwtSecret } = require('../utils/jwtSecret');
 const router = express.Router();
 const { query } = require('../database');
 const { checkSanction } = require('../middleware/checkSanction');
@@ -29,10 +30,12 @@ const { assetUrl } = require('../utils/assets');
 const { uploadBuffer } = require('../services/objectStorage');
 const { prepareImageUpload } = require('../services/imageProcessing');
 const { simpleCache } = require('../utils/simpleCache');
+const { parseOptionalUser } = require('../utils/parseOptionalUser');
 const { grantExp } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
 const { isQualityReview } = require('../utils/expEligibility');
 const { validateAdvertisementTarget } = require('../services/advertisementTarget');
+const userBlocks = require('../services/userBlocks');
 
 const RATING_ENUM = ['夯爆了', '顶级', '人上人', 'NPC', '拉完了'];
 
@@ -214,18 +217,8 @@ function isAdmin(req) {
 
 /** 可选登录：若有 Authorization 则解析出 req.user，否则 req.user 为 null */
 function optionalAuth(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-  if (!token) {
-    req.user = null;
-    return next();
-  }
-  const jwt = require('jsonwebtoken');
-  const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
-    req.user = err ? null : decoded;
-    next();
-  });
+  req.user = parseOptionalUser(req);
+  next();
 }
 
 /** 校验当前用户是否为某店铺的店主 */
@@ -1224,7 +1217,8 @@ router.get('/products/:productId', async (req, res) => {
       }
       if (c.image_path) commentById[c.id].images.push({ url: assetUrl(c.image_path), sort_order: c.image_sort });
     }
-    const comments = Object.values(commentById).map((c) => {
+    const hiddenAuthors = await userBlocks.blockedIds(userBlocks.viewerIdFrom(req));
+    const comments = userBlocks.filterComments(Object.values(commentById), hiddenAuthors).map((c) => {
       c.images.sort((a, b) => a.sort_order - b.sort_order);
       return c;
     });
@@ -1359,7 +1353,7 @@ router.delete('/products/:productId', authenticateToken, async (req, res) => {
 // ============================================
 // 商品评论
 // ============================================
-router.post('/products/:productId/comments', authenticateToken, checkSanction, sensitiveWordFilter, (req, res, next) => {
+router.post('/products/:productId/comments', authenticateToken, checkSanction, (req, res, next) => {
   commentImagesUpload(req, res, (err) => {
     if (err) {
       return res.status(400).json({
@@ -1369,7 +1363,7 @@ router.post('/products/:productId/comments', authenticateToken, checkSanction, s
     }
     next();
   });
-}, async (req, res) => {
+}, sensitiveWordFilter, async (req, res) => {
   try {
     const productId = parseInt(req.params.productId, 10);
     if (!productId) return res.status(400).json({ status: -1, message: '商品 ID 无效' });
@@ -1404,8 +1398,9 @@ router.post('/products/:productId/comments', authenticateToken, checkSanction, s
     }
 
     if (parentId) {
-      const parent = await query('SELECT id FROM product_comments WHERE id = ? AND product_id = ? AND parent_id IS NULL AND deleted_at IS NULL', [parentId, productId]);
+      const parent = await query('SELECT id, user_id FROM product_comments WHERE id = ? AND product_id = ? AND parent_id IS NULL AND deleted_at IS NULL', [parentId, productId]);
       if (!parent || parent.length === 0) {
+      if (await userBlocks.hasBlocked(parent[0].user_id, req.user.id)) return res.status(403).json(userBlocks.REJECTED);
         return res.status(400).json({ status: -1, message: '只能回复一级评论，且该评论必须存在' });
       }
     }
@@ -1580,7 +1575,8 @@ router.get('/products/:productId/comments', async (req, res) => {
       }
       if (c.image_path) commentById[c.id].images.push({ url: assetUrl(c.image_path), sort_order: c.image_sort });
     }
-    const list = Object.values(commentById).map((c) => {
+    const hiddenAuthors = await userBlocks.blockedIds(userBlocks.viewerIdFrom(req));
+    const list = userBlocks.filterComments(Object.values(commentById), hiddenAuthors).map((c) => {
       c.images.sort((a, b) => a.sort_order - b.sort_order);
       return c;
     });
@@ -1656,7 +1652,7 @@ router.get('/my-reviews', authenticateToken, async (req, res) => {
     const offset = (page - 1) * pageSize;
     const limitNum = Number(pageSize) + 1;
     const offsetNum = Number(offset);
-    if (!Number.isInteger(limitNum) || limitNum < 1 || !Number.isInteger(offsetNum) || offsetNum < 0) {
+    if (!Number.isInteger(limitNum) || limitNum < 1 || !Number.isSafeInteger(offsetNum) || offsetNum < 0) {
       return res.status(400).json({ status: -1, message: '分页参数无效' });
     }
     const [rows, totalRows] = await Promise.all([
@@ -1668,7 +1664,7 @@ router.get('/my-reviews', authenticateToken, async (req, res) => {
        INNER JOIN products p ON p.id = pc.product_id AND p.deleted_at IS NULL
        INNER JOIN shops s ON s.id = p.shop_id AND s.deleted_at IS NULL
        WHERE pc.user_id = ? AND pc.parent_id IS NULL AND pc.deleted_at IS NULL
-       ORDER BY pc.created_at DESC
+       ORDER BY pc.created_at DESC, pc.id DESC
        LIMIT ${limitNum} OFFSET ${offsetNum}`,
       [req.user.id]),
       query(
@@ -1731,8 +1727,7 @@ router.get('/products/:productId/favorite', (req, res, next) => {
     return res.status(200).json({ status: 0, message: '获取成功', data: { favorited: false } });
   }
   const jwt = require('jsonwebtoken');
-  const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-  jwt.verify(token, JWT_SECRET, (err, decoded) => {
+  jwt.verify(token, getJwtSecret(), (err, decoded) => {
     if (err) {
       return res.status(200).json({ status: 0, message: '获取成功', data: { favorited: false } });
     }
@@ -1785,12 +1780,13 @@ router.delete('/products/:productId/favorite', authenticateToken, async (req, re
 /** 我的收藏列表（用于个人主页收藏栏，缩略卡片：商品图+名称+店铺） */
 router.get('/my-favorites', authenticateToken, async (req, res) => {
   try {
+    res.set('Cache-Control', 'private, no-store');
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize, 10) || 20));
     const offset = (page - 1) * pageSize;
     const limitNum = Number(pageSize) + 1;
     const offsetNum = Number(offset);
-    if (!Number.isInteger(limitNum) || limitNum < 1 || offsetNum < 0) {
+    if (!Number.isInteger(limitNum) || limitNum < 1 || !Number.isSafeInteger(offsetNum) || offsetNum < 0) {
       return res.status(400).json({ status: -1, message: '分页参数无效' });
     }
     const [rows, totalRows] = await Promise.all([
@@ -1802,7 +1798,7 @@ router.get('/my-favorites', authenticateToken, async (req, res) => {
        INNER JOIN products p ON p.id = pf.product_id AND p.deleted_at IS NULL
        INNER JOIN shops s ON s.id = p.shop_id AND s.deleted_at IS NULL
        WHERE pf.user_id = ?
-       ORDER BY pf.created_at DESC
+       ORDER BY pf.created_at DESC, pf.product_id DESC
        LIMIT ${limitNum} OFFSET ${offsetNum}`,
       [req.user.id]),
       query(
@@ -1984,7 +1980,8 @@ router.get('/rankings/active-users', async (req, res) => {
          LIMIT 5`
       );
     });
-    const list = (rows || []).map((r, i) => ({
+    const hidden = new Set(await userBlocks.blockedIds(userBlocks.viewerIdFrom(req)));
+    const list = (rows || []).filter((r) => !hidden.has(Number(r.id))).map((r, i) => ({
       rank: i + 1,
       user_id: r.id,
       username: r.username,

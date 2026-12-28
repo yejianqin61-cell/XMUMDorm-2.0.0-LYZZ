@@ -6,7 +6,7 @@
  *   S-1 页面：气泡两态可辨（不靠颜色单独区分）、发送调用域接口、对方发消息时标已读；
  *   S-5 结构约束：`D06 ChatComposer` **没有被建出来**（P2B-06 裁决）且裁决前提仍在。
  *
- * 依据：`docs/app/task/phase-2/P2B-06-M12私信会话.md`、宪法 9.3、缺口 G2。
+ * 依据：`docs/archive/app/task/phase-2/P2B-06-M12私信会话.md`、宪法 9.3、缺口 G2。
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -49,6 +49,8 @@ jest.mock('../../../shared/api/marketplace', () => ({
   listMyChatThreads: jest.fn(),
 }));
 jest.mock('../../../shared/api/users', () => ({ getMe: jest.fn() }));
+// 屏蔽入口（issue 211）只在会话失效时用到会话层
+jest.mock('@/features/auth/session', () => ({ useSession: () => ({ handleAuthFailure: jest.fn(), isSignedIn: true }) }));
 jest.mock('../../../shared/api/notifications', () => ({ getUnreadSummary: jest.fn() }));
 
 const api = {
@@ -216,21 +218,40 @@ describe('P2B-06 M-12 私信会话', () => {
       await waitFor(() =>
         expect(api.marketplace.sendMarketplaceThreadMessage).toHaveBeenCalledWith(11, '你好')
       );
+      // 刚发出去的消息不能显示「已读」（对方还没读）
+      expect(view.queryByText(zh['mailbox.chat.read'])).toBeNull();
     });
 
-    it('深链线程不在当前用户会话列表时，不读取消息并进入错误态', async () => {
+    // 阶段B-02（丁 A-1）：授权以消息端点为准，不再用首批会话列表做预检
+    it('深链线程不在首批会话列表时仍可读取（阶段B-02）', async () => {
       api.marketplace.listMyChatThreads.mockResolvedValue({ list: [{ thread_id: 99 }] });
+      api.marketplace.getMarketplaceThreadMessages.mockResolvedValue(THREAD_PAYLOAD);
+
+      const view = await renderApp(<ChatScreen />);
+
+      await waitFor(() =>
+        expect(api.marketplace.getMarketplaceThreadMessages).toHaveBeenCalledWith(11, undefined)
+      );
+      expect(view.queryByTestId('chat-messages-error')).toBeNull();
+      expect(view.getByText('还在吗')).toBeTruthy();
+    });
+
+    it('消息端点 403：进入权限错误且不能发送（阶段B-02）', async () => {
+      api.marketplace.getMarketplaceThreadMessages.mockRejectedValue({ status: 403 });
 
       const view = await renderApp(<ChatScreen />);
 
       await waitFor(() => expect(view.getByTestId('chat-messages-error')).toBeTruthy());
-      expect(api.marketplace.getMarketplaceThreadMessages).not.toHaveBeenCalled();
-      expect(api.marketplace.sendMarketplaceThreadMessage).not.toHaveBeenCalled();
-      expect(api.marketplace.markMarketplaceThreadRead).not.toHaveBeenCalled();
       const user = userEvent.setup();
       await user.type(view.getByPlaceholderText(zh['mailbox.chat.placeholder']), '不能发送');
       await user.press(view.getByTestId('chat-composer-send'));
       expect(api.marketplace.sendMarketplaceThreadMessage).not.toHaveBeenCalled();
+    });
+
+    it('消息端点 404：内容不存在（阶段B-02）', async () => {
+      api.marketplace.getMarketplaceThreadMessages.mockRejectedValue({ status: 404 });
+      const view = await renderApp(<ChatScreen />);
+      await waitFor(() => expect(view.getByTestId('chat-messages-error')).toBeTruthy());
     });
 
     it('缺失 threadId 不请求会话或消息，并进入错误态', async () => {
@@ -263,7 +284,7 @@ describe('P2B-06 M-12 私信会话', () => {
 
     it('组件定义里记着这段裁决（含重建的触发条件）', () => {
       const doc = fs.readFileSync(
-        path.resolve(SRC_ROOT, '..', '..', 'docs', 'app', 'design', 'App组件类型定义.md'),
+        path.resolve(SRC_ROOT, '..', '..', 'docs', 'design', 'authority', 'App组件类型定义.md'),
         'utf8'
       );
       expect(doc).toContain('P2B-06 裁决');

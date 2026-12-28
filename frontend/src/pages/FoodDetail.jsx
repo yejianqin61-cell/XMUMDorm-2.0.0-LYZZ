@@ -13,6 +13,7 @@ import PageHeader from '../components/templates/PageHeader';
 import SectionHeader from '../components/templates/SectionHeader';
 import DetailPageLayout from '../components/templates/DetailPageLayout';
 import { useAuth } from '../context/AuthContextState';
+import TranslateToggle from '../components/TranslateToggle';
 import { Toast } from '../context/toast';
 import {
   getProduct,
@@ -210,7 +211,7 @@ export default function FoodDetail() {
     }));
   };
 
-  const startReply = (review) => setReplyingTo({ id: review.id, userName: review.userName });
+  const startReply = (review) => setReplyingTo({ id: review.id, userName: review.userName, rating: review.rating });
   const cancelReply = () => {
     setReplyingTo(null);
     setNewReply('');
@@ -221,7 +222,8 @@ export default function FoodDetail() {
     if (requireLogin()) return;
     if (!replyingTo || !newReply.trim() || !productId) return;
     setSubmitLoading(true);
-    postProductComment(productId, { content: newReply.trim(), parent_id: replyingTo.id })
+    // 回复不参与综合分（后端仅一级点评计分）；rating 引用被回复的档位，仅为满足后端非空约束
+    postProductComment(productId, { content: newReply.trim(), parent_id: replyingTo.id, rating: replyingTo.rating })
       .then(() => {
         setNewReply('');
         setReplyingTo(null);
@@ -435,6 +437,7 @@ export default function FoodDetail() {
                       <span className="food-detail-review-rating">{formatRatingLabel(review.rating)}</span>
                     </div>
                     <p className="food-detail-review-content">{review.content}</p>
+                    <TranslateToggle kind="review" id={review.id} text={review.content} isLoggedIn={isLoggedIn} />
                     {review.images && review.images.length > 0 ? (
                       <div className="food-detail-review-images">
                         {review.images.map((url, index) => (
@@ -482,6 +485,7 @@ export default function FoodDetail() {
                             <p className="food-detail-reply-content">
                               <span className="food-detail-reply-user">{reply.userName}</span>：{reply.content}
                             </p>
+                            <TranslateToggle kind="review" id={reply.id} text={reply.content} isLoggedIn={isLoggedIn} />
                             {reply.userId === user?.id || isAdmin ? (
                               <button
                                 type="button"
