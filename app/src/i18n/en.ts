@@ -182,7 +182,7 @@ export const en: Record<MessageKey, string> = {
   'publish.gate.terms.button': 'Open terms',
   'publish.wall.free': 'Free post',
   'publish.entry.wall': 'Wall',
-  'publish.entry.confession': 'Confessions',
+  'publish.entry.confession': 'Treehole',
   'publish.entry.clubActivity': 'Club activity',
   'publish.entry.clubPost': 'Club post',
   'publish.entry.marketplace': 'Marketplace',
@@ -983,7 +983,7 @@ export const en: Record<MessageKey, string> = {
 
   // ── Secondary tabs ───────────────────────────────────────────
   'secondary.today': 'Today',
-  'secondary.confession': 'Confessions',
+  'secondary.confession': 'Treehole',
   'secondary.wall': 'Wall',
 
   // ── Error copy: perceive / understand / fix ──────────────────
