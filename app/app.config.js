@@ -4,9 +4,11 @@ const path = require('path');
 // 版本号由商店打包流程传入（每次上传必须比上一次大）。
 module.exports = ({ config }) => {
   const versionCode = Number(process.env.ANDROID_VERSION_CODE);
+  const buildNumber = Number(process.env.IOS_BUILD_NUMBER);
   const firebase = fs.existsSync(path.join(__dirname, 'google-services.json'));
   return {
     ...config,
+    ...(Number.isInteger(buildNumber) && buildNumber > 0 ? { ios: { ...config.ios, buildNumber: String(buildNumber) } } : {}),
     android: {
       ...config.android,
       ...(firebase ? { googleServicesFile: './google-services.json' } : {}),
