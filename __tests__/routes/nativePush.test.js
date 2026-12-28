@@ -102,7 +102,7 @@ describe('发送', () => {
     query.mockImplementation(async (sql) => {
       if (sql.includes('SELECT installation_id FROM push_devices')) return [{ installation_id: ID }];
       if (sql.includes('SELECT installation_id, platform')) {
-        return [{ installation_id: ID, token_enc: nativePush.encryptToken('tok-secret'), token_hash: 'h', binding_id: 'bind', locale: 'en' }];
+        return [{ installation_id: ID, platform: 'android', token_enc: nativePush.encryptToken('tok-secret'), token_hash: 'h', binding_id: 'bind', locale: 'en' }];
       }
       return [];
     });

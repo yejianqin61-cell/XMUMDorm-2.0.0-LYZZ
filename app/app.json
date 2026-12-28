@@ -95,7 +95,10 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.xmumdorm.app"
+      "bundleIdentifier": "com.xmumdorm.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.xmumdorm.app",

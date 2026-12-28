@@ -1,13 +1,14 @@
 /**
  * 本机安装与账号的推送绑定（原生推送 spec §4.2）。
  * 存的是安装 ID、递增版本号、绑定 ID 和归属账号；⛔ 不落盘原始设备令牌。
- * 目前只做 Android（FCM）；iOS 等 APNs（issue 242）。
+ * Android 拿到的是 FCM 令牌，iOS 是 APNs 令牌；服务端按 platform 分通道发。
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 import { loadNotificationClient } from '@/features/notifications/client';
+import { readStatus } from '@/features/notifications/permissions';
 import { registerPushDevice, reportClassCoverage, unregisterPushDevice } from '../../../../shared/api/push';
 
 const KEY = 'xmum:push:v1';
@@ -16,7 +17,7 @@ export const PUSH_CHANNEL_ID = 'messages';
 export type PushState = { installationId: string; revision: number; ownerId: number | null; bindingId: string | null };
 export type EnableResult = 'on' | 'denied' | 'failed' | 'unavailable';
 
-export const pushSupported = () => Platform.OS === 'android';
+export const pushSupported = () => Platform.OS === 'android' || Platform.OS === 'ios';
 
 const newId = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('');
 
@@ -45,10 +46,13 @@ async function bind(ownerId: number, ask: boolean, locale: string, knownToken?: 
   const client = pushSupported() ? await loadNotificationClient() : null;
   if (!client) return 'unavailable';
   // Android 13+ 要先建渠道再申请权限
-  await client.setNotificationChannelAsync(PUSH_CHANNEL_ID, { name: 'Messages', importance: client.AndroidImportance.DEFAULT });
+  if (Platform.OS === 'android') {
+    await client.setNotificationChannelAsync(PUSH_CHANNEL_ID, { name: 'Messages', importance: client.AndroidImportance.DEFAULT });
+  }
+  // iOS 的临时授权 granted 是 false，所以统一走 readStatus
   let permission = await client.getPermissionsAsync();
-  if (!permission.granted && ask) permission = await client.requestPermissionsAsync();
-  if (!permission.granted) return 'denied';
+  if (readStatus(permission, client) !== 'granted' && ask) permission = await client.requestPermissionsAsync();
+  if (readStatus(permission, client) !== 'granted') return 'denied';
   const state = await readPushState();
   try {
     const token = knownToken ?? String((await client.getDevicePushTokenAsync()).data ?? '');
@@ -56,7 +60,7 @@ async function bind(ownerId: number, ask: boolean, locale: string, knownToken?: 
     const revision = state.revision + 1;
     await write({ ...state, revision });
     const result = (await registerPushDevice(state.installationId, {
-      platform: 'android', device_token: token, app_version: Constants.expoConfig?.version ?? '1.0.0', locale, revision,
+      platform: Platform.OS as 'android' | 'ios', device_token: token, app_version: Constants.expoConfig?.version ?? '1.0.0', locale, revision,
     })) as { binding_id?: unknown } | null;
     if (typeof result?.binding_id !== 'string') return 'failed';
     await write({ ...state, revision, ownerId, bindingId: result.binding_id });

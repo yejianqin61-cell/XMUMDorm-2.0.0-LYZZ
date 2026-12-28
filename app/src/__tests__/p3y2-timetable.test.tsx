@@ -35,6 +35,8 @@ it('retains weekday and weekend courses in grid input without mutating the cache
 });
 
 it('steps to the next week and passes the existing renderer its new inputs', async () => {
+  // 固定在学期第 2 周：最后一周没有「下一周」，跟着真实日期走会在学期末失败
+  jest.useFakeTimers({ now: new Date('2026-10-05T12:00:00+08:00'), advanceTimers: true });
   const view = await renderApp(<TimetableScreen renderGrid={grid} />);
   await waitFor(() => expect(view.getByTestId('grid-probe')).toBeTruthy());
   const target = gridProps!.week.week + 1;
@@ -43,6 +45,7 @@ it('steps to the next week and passes the existing renderer its new inputs', asy
   await waitFor(() => expect(gridProps?.week.week).toBe(target));
   expect(gridProps?.visibleWeekdays).toEqual([1, 2, 3, 4, 5, 6, 7]);
   expect(view.getByText(`第 ${target} 周`)).toBeTruthy();
+  jest.useRealTimers();
 });
 
 it('preserves a cached week when the network fails', async () => {

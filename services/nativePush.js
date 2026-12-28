@@ -2,14 +2,16 @@
  * 原生推送（#223）。契约见 docs/specs/消息/原生推送.md §4.2–4.3。
  *
  * - 设备令牌加密存库（AES-256-GCM），日志与响应里绝不出现。
- * - 现在只发 FCM；APNs 等 Apple 账号（#242），iOS 绑定照收、发送时跳过。
+ * - Android 走 FCM，iOS 直连 APNs（#242，见 services/apns.js）；哪个通道没配置就跳过哪个平台。
  * - 每次投递（含重试）前重新读绑定：撤销、注销之后排队中的任务自然作废。
- * - 没配 FCM_SERVICE_ACCOUNT_JSON 时发送返回 { sent: 0, skipped: 'unconfigured' }，不影响业务。
+ * - 两个通道都没配时发送返回 { sent: 0, skipped: 'unconfigured' }，不影响业务。
  */
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { query, pool } = require('../database');
 const { getJwtSecret } = require('../utils/jwtSecret');
+const apns = require('./apns');
+const { payloadData, localized } = require('./pushPayload');
 
 const LEASE_DAYS = 30;
 const PLATFORMS = ['android', 'ios'];
@@ -184,18 +186,7 @@ async function setMuted(userId, category, muted) {
 
 /** §4.3 的逻辑载荷 → FCM HTTP v1 消息。data 全是字符串。 */
 function buildFcmMessage({ token, bindingId, locale }, event) {
-  const lang = String(locale).toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  const data = {
-    v: '1',
-    event_id: String(event.eventId),
-    binding_id: bindingId,
-    type: event.type,
-    deep_link: event.deepLink,
-    target_id: String(event.targetId),
-    expires_at: new Date(event.expiresAt).toISOString(),
-  };
-  if (event.notificationId) data.notification_id = String(event.notificationId);
-  if (event.commentId) data.comment_id = String(event.commentId);
+  const data = payloadData(bindingId, event);
   const ttl = Math.max(0, Math.floor((Date.parse(data.expires_at) - Date.now()) / 1000));
   const android = {
     ttl: `${ttl}s`,
@@ -203,7 +194,7 @@ function buildFcmMessage({ token, bindingId, locale }, event) {
   };
   if (event.collapseKey) android.collapse_key = `${event.collapseKey}`;
   if (Number.isSafeInteger(event.badge) && event.badge >= 0) android.notification.notification_count = event.badge;
-  return { token, notification: { title: 'XMUMDorm', body: event.body[lang] }, data, android };
+  return { token, notification: { title: 'XMUMDorm', body: localized(event, locale) }, data, android };
 }
 
 /* ---------- FCM ---------- */
@@ -270,16 +261,25 @@ const liveDevice = async (installationId, userId) =>
     )
   )?.[0];
 
-async function deliver(account, userId, installationId, event, attempt) {
+/** 已配置的通道：平台 → 把事件发给一个设备 */
+function channels() {
+  const out = {};
+  const account = serviceAccount();
+  if (account) out.android = (target, event) => postToFcm(account, buildFcmMessage(target, event));
+  const apple = apns.config();
+  if (apple) out.ios = (target, event) => apns.send(apple, apns.buildMessage(target, event));
+  return out;
+}
+
+async function deliver(send, userId, installationId, event, attempt) {
   if (Date.parse(event.expiresAt) <= Date.now()) return 'expired';
   const device = await liveDevice(installationId, userId);
   if (!device) return 'revoked';
+  const post = send[device.platform];
+  if (!post) return 'dropped';
   const token = decryptToken(device.token_enc);
   if (!token) return 'revoked';
-  const outcome = await postToFcm(
-    account,
-    buildFcmMessage({ token, bindingId: device.binding_id, locale: device.locale }, event)
-  );
+  const outcome = await post({ token, bindingId: device.binding_id, locale: device.locale }, event);
   if (outcome === 'invalid') {
     // 只停用这一版令牌：期间换过令牌的话不受影响
     await query(
@@ -290,7 +290,7 @@ async function deliver(account, userId, installationId, event, attempt) {
   }
   if (outcome === 'retry' && attempt < RETRY_DELAYS_MS.length) {
     const timer = setTimeout(() => {
-      deliver(account, userId, installationId, event, attempt + 1).catch((e) => console.warn('[native-push] 重试失败:', e.message));
+      deliver(send, userId, installationId, event, attempt + 1).catch((e) => console.warn('[native-push] 重试失败:', e.message));
     }, RETRY_DELAYS_MS[attempt]);
     timer.unref?.();
   }
@@ -298,23 +298,25 @@ async function deliver(account, userId, installationId, event, attempt) {
 }
 
 /**
- * 给一个用户的全部 Android 设备发一条事件。永不抛错（推送失败不能回滚业务）。
+ * 给一个用户的全部设备发一条事件。永不抛错（推送失败不能回滚业务）。
  * event: { eventId, type, deepLink, targetId, body:{zh,en}, expiresAt, notificationId?, commentId?, badge?, collapseKey? }
  */
 async function sendToUser(userId, event, only = {}) {
-  const account = serviceAccount();
-  if (!account) return { sent: 0, skipped: 'unconfigured' };
+  const send = channels();
+  const platforms = Object.keys(send);
+  if (!platforms.length) return { sent: 0, skipped: 'unconfigured' };
   try {
     if ((await listMuted(userId)).includes(MUTE_CATEGORY[event.type])) return { sent: 0, skipped: 'muted' };
     const rows = await query(
       `SELECT installation_id FROM push_devices
-        WHERE user_id = ? AND platform = 'android' AND revoked_at IS NULL AND expires_at > NOW()`,
-      [userId]
+        WHERE user_id = ? AND platform IN (${platforms.map(() => '?').join(', ')})
+          AND revoked_at IS NULL AND expires_at > NOW()`,
+      [userId, ...platforms]
     );
     let sent = 0;
     for (const row of rows || []) {
       if (only.installationId && row.installation_id !== only.installationId) continue;
-      if ((await deliver(account, userId, row.installation_id, event, 0)) === 'sent') sent += 1;
+      if ((await deliver(send, userId, row.installation_id, event, 0)) === 'sent') sent += 1;
     }
     return { sent };
   } catch (error) {
