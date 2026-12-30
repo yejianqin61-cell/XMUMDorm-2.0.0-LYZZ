@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { shopApi } from '@shared/api/shop';
 import { useAuth } from '../../context/AuthContextState';
 import { useLanguage } from '../../context/LanguageContextState';
-import { loginPath } from '../../utils/loginReturn';
 import Button from '../../components/ui/Button';
 import ShopOrderNotes from './ShopOrderNotes';
 import { localized, money, orderStatus, orderTime } from './shopLabels';
@@ -13,15 +12,13 @@ import './Shop.css';
 /** 所有店的订单放在一起，点进去还是各店的订单详情 */
 export default function ShopMyOrders() {
   const { isZh } = useLanguage();
-  const { user, isLoggedIn } = useAuth();
-  const location = useLocation();
+  const { user } = useAuth();
   const [page, setPage] = useState(1);
   const t = (zh, en) => isZh ? zh : en;
-  const orders = useQuery({ queryKey: ['shop', 'my-orders', user?.id, page], queryFn: () => shopApi.myOrders(page), enabled: isLoggedIn });
+  const orders = useQuery({ queryKey: ['shop', 'my-orders', user?.id, page], queryFn: () => shopApi.myOrders(page) });
   return <section className="shop-page">
     <h1>{t('我的订单（所有店）', 'My orders (all stores)')}</h1>
     <Link to="/shop">{t('返回商城', 'Back to shop')}</Link>
-    {!isLoggedIn && <p><Link to={loginPath(location)}>{t('登录后查看', 'Sign in to view')}</Link></p>}
     {orders.isLoading && <p role="status">{t('加载中…', 'Loading…')}</p>}
     {orders.error && <p role="alert">{orders.error.message}<Button onClick={() => orders.refetch()}>{t('重试', 'Retry')}</Button></p>}
     {orders.data?.orders.length === 0 && <p>{t('还没有订单', 'No orders yet')}</p>}

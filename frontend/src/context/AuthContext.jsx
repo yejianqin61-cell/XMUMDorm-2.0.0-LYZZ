@@ -91,6 +91,16 @@ export function AuthProvider({ children }) {
     });
   }, []);
 
+  /** 登录或注册成功后保存凭证，并立即更新登录状态 */
+  const startSession = useCallback((nextToken, nextUser) => {
+    localStorage.setItem(STORAGE_TOKEN, nextToken);
+    if (nextUser) localStorage.setItem(STORAGE_USER, JSON.stringify(nextUser));
+    setUserLoading(true);
+    setUserError(null);
+    setToken(nextToken);
+    setUser(nextUser || null);
+  }, []);
+
   const login = useCallback(async (account, password) => {
     const s = typeof account === 'string' ? account.trim() : '';
     const isEmail = s.includes('@');
@@ -130,12 +140,7 @@ export function AuthProvider({ children }) {
     }
 
     if (data && data.status === 0 && data.token) {
-      localStorage.setItem(STORAGE_TOKEN, data.token);
-      if (data.data) localStorage.setItem(STORAGE_USER, JSON.stringify(data.data));
-      setUserLoading(true);
-      setUserError(null);
-      setToken(data.token);
-      setUser(data.data || null);
+      startSession(data.token, data.data);
       return { success: true, exp: data.exp || null };
     }
 
@@ -147,7 +152,7 @@ export function AuthProvider({ children }) {
       success: false,
       message: getApiErrorMessage(apiFailureFromResponse(res, data)),
     };
-  }, []);
+  }, [startSession]);
 
   const logout = useCallback(() => {
     localStorage.removeItem(STORAGE_TOKEN);
@@ -183,6 +188,7 @@ export function AuthProvider({ children }) {
         userError,
         refreshUser,
         login,
+        startSession,
         logout,
         skipLogin,
         hasSkippedLogin,

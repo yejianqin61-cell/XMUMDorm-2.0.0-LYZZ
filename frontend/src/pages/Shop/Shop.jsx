@@ -3,7 +3,6 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ShoppingCart, Package, Droplets, ArrowLeft } from 'lucide-react';
 import { createShopApi, shopApi } from '@shared/api/shop';
-import { loginPath } from '../../utils/loginReturn';
 import { useAuth } from '../../context/AuthContextState';
 import { useLanguage } from '../../context/LanguageContextState';
 import Button from '../../components/ui/Button';
@@ -106,7 +105,6 @@ function Shop({slug}) {
   }, onError: e => setNotice(e.message) });
   const items = cart.data?.items || [];
   const add = (p, n = 1, event) => {
-    if (!isLoggedIn) { navigate(loginPath(location)); return; }
     const image = event?.currentTarget.closest('article')?.querySelector('img');
     const origin = image?.getBoundingClientRect();
     setCartFeedback('');
@@ -134,7 +132,7 @@ function Shop({slug}) {
     {notice && <div className="shop-notice" role="status">{notice}<Button variant="ghost" size="sm" onClick={() => setNotice('')}>{t('关闭', 'Close')}</Button></div>}
     {catalog.isLoading && <p role="status">{t('加载商品中…', 'Loading products…')}</p>}
     {catalog.error?.status===404 ? <p role="status">{t('这家店已关闭，不能再下单；原有订单仍可查看。','This store has closed. You can still view your existing orders.')}</p> : catalog.error && <p role="alert">{catalog.error.message}<Button onClick={() => catalog.refetch()}>{t('重试', 'Retry')}</Button></p>}
-    {(!isLoggedIn && (isCart || isHistory || orderId)) ? <p><Link to={loginPath(location)}>{t('登录现有账号继续', 'Sign in to continue')}</Link></p> : isCart ? <>
+    {isCart ? <>
       <h2>{t('购物车', 'Your cart')}</h2>
       {cart.isLoading && <p>{t('加载中…', 'Loading…')}</p>}{cart.error && <p role="alert">{cart.error.message}</p>}
       {!items.length && !cart.isLoading && <div className="shop-empty"><ShoppingCart /><p>{t('购物车还是空的', 'Your cart is empty')}</p><Link to={base}>{t('去选商品', 'Browse products')}</Link></div>}
