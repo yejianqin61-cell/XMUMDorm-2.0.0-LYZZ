@@ -28,3 +28,8 @@ it('账号与密钥只从 Secrets 读，并核对推送能力', () => {
   expect(workflow).not.toContain('-----BEGIN');
   expect(workflow).toContain("Print :aps-environment");
 });
+
+it('手动签名用的 IPA 也带递增构建号', () => {
+  const workflow = readFileSync(path.join(__dirname, '../../../.github/workflows/app-ios.yml'), 'utf8');
+  expect(workflow).toContain('IOS_BUILD_NUMBER: ${{ github.run_number }}');
+});
