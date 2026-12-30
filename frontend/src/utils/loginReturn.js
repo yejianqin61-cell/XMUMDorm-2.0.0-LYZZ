@@ -30,9 +30,28 @@ export function locationPath(location) {
   return location && safeReturnPath(`${location.pathname || '/'}${location.search || ''}${location.hash || ''}`);
 }
 
+/** 登录、注册、重置密码三页互相跳转时都带着回跳地址 */
+export function authPath(page, location) {
+  const target = locationPath(location);
+  return target && target !== '/' ? `${page}?${new URLSearchParams({ returnTo: target })}` : page;
+}
+
 export function loginPath(location) {
   const target = locationPath(location);
   return target ? `/login?${new URLSearchParams({ returnTo: target })}` : '/login';
+}
+
+/** 商城页面（含商家和管理员后台）必须登录，「暂不登录」对它们不生效 */
+export function isShopPath(path) {
+  return /^\/(shop|myzone\/admin\/shop)(?:[/?#]|$)/i.test(path || '');
+}
+
+/** 登录凭证已过期：读不出过期时间的不算过期，交给服务端判断 */
+export function isTokenExpired(token, now = Date.now()) {
+  try {
+    const { exp } = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof exp === 'number' && exp * 1000 <= now;
+  } catch { return false; }
 }
 
 export function loginReturnTarget(location) {

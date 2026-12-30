@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { sendResetCode, resetPassword } from '@shared/api/auth';
 import { getApiErrorMessage } from '@shared/utils/apiError';
+import { authPath, loginReturnTarget } from '../utils/loginReturn';
 import { useLanguage } from '../context/LanguageContextState';
 import AuthPageShell from '../components/auth/AuthPageShell';
 import PetAnchorSlot from '../components/pet/PetAnchorSlot';
@@ -20,6 +21,7 @@ function ResetPassword() {
   const [codeCountdown, setCodeCountdown] = useState(0);
 
   const navigate = useNavigate();
+  const loginTo = authPath('/login', loginReturnTarget(useLocation()));
   const { isZh } = useLanguage();
 
   const showMsg = (text, type = 'error') => {
@@ -87,7 +89,7 @@ function ResetPassword() {
       });
       if (res.success) {
         showMsg(res.message || (isZh ? '密码已重置' : 'Password reset successful'), 'success');
-        setTimeout(() => navigate('/login', { replace: true }), 800);
+        setTimeout(() => navigate(loginTo, { replace: true }), 800);
       } else {
         showMsg(res.message || (isZh ? '密码重置失败' : 'Password reset failed'), 'error');
       }
@@ -188,7 +190,7 @@ function ResetPassword() {
       </div>
 
       <nav className="mt-1 flex w-full max-w-4xl flex-col px-0.5 pb-1" aria-label={isZh ? '返回登录' : 'Back to login'}>
-        <Button as={Link} variant="ghost" to="/login" className="!py-2 !text-xs">
+        <Button as={Link} variant="ghost" to={loginTo} className="!py-2 !text-xs">
           {isZh ? '返回登录' : 'Back to login'}
         </Button>
       </nav>

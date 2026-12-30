@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { shopApi } from '@shared/api/shop';
-import { loginPath } from '../../utils/loginReturn';
 import { useAuth } from '../../context/AuthContextState';
 import { useLanguage } from '../../context/LanguageContextState';
 import Button from '../../components/ui/Button';
@@ -17,7 +16,6 @@ export default function ShopDirectory() {
   const { isAdmin, isLoggedIn, user } = useAuth();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const location = useLocation();
   const t = (zh, en) => isZh ? zh : en;
   const stores = useQuery({ queryKey:['shop','merchants'], queryFn:shopApi.merchants });
   const mine = useQuery({ queryKey:['shop','my-merchants',user?.id], queryFn:shopApi.myMerchants, enabled:isLoggedIn });
@@ -63,7 +61,6 @@ export default function ShopDirectory() {
         </div>
       </article>)}
     </div>
-    {!isLoggedIn && <Link to={loginPath(location)}>{t('商家登录','Merchant sign in')}</Link>}
     {(isAdmin || user?.role==='merchant') && <>
       <Button disabled={create.isPending} onClick={()=>{setOpen(!open);setValidation('');create.reset();}}>
         {t('创建我的店铺','Create my store')}

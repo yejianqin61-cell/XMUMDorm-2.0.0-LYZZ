@@ -13,7 +13,7 @@ import PetAnchorSlot from '../components/pet/PetAnchorSlot';
 import LoginCard from '../components/auth/LoginCard';
 import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
-import { loginReturnTarget } from '../utils/loginReturn';
+import { authPath, isShopPath, loginReturnTarget } from '../utils/loginReturn';
 
 /** 登录页：手稿风格（渐变 + 玻璃卡片 + 组件化） */
 function Login() {
@@ -90,6 +90,7 @@ function Login() {
         <LoginCard>
           <AuthCardBrandHeader title="XMUMDorm" />
           {/^\/about\/campus\/[1-9]\d*(?:[?#]|$)/.test(from) && <p role="status" className="text-sm text-slate-600">{isZh ? '校园快讯需要登录有效账号后阅读。登录成功后将返回原快讯。' : 'Sign in with an eligible account to read this news. You will return here after login.'}</p>}
+          {isShopPath(from) && <p role="status" className="mb-4 text-sm text-slate-600">{isZh ? '使用商城需要先登录，没有账号请先注册。完成后会回到商城。' : 'Sign in or register to use the shop. You will return there afterwards.'}</p>}
           <form className="mt-0 space-y-4" onSubmit={handleSubmit}>
           <InputField
             id="login-account"
@@ -124,10 +125,10 @@ function Login() {
               {loading ? (isZh ? '登录中…' : 'Logging in…') : (isZh ? '登录' : 'Log in')}
             </Button>
             <div className="flex items-center justify-between pt-1 text-[13px] font-medium text-slate-500">
-              <Link to="/register" className="hover:text-slate-900">
+              <Link to={authPath('/register', from)} className="hover:text-slate-900">
                 {isZh ? '注册' : 'Register'}
               </Link>
-              <Link to="/reset-password" className="hover:text-slate-900">
+              <Link to={authPath('/reset-password', from)} className="hover:text-slate-900">
                 {isZh ? '重置密码' : 'Reset password'}
               </Link>
               <button type="button" onClick={handleSkip} className="hover:text-slate-900" disabled={loading}>

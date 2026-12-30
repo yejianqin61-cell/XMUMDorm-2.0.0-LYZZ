@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion as Motion } from 'framer-motion';
 import { getApiErrorMessage } from '@shared/utils/apiError';
+import { useAuth } from '../context/AuthContextState';
+import { authPath, loginReturnTarget } from '../utils/loginReturn';
 import { useLanguage } from '../context/LanguageContextState';
 import { sendVerificationCode, register as apiRegister } from '@shared/api/auth';
 import AuthPageShell from '../components/auth/AuthPageShell';
@@ -27,6 +29,8 @@ function Register() {
   const [codeCountdown, setCodeCountdown] = useState(0);
 
   const navigate = useNavigate();
+  const { startSession } = useAuth();
+  const from = loginReturnTarget(useLocation());
   const { isZh } = useLanguage();
 
   const showMsg = (text, type = 'error') => {
@@ -86,10 +90,9 @@ function Register() {
 
       const result = await apiRegister(body);
       if (result.success) {
-        if (result.token) localStorage.setItem('token', result.token);
-        if (result.data) localStorage.setItem('user', JSON.stringify(result.data));
+        startSession(result.token, result.data);
         showMsg(isZh ? '注册成功，正在跳转…' : 'Registration successful. Redirecting…', 'success');
-        setTimeout(() => navigate('/', { replace: true }), 500);
+        setTimeout(() => navigate(from, { replace: true }), 500);
       } else {
         showMsg(result.message || getApiErrorMessage({}), 'error');
       }
@@ -322,7 +325,7 @@ function Register() {
       </Motion.div>
 
       <nav className="mt-3 shrink-0 flex w-full max-w-4xl flex-col px-0.5 pb-1" aria-label={isZh ? '返回登录' : 'Back to login'}>
-        <Button as={Link} variant="skip" to="/login" className="!py-2 !text-[13px]">
+        <Button as={Link} variant="skip" to={authPath('/login', from)} className="!py-2 !text-[13px]">
           {isZh ? '返回登录' : 'Back to login'}
         </Button>
       </nav>
