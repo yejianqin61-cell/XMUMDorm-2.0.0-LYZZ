@@ -62,7 +62,7 @@ export function Button({
       style={[fullWidth ? { alignSelf: 'stretch' } : null, spec.glass ? null : box, style]}
     >
       {spec.glass
-        ? <Glass tint={spec.tint} fallback={spec.fallback} flat={disabled} interactive={!disabled && !loading} style={[box, { flexGrow: 1 }]}>{content}</Glass>
+        ? <Glass tint={spec.tint} fallback={spec.fallback} flat={disabled} interactive={!disabled && !loading} style={box}>{content}</Glass>
         : content}
     </Pressable>
   );

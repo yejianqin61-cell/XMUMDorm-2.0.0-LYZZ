@@ -25,7 +25,7 @@ export function SegmentedControl({ options, value, onChange, withCount = false, 
       {options.map((option) => {
         const selected = option.value === value;
         const label = withCount && typeof option.count === 'number' ? `${option.label} ${option.count}` : option.label;
-        const cell = { flexGrow: 1, minHeight: theme.touchTarget, borderRadius: round, alignItems: 'center', justifyContent: 'center' } as const;
+        const cell = { minHeight: theme.touchTarget, borderRadius: round, alignItems: 'center', justifyContent: 'center' } as const;
         const text = <Text role="label" emphasis={selected ? 'strong' : 'regular'} colorToken={selected ? 'text-primary' : 'text-secondary'} numberOfLines={1}>{label}</Text>;
         return (
           <Pressable key={option.value} testID={testID ? `${testID}-${option.value}` : undefined} feedback="none" contentAlign="stretch"
