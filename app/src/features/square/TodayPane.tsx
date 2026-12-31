@@ -182,13 +182,15 @@ export function TodayPane(): React.ReactElement {
               style={ongoing ? {
                 borderRadius: theme.radius('radius_medium'),
                 borderWidth: theme.borderWidth('border_width_brutal'),
-                // 卡底已是黄色，进行中的课用深色框标出
-                borderColor: theme.color['text-on-accent'].value,
+                // 卡底是黄色：进行中的课用品牌蓝框 + 微光标出（所有者 2026-12-31）
+                marginHorizontal: theme.space('space_2'),
+                borderColor: theme.color['action-primary'].value,
+                boxShadow: `0px 0px 8px 2px ${theme.color['text-on-fill'].value}cc, 0px 0px 16px 3px ${theme.color['action-primary-pressed'].value}99`,
               } : undefined}
             >
               {ongoing ? (
                 <View testID={`today-course-${index}-ongoing`} style={{ paddingHorizontal: theme.space('space_4'), paddingTop: theme.space('space_2'), alignItems: 'flex-start' }}>
-                  <Badge text={`${t('square.today.ongoing')} · ${t('square.today.remaining', { n: (end ?? nowMin) - nowMin })}`} tone="accent" />
+                  <Badge text={`${t('square.today.ongoing')} · ${t('square.today.remaining', { n: Math.ceil((end ?? nowMin) - nowMin) })}`} tone="accent" />
                 </View>
               ) : null}
             <ListItem
@@ -200,7 +202,7 @@ export function TodayPane(): React.ReactElement {
                   end: formatClockTime(course.endTime),
                   venue: course.venue ?? t('tools.dashboard.noVenue'),
                 }),
-                index === nextIndex && start !== null ? startsIn(start - nowMin) : '',
+                index === nextIndex && start !== null ? startsIn(Math.ceil(start - nowMin)) : '',
               ].filter(Boolean).join(' · ')}
               leading={<Text role="label" emphasis="strong" colorToken="text-primary">{formatClockTime(course.startTime)}</Text>}
               onPress={() => router.push('/tools/timetable')}

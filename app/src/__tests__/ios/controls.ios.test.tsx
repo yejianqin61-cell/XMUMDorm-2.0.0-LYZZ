@@ -46,6 +46,13 @@ describe('按钮', () => {
     expect(screen.getByText('保存')).toBeTruthy();
   });
 
+  it('玻璃胶囊和分段格子不靠 flexGrow 撑开（真机上会被拉成一长条）', async () => {
+    await render(themed(<Button label="去签到" />));
+    expect(StyleSheet.flatten(screen.getByTestId('glass').props.style).flexGrow).toBeUndefined();
+    await render(themed(<SegmentedControl value="a" options={[{ value: 'a', label: '日' }]} />));
+    expect(StyleSheet.flatten(screen.getByTestId('glass').props.style).flexGrow).toBeUndefined();
+  });
+
   it('无底的文字按钮不会被撑宽', async () => {
     await render(themed(<Button testID="b" variant="link" label="跳过" />));
     expect(screen.queryByTestId('glass')).toBeNull();
