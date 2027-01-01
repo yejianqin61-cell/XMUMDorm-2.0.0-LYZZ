@@ -64,8 +64,14 @@ if (process.env.STAGE2_LOCAL_ISOLATED === '1') {
 }
 
 // 如果部署在 Vercel / Railway 等反向代理之后，需要开启 trust proxy
-// 否则 express-rate-limit 在看到 X-Forwarded-For 头时会报错
-app.set('trust proxy', 1);
+// Railway 有两层：X-Forwarded-For 是「真实 IP, Railway 节点」。设成 1 会把节点当成用户，
+// 一个人刷接口，同节点的同学一起被限流
+app.set('trust proxy', 2);
+
+// 放在最前面：封禁的 IP 和刷静态文件的，不进后面的处理
+const trafficGuard = require('./middleware/trafficGuard');
+app.use(trafficGuard.createIpBlock());
+if (IS_PROD) app.use(trafficGuard.createStaticLimiter());
 
 // 9. 定义服务器端口
 const PORT = process.env.PORT || 4040;
@@ -131,7 +137,7 @@ const publicDir = path.join(__dirname, 'public');
 if (!fs.existsSync(publicDir)) {
   fs.mkdirSync(publicDir, { recursive: true });
 }
-app.use(express.static(publicDir));
+app.use(express.static(publicDir, { maxAge: '1d' }));
 
 // 10.3 将 Rate Limit 应用于所有 /api 开头的接口
 app.use('/api', apiLimiter);
