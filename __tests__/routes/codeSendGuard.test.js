@@ -13,6 +13,7 @@ let query;
 let sendVerificationEmail;
 let checkCaptcha;
 let hourly;
+let daily;
 let warn;
 beforeEach(() => {
   jest.resetModules(); // 每个用例一份新的 IP 计数
@@ -22,8 +23,9 @@ beforeEach(() => {
   ({ checkCaptcha } = require('../../services/captcha'));
   checkCaptcha.mockReset().mockResolvedValue('ok');
   hourly = 0;
+  daily = 0;
   query.mockReset().mockImplementation(async (sql) => {
-    if (sql.includes('INTERVAL 1 HOUR')) return [{ cnt: hourly }];
+    if (sql.includes('INTERVAL 1 HOUR')) return [{ hour_total: hourly, day_total: daily }];
     if (sql.includes('COUNT(*)')) return [{ cnt: 0 }];
     if (sql.includes('FROM users')) return [{ id: 1 }];
     return sql.startsWith('SELECT') ? [] : { insertId: 1 };
@@ -74,6 +76,25 @@ it.each(['send-verification-code', 'send-reset-code'])('全站一小时到上限
   const res = await send('CST2509055', path);
   expect([res.status, res.body.code]).toEqual([503, 'SEND_BUSY']);
   expect(sendVerificationEmail).toHaveBeenCalledTimes(1);
+});
+
+it.each(['send-verification-code', 'send-reset-code'])('全站一天到上限就停发，给告警邮件留额度：%s', async (path) => {
+  daily = 84;
+  expect((await send('CST2509054', path)).status).toBe(200);
+  daily = 85;
+  process.env.SCHOOL_MAIL_SECRET = 'k';
+  process.env.MAIL_VERIFY_ADDRESS = 'verify@example.com';
+  const res = await send('CST2509055', path);
+  expect([res.status, res.body.code]).toEqual([503, 'SEND_BUSY']);
+  expect(res.body.message).toContain('收不到验证码');
+  expect(JSON.parse(warn.mock.calls.at(-1)[1]).result).toBe('daily_limit');
+  expect(sendVerificationEmail).toHaveBeenCalledTimes(1);
+});
+
+it('没有任何发码记录时（合计是 NULL）照常发', async () => {
+  hourly = null;
+  daily = null;
+  expect((await send('CST2509054')).status).toBe(200);
 });
 
 it.each(['send-verification-code', 'send-reset-code'])('发信额度用光时指向备用验证：%s', async (path) => {

@@ -11,11 +11,12 @@ const { record } = require('./attackAlert');
 
 // Resend 每天只有 100 封；真实高峰约每小时 30 封
 const HOURLY_TOTAL = 40;
+const DAILY_TOTAL = 85; // 留 15 封给攻击告警（见 attackAlert.js）；升级套餐后要调大
 const PER_IP = 20;
 const STUDENT_EMAIL = /^[a-z]{3}\d{7}@xmu\.edu\.my$/;
 
 // 正常同学很少触发的结果，短时间很多次就是有人在刷
-const SUSPICIOUS = new Set(['format', 'captcha', 'ip_limit', 'hourly_limit']);
+const SUSPICIOUS = new Set(['format', 'captcha', 'ip_limit', 'hourly_limit', 'daily_limit']);
 
 const isStudentEmail = (email) => STUDENT_EMAIL.test(email);
 
@@ -61,12 +62,20 @@ async function passCaptcha(req, res, email) {
   return false;
 }
 
-/** 全站最近一小时发码数到上限 */
-async function hourlyFull() {
+/**
+ * 全站发码到上限时返回原因，没到返回 null。
+ * Resend 按 UTC 日期算额度（马来西亚早上 8 点恢复），超了也照样收下再标失败，所以要自己数。
+ */
+async function sendLimit() {
   const [row] = await query(
-    "SELECT COUNT(*) AS cnt FROM email_verification_codes WHERE scene IN ('register', 'reset_password') AND created_at > NOW() - INTERVAL 1 HOUR"
+    `SELECT SUM(created_at > NOW() - INTERVAL 1 HOUR) AS hour_total,
+            SUM(created_at >= NOW() - INTERVAL TIME_TO_SEC(UTC_TIME()) SECOND) AS day_total
+     FROM email_verification_codes
+     WHERE scene IN ('register', 'reset_password') AND created_at > NOW() - INTERVAL 25 HOUR`
   );
-  return Number(row?.cnt || 0) >= HOURLY_TOTAL;
+  if (Number(row?.day_total || 0) >= DAILY_TOTAL) return 'daily_limit';
+  if (Number(row?.hour_total || 0) >= HOURLY_TOTAL) return 'hourly_limit';
+  return null;
 }
 
 /**
@@ -85,4 +94,4 @@ const createSendLimiter = () => rateLimit({
   },
 });
 
-module.exports = { HOURLY_TOTAL, PER_IP, isStudentEmail, logSend, rejectFormat, rejectBusy, passCaptcha, hourlyFull, createSendLimiter };
+module.exports = { HOURLY_TOTAL, DAILY_TOTAL, PER_IP, isStudentEmail, logSend, rejectFormat, rejectBusy, passCaptcha, sendLimit, createSendLimiter };

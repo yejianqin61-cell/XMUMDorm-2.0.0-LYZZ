@@ -74,7 +74,7 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
 ## 8. 被攻击时通知
 
-- **后端邮件**：Railway 变量 `ALERT_EMAIL` 填收件邮箱，不填就不发。一分钟登录失败 30 次、十分钟发码被拒 20 次、一分钟限流 100 次，任一条就发信。同一种攻击 30 分钟一封，每天最多 10 封（和验证码共用 Resend 每天 100 封的额度）。代码在 `services/attackAlert.js`。
+- **后端邮件**：Railway 变量 `ALERT_EMAIL` 填收件邮箱，不填就不发。一分钟登录失败 30 次、十分钟发码被拒 20 次、一分钟限流 100 次，任一条就发信。同一种攻击 30 分钟一封，每天最多 10 封（和验证码共用 Resend 每天 100 封的额度，验证码最多用 85 封）。代码在 `services/attackAlert.js`。
 - **Cloudflare 邮件**：Notifications 里的 HTTP DDoS Attack Alert，只管大规模攻击。
 - **Railway 邮件**：Workspace → Usage 的 Custom email alert。
 
