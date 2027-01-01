@@ -22,6 +22,7 @@ function createCloudflareOrigin({ secret = process.env.CF_ORIGIN_SECRET, only = 
   const expectedDigest = digest(expected);
   return (req, res, next) => {
     if (timingSafeEqual(digest(req.get(SECRET_HEADER) || ''), expectedDigest)) {
+      if (req.path === '/health') res.set('X-Origin-Verified', '1'); // 开 CF_ONLY 前用它确认两边密钥一致
       const ip = String(req.get('cf-connecting-ip') || '').trim();
       if (isIP(ip)) Object.defineProperty(req, 'ip', { value: ip, configurable: true });
       return next();

@@ -14,7 +14,7 @@ import { configureApi } from '../../../shared/api/platform';
 
 /** 开发期默认后端（与后端 `PORT=4040` 一致）；可用 `EXPO_PUBLIC_API_BASE_URL` 覆盖 */
 const DEV_FALLBACK_BASE_URL = 'http://127.0.0.1:4040';
-const PROD_BASE_URL = 'https://xmumdorm-200-lyzz-production.up.railway.app';
+const PROD_BASE_URL = 'https://api.xmumdorm.com';
 
 function resolveBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();

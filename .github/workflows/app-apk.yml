@@ -18,7 +18,7 @@ on:
       api_base_url:
         description: '构建时写入 App 的后端地址（EXPO_PUBLIC_API_BASE_URL）'
         required: false
-        default: 'https://xmumdorm-200-lyzz-production.up.railway.app'
+        default: 'https://api.xmumdorm.com'
       architectures:
         description: '要打包的 ABI，逗号分隔'
         required: false
@@ -26,7 +26,7 @@ on:
 
 env:
   # 定时触发没有 inputs，回落到默认值
-  API_BASE_URL: ${{ inputs.api_base_url || 'https://xmumdorm-200-lyzz-production.up.railway.app' }}
+  API_BASE_URL: ${{ inputs.api_base_url || 'https://api.xmumdorm.com' }}
   ARCHITECTURES: ${{ inputs.architectures || 'arm64-v8a,armeabi-v7a' }}
 
 jobs:

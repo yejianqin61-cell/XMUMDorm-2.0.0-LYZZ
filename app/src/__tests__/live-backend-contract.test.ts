@@ -4,7 +4,7 @@
  * ## 怎么跑
  * ```bash
  * cd app
- * $env:LIVE_API_BASE='https://xmumdorm-200-lyzz-production.up.railway.app'; npx jest src/__tests__/live-backend-contract --ci
+ * $env:LIVE_API_BASE='https://api.xmumdorm.com'; npx jest src/__tests__/live-backend-contract --ci
  * ```
  * ⛔ 不设 `LIVE_API_BASE` 时整组 `describe.skip` —— 这样 CI（无网络/无凭据）不会被它拖红，
  *   而"契约假设有没有被现实证实"这件事**有一个可重复的入口**。

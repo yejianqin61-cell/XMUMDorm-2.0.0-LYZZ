@@ -2,7 +2,7 @@
   "routes": [
     {
       "src": "/api/(.*)",
-      "dest": "https://xmumdorm-200-lyzz-production.up.railway.app/api/$1"
+      "dest": "https://api.xmumdorm.com/api/$1"
     },
     { "handle": "filesystem" },
     { "src": "/(.*)", "dest": "/index.html" }

@@ -24,7 +24,7 @@ const SCHEME = 'xmumdorm';
 const METRO_PORT = 8081;
 const API_PORT = 4040;
 const DEFAULT_AVD = process.env.PREVIEW_AVD || 'Pixel_API35';
-const PROD_API = 'https://xmumdorm-200-lyzz-production.up.railway.app';
+const PROD_API = 'https://api.xmumdorm.com';
 const IS_WIN = process.platform === 'win32';
 
 fs.mkdirSync(SHOT_DIR, { recursive: true });

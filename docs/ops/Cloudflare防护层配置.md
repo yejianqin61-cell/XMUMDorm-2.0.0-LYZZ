@@ -37,10 +37,13 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 ## 6. 切换网页和 App
 
 - 先用国内网络打开 `https://api.xmumdorm.com/health` 实测速度，太慢就不切。
-- 网页：Vercel 变量 `VITE_API_BASE_URL` 改成 `https://api.xmumdorm.com`，重新部署。
-- App：改 `app/src/shared/api.ts` 和打包工作流里的地址，发新版。
+- 代码里的地址（`frontend/vercel.json`、App、打包工作流）已改成新域名。
+- 网页：先把 Vercel 变量 `VITE_API_BASE_URL` 改成 `https://api.xmumdorm.com`，再合并代码，合并后的部署会用上它。
+- App：重新打包发新版。
 
 ## 7. 关掉直连
+
+先确认两边密钥一致：`curl -sI https://api.xmumdorm.com/health` 的结果里要有 `x-origin-verified: 1`，没有就不要往下做。
 
 确认旧版 App 基本没人用了，Railway 加 `CF_ONLY=1` 并部署。之后直连 Railway 地址一律 403。
 
