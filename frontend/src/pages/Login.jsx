@@ -33,7 +33,7 @@ function Login() {
     e.preventDefault();
     const sid = studentIdOrEmail.trim();
     if (!sid || !password) {
-      Toast.error(isZh ? '请填写邮箱或用户名和密码' : 'Enter your email or username and password');
+      Toast.error(isZh ? '请填写账号和密码' : 'Enter your account and password');
       return;
     }
     setLoading(true);
@@ -94,9 +94,9 @@ function Login() {
           <form className="mt-0 space-y-4" onSubmit={handleSubmit}>
           <InputField
             id="login-account"
-            label={isZh ? '学校邮箱或用户名' : 'School email or username'}
+            label={isZh ? '学号、学校邮箱或用户名' : 'Student ID, school email or username'}
             type="text"
-            placeholder={isZh ? '输入邮箱或用户名' : 'Enter your email or username'}
+            placeholder={isZh ? '输入学号、邮箱或用户名' : 'Enter your student ID, email or username'}
             value={studentIdOrEmail}
             onChange={(e) => setStudentIdOrEmail(e.target.value)}
             autoComplete="username"

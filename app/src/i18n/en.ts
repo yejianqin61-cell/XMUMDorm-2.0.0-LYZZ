@@ -419,6 +419,7 @@ export const en: Record<MessageKey, string> = {
   'auth.passwordOk': 'Password length is fine',
   'auth.email': 'Campus email',
   'auth.emailDomain': 'Use your @xmu.edu.my email',
+  'auth.emailHint': 'Student ID alone works, we add @xmu.edu.my',
   'auth.sendCode': 'Send code',
   'auth.sendFailed': 'Code was not sent',
   'auth.resendIn': 'Resend in {n}s',

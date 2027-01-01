@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { sendResetCode, resetPassword } from '@shared/api/auth';
 import { getApiErrorMessage } from '@shared/utils/apiError';
+import { completeCampusEmail } from '@shared/utils/campusEmail';
 import { authPath, loginReturnTarget } from '../utils/loginReturn';
 import { useLanguage } from '../context/LanguageContextState';
 import AuthPageShell from '../components/auth/AuthPageShell';
@@ -30,7 +31,7 @@ function ResetPassword() {
   };
 
   const handleSendCode = async () => {
-    const em = email.trim();
+    const em = completeCampusEmail(email);
     if (!em) {
       showMsg(isZh ? '请先填写邮箱' : 'Enter your email first', 'error');
       return;
@@ -66,7 +67,7 @@ function ResetPassword() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const em = email.trim();
+    const em = completeCampusEmail(email);
     if (!em || !code.trim() || !newPassword) {
       showMsg(isZh ? '请填写邮箱、验证码和新密码' : 'Enter your email, code, and new password', 'error');
       return;
@@ -110,10 +111,11 @@ function ResetPassword() {
             <InputField
               id="reset-email"
               label={isZh ? '学校邮箱（@xmu.edu.my）' : 'School email (@xmu.edu.my)'}
-              type="email"
-              placeholder={isZh ? '输入邮箱' : 'Enter your email'}
+              type="text"
+              placeholder={isZh ? '输入学号或邮箱' : 'Enter your student ID or email'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => setEmail(completeCampusEmail(email))}
               autoComplete="email"
               disabled={loading}
               inputClassName="py-4 text-base"
@@ -139,7 +141,7 @@ function ResetPassword() {
                 <button
                   type="button"
                   disabled={
-                    loading || sendingCode || codeCountdown > 0 || !email.trim().endsWith('@xmu.edu.my')
+                    loading || sendingCode || codeCountdown > 0 || !completeCampusEmail(email).endsWith('@xmu.edu.my')
                   }
                   onClick={handleSendCode}
                   className="shrink-0 rounded-full border border-white/50 bg-gradient-to-r from-sky-500 to-cyan-400 px-2 py-1.5 text-[10px] font-bold text-zinc-900 shadow-md disabled:opacity-45 sm:px-2.5 sm:text-xs"

@@ -28,6 +28,7 @@ import {
   CODE_LENGTH,
   MIN_PASSWORD_LENGTH,
   codeErrorKey,
+  completeCampusEmail,
   emailErrorKey,
   passwordErrorKey,
   registerBody,
@@ -116,7 +117,7 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
       return;
     }
     try {
-      const result = (await sendVerificationCode(email.current.trim().toLowerCase())) as { success: boolean; code?: string };
+      const result = (await sendVerificationCode(completeCampusEmail(email.current))) as { success: boolean; code?: string };
       if (!result.success) {
         setSendNotice(result.code === 'SEND_LIMIT' ? 'auth.sendLimit' : 'auth.sendFailed');
         return;
@@ -145,6 +146,13 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
           clearLabel={t('action.clear')}
           disabled={disabled}
           errorText={serverError?.field === 'email' ? t(serverError.key) : errorText}
+          onBlur={() => {
+            const full = completeCampusEmail(email.current);
+            if (full === email.current) return;
+            email.current = full;
+            draft.current.email = full;
+            onChange(full);
+          }}
           onChangeText={(next) => {
             email.current = next;
             draft.current.email = next;
@@ -161,7 +169,7 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
       neverDraft: true,
       render: () => (
         <View style={{ gap: theme.space('space_2') }}>
-          <Text role="caption" colorToken="text-muted">{t('auth.emailDomain')}</Text>
+          <Text role="caption" colorToken="text-muted">{t('auth.emailHint')}</Text>
           <CountdownButton
             testID="register-send-code"
             label={t('auth.sendCode')}
@@ -204,11 +212,11 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
     skipDraftRestore: draft.current.email !== '',
     onSubmit: async (values) => {
       setServerError(null);
-      draft.current.email = String(values.email ?? '');
+      draft.current.email = completeCampusEmail(values.email);
       draft.current.code = String(values.code ?? '');
       let result: { success: boolean; code?: string };
       try {
-        result = await verifyRegisterCode(draft.current.email.trim().toLowerCase(), draft.current.code.trim());
+        result = await verifyRegisterCode(draft.current.email, draft.current.code.trim());
       } catch (error) {
         throw toAppError(error);
       }
@@ -310,7 +318,7 @@ function AccountStep({ draft, serverError, setServerError, goTo, onRegistered }:
     onSubmit: async (values) => {
       setServerError(null);
       const result = await session.register(registerBody({
-        email: draft.current.email.toLowerCase(),
+        email: draft.current.email,
         code: draft.current.code,
         username: String(values.username ?? ''),
         password: String(values.password ?? ''),

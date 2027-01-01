@@ -426,6 +426,7 @@ export const zh = {
   'auth.passwordOk': '密码长度合格',
   'auth.email': '校内邮箱',
   'auth.emailDomain': '需要 @xmu.edu.my 邮箱',
+  'auth.emailHint': '只填学号会自动补 @xmu.edu.my',
   'auth.sendCode': '发验证码',
   'auth.sendFailed': '验证码没发出去',
   'auth.resendIn': '{n} 秒后重发',

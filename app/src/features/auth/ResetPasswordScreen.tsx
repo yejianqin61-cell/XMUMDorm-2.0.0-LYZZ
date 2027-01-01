@@ -22,7 +22,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { sendResetCode, resetPassword } from '../../../../shared/api/auth';
-import { CODE_LENGTH, emailErrorKey, codeErrorKey } from './register';
+import { CODE_LENGTH, completeCampusEmail, emailErrorKey, codeErrorKey } from './register';
 import { canSubmitReset, resetBody, resetStepFor } from './reset';
 
 export function ResetPasswordScreen(): React.ReactElement {
@@ -44,7 +44,7 @@ export function ResetPasswordScreen(): React.ReactElement {
       setSendFailed(true);
       return;
     }
-    const result = await sendResetCode(email.trim());
+    const result = await sendResetCode(completeCampusEmail(email));
     if (!result.success) {
       // 服务端知道这个邮箱存不存在（`send-reset-code` 会检查）→ **如实转达**，⛔ 不自己发明隐私策略
       setSendFailed(true);
@@ -72,6 +72,12 @@ export function ResetPasswordScreen(): React.ReactElement {
             clearable
             clearLabel={t('action.clear')}
             disabled={disabled || codeSent}
+            onBlur={() => {
+              const full = completeCampusEmail(value);
+              if (full === value) return;
+              setEmail(full);
+              onChange(full);
+            }}
             onChangeText={(next) => {
               setEmail(next);
               onChange(next);

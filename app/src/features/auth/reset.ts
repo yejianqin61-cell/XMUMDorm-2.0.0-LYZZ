@@ -13,7 +13,7 @@
  */
 
 import type { MessageKey } from '@/i18n';
-import { MIN_PASSWORD_LENGTH, emailErrorKey, codeErrorKey } from './register';
+import { MIN_PASSWORD_LENGTH, completeCampusEmail, emailErrorKey, codeErrorKey } from './register';
 
 export type ResetStep = 'request' | 'confirm';
 
@@ -60,7 +60,7 @@ export type ResetBody = {
 
 export function resetBody(values: ResetValues): ResetBody {
   return {
-    email: String(values.email ?? '').trim(),
+    email: completeCampusEmail(values.email),
     verification_code: String(values.code ?? '').trim(),
     new_password: String(values.newPassword ?? ''),
   };

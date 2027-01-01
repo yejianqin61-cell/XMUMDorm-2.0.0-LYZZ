@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion as Motion } from 'framer-motion';
 import { getApiErrorMessage } from '@shared/utils/apiError';
+import { completeCampusEmail } from '@shared/utils/campusEmail';
 import { useAuth } from '../context/AuthContextState';
 import { authPath, loginReturnTarget } from '../utils/loginReturn';
 import { useLanguage } from '../context/LanguageContextState';
@@ -42,7 +43,7 @@ function Register() {
     e.preventDefault();
 
     if (role === ROLE_STUDENT) {
-      const em = email.trim();
+      const em = completeCampusEmail(email);
       const un = username.trim();
       if (!em || !un || !password) {
         showMsg(isZh ? '请填写邮箱、用户名和密码' : 'Enter your email, username, and password', 'error');
@@ -76,7 +77,7 @@ function Register() {
         role === ROLE_STUDENT
           ? {
               role: ROLE_STUDENT,
-              email: email.trim(),
+              email: completeCampusEmail(email),
               username: username.trim(),
               password,
               verification_code: verificationCode.trim(),
@@ -160,9 +161,10 @@ function Register() {
                   <input
                     id="reg-email"
                     type="text"
-                    placeholder={isZh ? '输入完整邮箱' : 'Enter your full email'}
+                    placeholder={isZh ? '输入学号或完整邮箱' : 'Enter your student ID or full email'}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    onBlur={() => setEmail(completeCampusEmail(email))}
                     autoComplete="email"
                     disabled={loading}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-100 disabled:opacity-60"
@@ -171,10 +173,10 @@ function Register() {
                 {/*
                   这里原本在输入框内右侧浮着一个灰色 @xmu.edu.my（text-slate-300，和 placeholder 同色阶），
                   用户只填了前缀时会以为后缀已经写好，点“发送”却毫无反应（发送按钮对这种输入是 disabled）。
-                  改为下方给一行完整示例，后缀不再出现在输入区里，避免任何“已经填好”的错觉。
+                  改为下方给一行完整示例。只填学号时，离开输入框就把后缀真正写进去，看到的就是会发码的邮箱。
                 */}
                 <p className="pl-0.5 text-[11px] font-medium text-slate-400">
-                  {isZh ? '例如 CST2509054@xmu.edu.my' : 'e.g. CST2509054@xmu.edu.my'}
+                  {isZh ? '例如 CST2509054@xmu.edu.my，只填学号会自动补全' : 'e.g. CST2509054@xmu.edu.my. Enter just your student ID and we add the rest'}
                 </p>
               </div>
               <InputField
@@ -216,9 +218,9 @@ function Register() {
                   />
                   <button
                     type="button"
-                    disabled={loading || sendingCode || codeCountdown > 0 || !email.trim().endsWith('@xmu.edu.my')}
+                    disabled={loading || sendingCode || codeCountdown > 0 || !completeCampusEmail(email).endsWith('@xmu.edu.my')}
                     onClick={async () => {
-                      const em = email.trim();
+                      const em = completeCampusEmail(email);
                       if (!em) {
                         showMsg(isZh ? '请先填写邮箱' : 'Enter your email first', 'error');
                         return;

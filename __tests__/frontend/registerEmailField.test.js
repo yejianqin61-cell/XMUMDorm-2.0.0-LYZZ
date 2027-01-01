@@ -35,13 +35,17 @@ describe('注册页邮箱字段（Web）', () => {
   it('占位文案不再说“输入邮箱前缀”（那正是误导的来源）', () => {
     expect(WEB_REGISTER).not.toContain('输入邮箱前缀');
     expect(WEB_REGISTER).not.toContain('Enter your email prefix');
-    expect(WEB_REGISTER).toContain('输入完整邮箱');
+    expect(WEB_REGISTER).toContain('输入学号或完整邮箱');
   });
 
   it('输入框下方给出完整邮箱示例，中英文都有', () => {
     expect(WEB_REGISTER).toContain(EXAMPLE);
     expect(WEB_REGISTER).toMatch(/isZh \? '例如 /);
     expect(WEB_REGISTER).toMatch(/e\.g\. CST2509054/);
+  });
+
+  it('只填学号时离开输入框就写成完整邮箱', () => {
+    expect(WEB_REGISTER).toContain('onBlur={() => setEmail(completeCampusEmail(email))}');
   });
 
   it('示例在输入框之外，没有塞进 input 的包裹层里', () => {

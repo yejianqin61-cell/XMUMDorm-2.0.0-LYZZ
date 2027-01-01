@@ -11,8 +11,9 @@
  */
 
 import type { MessageKey } from '@/i18n';
+import { CAMPUS_EMAIL_SUFFIX, completeCampusEmail } from '../../../../shared/utils/campusEmail';
 
-export const CAMPUS_EMAIL_SUFFIX = '@xmu.edu.my';
+export { CAMPUS_EMAIL_SUFFIX, completeCampusEmail };
 export const CODE_LENGTH = 6;
 export const MIN_PASSWORD_LENGTH = 6;
 
@@ -32,9 +33,8 @@ export function isCampusEmail(email: string): boolean {
 
 /** 邮箱错误 → 词条 key（`null` = 通过）。文案必须说清"要什么"，⛔ 不只说"格式不对"。 */
 export function emailErrorKey(email: string): MessageKey | null {
-  const value = String(email ?? '').trim();
+  const value = completeCampusEmail(email);
   if (value === '') return 'form.error.required';
-  if (!value.includes('@')) return 'auth.emailDomain';
   return isCampusEmail(value) ? null : 'auth.emailDomain';
 }
 
@@ -74,7 +74,7 @@ export type RegisterBody = {
 export function registerBody(values: RegisterValues): RegisterBody {
   return {
     role: 'student',
-    email: String(values.email ?? '').trim(),
+    email: completeCampusEmail(values.email),
     username: String(values.username ?? '').trim(),
     password: String(values.password ?? ''),
     verification_code: String(values.code ?? '').trim(),
