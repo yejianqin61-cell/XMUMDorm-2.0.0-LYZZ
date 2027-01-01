@@ -5,6 +5,7 @@
  * 计数在内存里，重启清零。没配人机验证时不启用。
  */
 const { captchaSiteKey, checkCaptcha } = require('./captcha');
+const { record } = require('./attackAlert');
 
 const ACCOUNT_FAILS = 5;
 const ACCOUNT_WINDOW_MS = 15 * 60 * 1000;
@@ -20,7 +21,8 @@ function createLoginGuard({ now = Date.now } = {}) {
 
   const keyOf = (identifier) => String(identifier ?? '').trim().toLowerCase().replace(/@xmu\.edu\.my$/, '').slice(0, 100);
 
-  function countSite() {
+  function countSite(ip) {
+    record('login', ip);
     const t = now();
     if (t >= site.until) site = { count: 0, until: t + SITE_WINDOW_MS };
     site.count += 1;
@@ -45,12 +47,12 @@ function createLoginGuard({ now = Date.now } = {}) {
         res.status(503).json({ status: -1, code: 'CAPTCHA_UNAVAILABLE', message: '人机验证暂时不可用，请稍后再试 / Security check unavailable. Try again later.' });
         return false;
       }
-      countSite(); // 攻击没停就一直保持
+      countSite(req.ip); // 攻击没停就一直保持
       res.status(400).json({ status: -1, code: 'CAPTCHA', message: '请先完成人机验证，看不到就刷新页面或更新 App / Complete the security check first. Refresh or update the app if you do not see it.' });
       return false;
     },
-    fail(identifier) {
-      countSite();
+    fail(identifier, ip) {
+      countSite(ip);
       const key = keyOf(identifier);
       const t = now();
       const entry = accounts.get(key);

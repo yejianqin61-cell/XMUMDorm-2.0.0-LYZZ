@@ -606,7 +606,7 @@ router.post('/login', async (req, res) => {
     const users = await findLoginUsers(identifier);
 
     if (!users || users.length === 0) {
-      loginGuard.fail(identifier);
+      loginGuard.fail(identifier, req.ip);
       return res.status(401).json({
         status: -1,
         message:
@@ -621,7 +621,7 @@ router.post('/login', async (req, res) => {
     }
 
     if (!matched) {
-      loginGuard.fail(identifier);
+      loginGuard.fail(identifier, req.ip);
       return res.status(401).json({
         status: -1,
         message: '密码不正确，请重试或使用「重置密码」。 / Incorrect password. Try again or use Reset password.'
@@ -740,7 +740,7 @@ router.post('/restore-account', async (req, res) => {
     if (!(await loginGuard.pass(req, res, identifier))) return undefined;
     const user = await matchPassword((await findLoginUsers(identifier)) || [], password);
     if (!user || user.status === 'deactivated') {
-      loginGuard.fail(identifier);
+      loginGuard.fail(identifier, req.ip);
       return res.status(401).json({ status: -1, message: '账号或密码不正确' });
     }
     if (!(await accountDeletion.restoreAccount(user.id))) {

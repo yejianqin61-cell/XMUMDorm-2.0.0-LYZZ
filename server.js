@@ -72,6 +72,7 @@ app.set('trust proxy', 2);
 const trafficGuard = require('./middleware/trafficGuard');
 // 先认出 Cloudflare 传来的真实 IP，后面的封禁和限流才准
 app.use(require('./middleware/cloudflareOrigin').createCloudflareOrigin());
+app.use(require('./services/attackAlert').createFloodWatch());
 app.use(trafficGuard.createIpBlock());
 if (IS_PROD) app.use(trafficGuard.createStaticLimiter());
 

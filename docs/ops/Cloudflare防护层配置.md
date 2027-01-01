@@ -72,6 +72,14 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
 已于 2027-01-01 完成：端口 `9`、已改名、`CF_ONLY=1` 已开。
 
+## 8. 被攻击时通知
+
+- **后端邮件**：Railway 变量 `ALERT_EMAIL` 填收件邮箱，不填就不发。一分钟登录失败 30 次、十分钟发码被拒 20 次、一分钟限流 100 次，任一条就发信。同一种攻击 30 分钟一封，每天最多 10 封（和验证码共用 Resend 每天 100 封的额度）。代码在 `services/attackAlert.js`。
+- **Cloudflare 邮件**：Notifications 里的 HTTP DDoS Attack Alert，只管大规模攻击。
+- **Railway 邮件**：Workspace → Usage 的 Custom email alert。
+
+被 Cloudflare 拦下的请求到不了后端，后端不会通知；后端整个挂掉时也发不了。
+
 ## 出问题怎么退
 
 - 网页全部打不开：先删 Railway 的 `CF_ONLY`，再检查两边密钥。

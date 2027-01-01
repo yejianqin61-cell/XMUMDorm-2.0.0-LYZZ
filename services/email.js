@@ -81,6 +81,11 @@ async function sendVerificationEmail(to, code, minutes = 10) {
     </div>
   `;
 
+  await sendMail(to, subject, html, text);
+}
+
+/** 按已配置的渠道发一封邮件 */
+async function sendMail(to, subject, html, text) {
   if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
     await sendViaResend(to, subject, html, text);
   } else if (process.env.SMTP_USER && process.env.SMTP_PASS) {
@@ -91,5 +96,6 @@ async function sendVerificationEmail(to, code, minutes = 10) {
 }
 
 module.exports = {
+  sendMail,
   sendVerificationEmail,
 };
