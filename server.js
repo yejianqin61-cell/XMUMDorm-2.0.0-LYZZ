@@ -70,6 +70,8 @@ app.set('trust proxy', 2);
 
 // 放在最前面：封禁的 IP 和刷静态文件的，不进后面的处理
 const trafficGuard = require('./middleware/trafficGuard');
+// 先认出 Cloudflare 传来的真实 IP，后面的封禁和限流才准
+app.use(require('./middleware/cloudflareOrigin').createCloudflareOrigin());
 app.use(trafficGuard.createIpBlock());
 if (IS_PROD) app.use(trafficGuard.createStaticLimiter());
 
