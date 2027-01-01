@@ -9,6 +9,7 @@
     "dev:web": "cd frontend && npm run dev",
     "check:routes-cjs": "node scripts/check-commonjs-routes.js",
     "check:server-load": "node scripts/check-server-load.js",
+    "check:migrations": "node scripts/check-migrations-applied.js",
     "check:overrides": "node tools/check-overrides.js",
     "import-products": "node scripts/bulk-import-products.js",
     "migrate:all": "node scripts/run-migrations-all.js",
