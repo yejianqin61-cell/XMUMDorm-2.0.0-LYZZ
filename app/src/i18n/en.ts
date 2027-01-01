@@ -433,6 +433,7 @@ export const en: Record<MessageKey, string> = {
   'auth.emailHint': 'Student ID alone works, we add @xmu.edu.my',
   'auth.sendCode': 'Send code',
   'auth.sendFailed': 'Code was not sent',
+  'auth.captchaFailed': 'Security check did not load',
   'auth.resendIn': 'Resend in {n}s',
   'auth.devCode': 'Dev code {code}',
   'auth.code': 'Code',

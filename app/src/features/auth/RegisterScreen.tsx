@@ -24,6 +24,7 @@ import { toAppError } from '@/i18n/toAppError';
 import { sendVerificationCode, verifyRegisterCode } from '../../../../shared/api/auth';
 import { useSession } from '@/features/auth/session';
 import { takeAfterLogin } from './afterLogin';
+import { Captcha, useCaptcha } from './Captcha';
 import { MailVerify } from './MailVerify';
 import {
   CODE_LENGTH,
@@ -110,6 +111,9 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
   const [sentTo, setSentTo] = React.useState<string | null>(null);
   const [sendNotice, setSendNotice] = React.useState<'auth.sendFailed' | 'auth.sendLimit' | null>(null);
 
+  const captcha = useCaptcha();
+  const { token: captchaToken, reset: resetCaptcha } = captcha;
+
   const onSendCode = React.useCallback(async () => {
     setSendNotice(null);
     setServerError(null);
@@ -120,7 +124,7 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
     }
     try {
       const to = completeCampusEmail(email.current);
-      const result = (await sendVerificationCode(to)) as { success: boolean; code?: string };
+      const result = (await sendVerificationCode(to, captchaToken)) as { success: boolean; code?: string };
       if (!result.success) {
         setSendNotice(result.code === 'SEND_LIMIT' ? 'auth.sendLimit' : 'auth.sendFailed');
         return;
@@ -129,8 +133,10 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
       setDevCode(revealDevCode(result));
     } catch {
       setSendNotice('auth.sendFailed');
+    } finally {
+      resetCaptcha();
     }
-  }, [setServerError]);
+  }, [captchaToken, resetCaptcha, setServerError]);
 
   const fields: readonly FormFieldDescriptor[] = [
     {
@@ -174,8 +180,10 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
       render: () => (
         <View style={{ gap: theme.space('space_2') }}>
           <Text role="caption" colorToken="text-muted">{t('auth.emailHint')}</Text>
+          <Captcha captcha={captcha} />
           <CountdownButton
             testID="register-send-code"
+            disabled={!captcha.ready}
             label={t('auth.sendCode')}
             formatCountdown={(n) => t('auth.resendIn', { n })}
             onPress={onSendCode}

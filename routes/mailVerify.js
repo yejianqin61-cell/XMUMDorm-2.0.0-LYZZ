@@ -10,7 +10,7 @@ const bcrypt = require('bcryptjs');
 const { createHash, randomInt, timingSafeEqual } = require('node:crypto');
 const { query } = require('../database');
 const { CAMPUS_EMAIL_SUFFIX, campusEmail } = require('../utils/campusEmail');
-const { readVerificationMail, TOKEN_ALPHABET } = require('../services/mailVerify');
+const { readVerificationMail, TOKEN_ALPHABET, verifyAddress } = require('../services/mailVerify');
 
 const SCENES = new Set(['register', 'reset_password']);
 const DAILY_LIMIT = 10;
@@ -18,9 +18,6 @@ const VALID_MINUTES = 30;
 const digest = (value) => createHash('sha256').update(String(value)).digest();
 const tokenHash = (token) => digest(String(token).trim().toUpperCase()).toString('hex');
 const fail = (res, status, code, message) => res.status(status).json({ status: -1, code, message });
-
-/** 收信地址和收信密钥都配好才开放；否则页面不显示入口 */
-const verifyAddress = () => (process.env.SCHOOL_MAIL_SECRET ? String(process.env.MAIL_VERIFY_ADDRESS || '').trim() : '');
 
 const newToken = () => `DORM-${Array.from({ length: 8 }, () => TOKEN_ALPHABET[randomInt(TOKEN_ALPHABET.length)]).join('')}`;
 

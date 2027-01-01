@@ -61,10 +61,10 @@ export async function register(body) {
  * 现在原样带回来（生产环境后端根本不返回该字段，所以这里会是 `undefined`）。
  * Web 侧不使用这个字段，行为不变。
  */
-export async function sendVerificationCode(email) {
+export async function sendVerificationCode(email, captchaToken) {
   const data = await requestRaw('/api/auth/send-verification-code', {
     method: 'POST',
-    body: { email },
+    body: { email, captcha_token: captchaToken || undefined },
     skipAuth: true,
   });
   if (data.status === 0) {
@@ -97,10 +97,10 @@ export async function verifyRegisterCode(email, verificationCode) {
  * @returns {Promise<{ success: boolean, message?: string, verificationCode?: string }>}
  * （同上：只增 `verificationCode`，Web 不受影响）
  */
-export async function sendResetCode(email) {
+export async function sendResetCode(email, captchaToken) {
   const data = await requestRaw('/api/auth/send-reset-code', {
     method: 'POST',
-    body: { email },
+    body: { email, captcha_token: captchaToken || undefined },
     skipAuth: true,
   });
   if (data.status === 0) {
@@ -168,4 +168,10 @@ export async function checkMailVerify(email, scene, token) {
   if (data.status === 0) return { expired: false, verificationCode: data.data?.verified ? String(data.data.verification_code) : null };
   if (data.code === 'CODE_EXPIRED') return { expired: true, verificationCode: null };
   throw new Error(messageFromRaw(data));
+}
+
+/** 人机验证的公开 key；没启用时返回 null */
+export async function getCaptchaSiteKey() {
+  const data = await requestRaw('/api/captcha', { skipAuth: true });
+  return data.status === 0 && typeof data.data?.site_key === 'string' ? data.data.site_key : null;
 }

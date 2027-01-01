@@ -40,4 +40,7 @@ function signedHeader(signature, name) {
     .map((match) => match[2].replace(/\r?\n[ \t]+/g, ' '));
 }
 
-module.exports = { readVerificationMail, TOKEN_ALPHABET };
+/** 收信地址和收信密钥都配好才开放；否则页面不显示入口 */
+const verifyAddress = () => (process.env.SCHOOL_MAIL_SECRET ? String(process.env.MAIL_VERIFY_ADDRESS || '').trim() : '');
+
+module.exports = { readVerificationMail, TOKEN_ALPHABET, verifyAddress };

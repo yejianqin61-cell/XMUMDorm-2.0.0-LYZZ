@@ -120,9 +120,9 @@ describe('P2C2-02 A-03 注册 / D25 倒计时', () => {
 
   describe('TC-P2C2-02-4A · D25 倒计时状态机与按钮', () => {
     it('状态：loading → busy；倒计时中 → counting；否则 ready', () => {
-      expect(resolveCountdownState({ remainingSeconds: 0, loading: false, disabled: false })).toBe('ready');
-      expect(resolveCountdownState({ remainingSeconds: 12, loading: false, disabled: false })).toBe('counting');
-      expect(resolveCountdownState({ remainingSeconds: 0, loading: true, disabled: false })).toBe('busy');
+      expect(resolveCountdownState({ remainingSeconds: 0, loading: false })).toBe('ready');
+      expect(resolveCountdownState({ remainingSeconds: 12, loading: false })).toBe('counting');
+      expect(resolveCountdownState({ remainingSeconds: 0, loading: true })).toBe('busy');
     });
 
     it('点一次后进入倒计时：按钮禁用 + 文案换成剩余秒数', async () => {

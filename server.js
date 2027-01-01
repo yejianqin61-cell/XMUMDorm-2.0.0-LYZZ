@@ -106,6 +106,8 @@ const authLimiter = IS_PROD
   ? rateLimit({
       windowMs: 15 * 60 * 1000,
       max: 150,
+      // 发码有自己的限流；不让刷发码的脚本占掉同学登录的次数
+      skip: (req) => req.path === '/send-verification-code',
       standardHeaders: true,
       legacyHeaders: false,
       message: {
@@ -171,6 +173,7 @@ app.get('/health', (req, res) => {
 // 为认证接口单独挂载更严格的限流中间件
 app.use('/api/auth', authLimiter, authRoutes);
 // 页面要反复查结果，不能占用登录注册的限流额度（校园网共用出口 IP）
+app.get('/api/captcha', (req, res) => res.json({ status: 0, data: { site_key: require('./services/captcha').captchaSiteKey() || null } }));
 app.use('/api/mail-verify', require('./routes/mailVerify').createMailVerifyRouter());
 app.use('/api/posts', postRoutes);
 app.use('/api/canteen', canteenRoutes);
