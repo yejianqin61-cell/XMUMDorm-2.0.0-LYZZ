@@ -32,6 +32,7 @@ const { sendVerificationEmail } = require('../services/email');
 const { grantExp } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
 const { withDormId } = require('../utils/dormId');
+const { campusEmail } = require('../utils/campusEmail');
 
 // 从环境变量获取 JWT 密钥
 // JWT 令牌有效期（7天）
@@ -141,11 +142,6 @@ const MAX_CODE_ATTEMPTS = 5;
 // ponytail: 次数记在进程内存（单实例部署够用）；扩到多实例时改成表字段
 const codeAttempts = new Map();
 
-/** 只填了学号（没写 @）就补上学校后缀。`shared/utils/campusEmail.js` 有同一条规则。 */
-const campusEmail = (value) => {
-  const text = String(value || '').trim().toLowerCase();
-  return /^[a-z0-9._-]+$/.test(text) ? `${text}@xmu.edu.my` : text;
-};
 const fail = (res, code, message) => res.status(400).json({ status: -1, code, message });
 
 /** 返回 `{ id }` 或 `{ code, message }`；连错 MAX_CODE_ATTEMPTS 次把该验证码作废 */

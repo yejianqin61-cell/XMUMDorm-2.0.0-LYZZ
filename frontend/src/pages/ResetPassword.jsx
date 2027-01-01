@@ -11,6 +11,7 @@ import LoginCard from '../components/auth/LoginCard';
 import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
 import CodeSentHint from '../components/auth/CodeSentHint';
+import MailVerify from '../components/auth/MailVerify';
 
 /** 重置密码：与注册页相同的一屏紧凑布局（dense + compact，无整页滚动） */
 function ResetPassword() {
@@ -153,6 +154,7 @@ function ResetPassword() {
                 </button>
               </div>
               <CodeSentHint email={sentTo} isZh={isZh} />
+              <MailVerify key={completeCampusEmail(email)} email={completeCampusEmail(email)} scene="reset_password" isZh={isZh} onVerified={setCode} />
             </div>
 
             <InputField
