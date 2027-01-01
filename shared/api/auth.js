@@ -17,12 +17,13 @@ function messageFromRaw(data) {
  * 登录
  * @param {string} studentIdOrEmail - 邮箱或商家用户名（与登录页一致）
  * @param {string} password
+ * @param {string} [captchaToken] - 后端回 `CAPTCHA` 后，带上人机验证结果重试
  * @returns {Promise<{ success: boolean, message?: string, token?: string, data?: object, httpStatus?: number, code?: string, scheduledAt?: string }>}
  */
-export async function login(studentIdOrEmail, password) {
+export async function login(studentIdOrEmail, password, captchaToken) {
   const s = typeof studentIdOrEmail === 'string' ? studentIdOrEmail.trim() : '';
   const isEmail = s.includes('@');
-  const body = isEmail ? { email: s, password } : { username: s, password };
+  const body = { ...(isEmail ? { email: s } : { username: s }), password, captcha_token: captchaToken || undefined };
   const data = await requestRaw('/api/auth/login', {
     method: 'POST',
     body,
@@ -130,13 +131,13 @@ export async function resetPassword(body) {
 }
 
 /** 冷静期内撤销注销（#207）。 */
-export async function restoreAccount({ email, username, password }) {
+export async function restoreAccount({ email, username, password, captcha_token }) {
   const data = await requestRaw('/api/auth/restore-account', {
     method: 'POST',
-    body: { email, username, password },
+    body: { email, username, password, captcha_token },
     skipAuth: true,
   });
-  return { success: data.status === 0, message: messageFromRaw(data) };
+  return { success: data.status === 0, code: data.code, message: messageFromRaw(data) };
 }
 
 /**

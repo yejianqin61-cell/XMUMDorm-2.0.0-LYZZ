@@ -20,6 +20,7 @@ const router = express.Router();
 
 // 引入密码加密库
 const bcrypt = require('bcryptjs');
+const loginGuard = require('../services/loginGuard').createLoginGuard();
 const accountDeletion = require('../services/accountDeletion');
 
 // 引入 JWT 库
@@ -600,9 +601,12 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const users = await findLoginUsers(hasEmail ? email : username);
+    const identifier = hasEmail ? email : username;
+    if (!(await loginGuard.pass(req, res, identifier))) return undefined;
+    const users = await findLoginUsers(identifier);
 
     if (!users || users.length === 0) {
+      loginGuard.fail(identifier);
       return res.status(401).json({
         status: -1,
         message:
@@ -617,11 +621,14 @@ router.post('/login', async (req, res) => {
     }
 
     if (!matched) {
+      loginGuard.fail(identifier);
       return res.status(401).json({
         status: -1,
         message: '密码不正确，请重试或使用「重置密码」。 / Incorrect password. Try again or use Reset password.'
       });
     }
+
+    loginGuard.success(identifier);
 
     // 冷静期内：密码对了也不发令牌，让用户选择是否撤销注销
     if (user.deletion_scheduled_at) {
@@ -730,8 +737,10 @@ router.post('/restore-account', async (req, res) => {
     if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string' || !password) {
       return res.status(400).json({ status: -1, message: '请输入账号和密码' });
     }
+    if (!(await loginGuard.pass(req, res, identifier))) return undefined;
     const user = await matchPassword((await findLoginUsers(identifier)) || [], password);
     if (!user || user.status === 'deactivated') {
+      loginGuard.fail(identifier);
       return res.status(401).json({ status: -1, message: '账号或密码不正确' });
     }
     if (!(await accountDeletion.restoreAccount(user.id))) {
