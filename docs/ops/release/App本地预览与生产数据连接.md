@@ -5,7 +5,7 @@
 ## 当前连接与验证结果
 
 - 根目录 `.env` 已配置 Railway 公网 MySQL 的 `MYSQL_URL`。本机只执行 `SELECT 1` 验证，连接成功；未运行迁移或修改业务数据。连接测试无法独立证明实例归属，使用本地后端前需与 Railway 生产环境的 MySQL 服务配置核对。
-- 生产 API 为 `https://xmumdorm-200-lyzz-production.up.railway.app`，本机请求 `/health` 得到 HTTP 200。该健康接口本身不检查数据库，数据库连通性由上面的独立 SQL 验证确认。
+- 生产 API 为 `https://api.xmumdorm.com`，本机请求 `/health` 得到 HTTP 200。该健康接口本身不检查数据库，数据库连通性由上面的独立 SQL 验证确认。
 - 本机 `app/.env.local` 已设置 `EXPO_PUBLIC_API_BASE_URL` 指向生产 API。这个文件被 Git 忽略，其他电脑需按下文自行设置。
 - 2026-10-09 已验证 Metro 启动、环境变量加载和基础入口打包；2026-10-12 按 Android Expo Go manifest 的实际入口参数（含 `transform.routerRoot=src/app`）验证完整 App bundle，HTTP 200、4337 个模块，并确认包含通知隔离与设置页提示。类型检查和 lint 无错误；手机上的原生交互仍未验收。
 - 本轮通知修复的 4 个针对性测试套件共 22 个用例通过，覆盖真实 SDK 的安卓 Expo Go 导入、权限与清理、设置页不可用状态，以及开发客户端的提醒安排/撤销和 iOS 权限路径。原始复现测试在修复前曾抛出与用户相同的 SDK 错误，修复后通过。
@@ -46,13 +46,13 @@ npm.cmd ci
 本机已配置此文件；新电脑可创建 `app/.env.local`，内容为：
 
 ```dotenv
-EXPO_PUBLIC_API_BASE_URL=https://xmumdorm-200-lyzz-production.up.railway.app
+EXPO_PUBLIC_API_BASE_URL=https://api.xmumdorm.com
 ```
 
 也可在当前 PowerShell 窗口设置，优先于文件配置：
 
 ```powershell
-$env:EXPO_PUBLIC_API_BASE_URL='https://xmumdorm-200-lyzz-production.up.railway.app'
+$env:EXPO_PUBLIC_API_BASE_URL='https://api.xmumdorm.com'
 ```
 
 不要将 `MYSQL_URL`、数据库密码或 `JWT_SECRET` 放进 App 环境变量。`EXPO_PUBLIC_*` 会进入客户端代码；这里仅放公开 API 地址。配置规则见 [Expo 环境变量文档](https://docs.expo.dev/guides/environment-variables/)。
@@ -119,7 +119,7 @@ npx.cmd expo start --go --lan --clear
 要恢复访问生产 API，在 App 终端停止 Metro，再执行：
 
 ```powershell
-$env:EXPO_PUBLIC_API_BASE_URL='https://xmumdorm-200-lyzz-production.up.railway.app'
+$env:EXPO_PUBLIC_API_BASE_URL='https://api.xmumdorm.com'
 npx.cmd expo start --go --lan --clear
 ```
 
@@ -154,7 +154,7 @@ npx.cmd eas-cli@latest build --platform android --profile development
 仓库已有 `eas.json` 的 `development` 配置，配置流程中保留 `developmentClient: true` 与 `distribution: internal`。安装构建页面提供的 Android APK 后，日常预览运行：
 
 ```powershell
-$env:EXPO_PUBLIC_API_BASE_URL='https://xmumdorm-200-lyzz-production.up.railway.app'
+$env:EXPO_PUBLIC_API_BASE_URL='https://api.xmumdorm.com'
 npx.cmd expo start --dev-client --lan --clear
 ```
 

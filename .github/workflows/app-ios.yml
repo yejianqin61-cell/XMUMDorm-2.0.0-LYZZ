@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  EXPO_PUBLIC_API_BASE_URL: https://xmumdorm-200-lyzz-production.up.railway.app
+  EXPO_PUBLIC_API_BASE_URL: https://api.xmumdorm.com
   # 构建号随每次打包递增：同一版本再传 TestFlight 时不能重号
   IOS_BUILD_NUMBER: ${{ github.run_number }}
 

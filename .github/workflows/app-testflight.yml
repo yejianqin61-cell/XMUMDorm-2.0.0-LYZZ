@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  EXPO_PUBLIC_API_BASE_URL: https://xmumdorm-200-lyzz-production.up.railway.app
+  EXPO_PUBLIC_API_BASE_URL: https://api.xmumdorm.com
   IOS_BUILD_NUMBER: ${{ github.run_number }}
 
 jobs:

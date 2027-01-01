@@ -45,6 +45,12 @@ describe('cloudflareOrigin', () => {
     expect((await viaCf(limited, '/a.png')).status).toBe(200);
   });
 
+  it('健康检查能看出密钥对不对', async () => {
+    expect((await viaCf(makeApp(), '/health')).headers['x-origin-verified']).toBe('1');
+    expect((await viaCf(makeApp(), '/health', USER, 'wrong')).headers['x-origin-verified']).toBeUndefined();
+    expect((await viaCf(makeApp(), '/api/posts')).headers['x-origin-verified']).toBeUndefined();
+  });
+
   it('没开 CF_ONLY 时直连照常可用', async () => {
     expect((await request(makeApp()).get('/api/posts')).status).toBe(200);
   });

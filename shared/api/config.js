@@ -12,7 +12,7 @@
 import { getInjectedBaseUrl } from './platform';
 
 const configuredApiBaseUrl = import.meta.env?.VITE_API_BASE_URL?.trim();
-const nativeApiBaseUrl = 'https://xmumdorm-200-lyzz-production.up.railway.app';
+const nativeApiBaseUrl = 'https://api.xmumdorm.com';
 const isNativeApp =
   typeof window !== 'undefined' &&
   window.Capacitor?.getPlatform?.() !== undefined &&

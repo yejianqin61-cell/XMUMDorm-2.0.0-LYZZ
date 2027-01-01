@@ -12,7 +12,7 @@
  * ## 怎么跑
  * ```powershell
  * cd app
- * $env:LIVE_API_BASE='https://xmumdorm-200-lyzz-production.up.railway.app'
+ * $env:LIVE_API_BASE='https://api.xmumdorm.com'
  * $env:LIVE_API_USER='admin1'; $env:LIVE_API_PASS='<密码>'   # ⛔ 凭据只从环境变量读
  * npx jest src/__tests__/live-api-layer --ci
  * ```

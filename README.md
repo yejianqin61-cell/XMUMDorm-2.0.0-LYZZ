@@ -5,7 +5,7 @@
 
   **A campus life platform built for the Xiamen University Malaysia community.**
 
-  [Live Web App](https://xmumdorm-200-lyzz-production.up.railway.app) · [Architecture](#system-architecture) · [Quick Start](#developer-quick-start) · [Product Journey](#product-journey)
+  [Live Web App](https://www.xmumdorm.com) · [Architecture](#system-architecture) · [Quick Start](#developer-quick-start) · [Product Journey](#product-journey)
 
   [![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?logo=javascript&logoColor=111827)](package.json)
   [![TypeScript](https://img.shields.io/badge/TypeScript-App-3178C6?logo=typescript&logoColor=white)](app/tsconfig.json)
@@ -23,7 +23,7 @@
 
 ## One campus, one place to belong
 
-XMUMDorm brings campus information, student conversations, and everyday services into one experience. Students can follow official notices, find clubs and events, talk in Tree Hole, explore the canteen, exchange second-hand items, request errands, and organize their schedules. The [Web app](https://xmumdorm-200-lyzz-production.up.railway.app) is available now; the native app is being rebuilt in `app/`.
+XMUMDorm brings campus information, student conversations, and everyday services into one experience. Students can follow official notices, find clubs and events, talk in Tree Hole, explore the canteen, exchange second-hand items, request errands, and organize their schedules. The [Web app](https://www.xmumdorm.com) is available now; the native app is being rebuilt in `app/`.
 
 | Discover | Connect | Get things done |
 | :--- | :--- | :--- |
