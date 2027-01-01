@@ -13,6 +13,7 @@ import LoginCard from '../components/auth/LoginCard';
 import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
 import CodeSentHint from '../components/auth/CodeSentHint';
+import MailVerify from '../components/auth/MailVerify';
 
 const ROLE_STUDENT = 'student';
 const ROLE_MERCHANT = 'merchant';
@@ -262,6 +263,7 @@ function Register() {
                   </button>
                 </div>
                 <CodeSentHint email={sentTo} isZh={isZh} />
+                <MailVerify key={completeCampusEmail(email)} email={completeCampusEmail(email)} scene="register" isZh={isZh} onVerified={setVerificationCode} />
               </div>
             </>
           ) : (

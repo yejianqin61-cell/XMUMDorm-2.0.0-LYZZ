@@ -24,6 +24,7 @@ import { toAppError } from '@/i18n/toAppError';
 import { sendVerificationCode, verifyRegisterCode } from '../../../../shared/api/auth';
 import { useSession } from '@/features/auth/session';
 import { takeAfterLogin } from './afterLogin';
+import { MailVerify } from './MailVerify';
 import {
   CODE_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -231,6 +232,10 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
     },
   });
 
+  // 恢复草稿时不经过 onChangeText，这里补上，否则框里有邮箱却发不出验证码
+  React.useEffect(() => { email.current = String(form.values.email ?? ''); }, [form.values.email]);
+  const mail = completeCampusEmail(form.values.email);
+
   return (
     <Form
       testID="register-form"
@@ -238,6 +243,17 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
       sections={[{ title: 'auth.register.step1', fields }]}
       labels={useFormLabels(t('auth.register.next'), t('auth.register.toLogin'))}
       semantic="action"
+      preview={
+        <MailVerify
+          key={mail}
+          email={mail}
+          scene="register"
+          onVerified={(code) => {
+            setServerError(null);
+            form.setValue('code', code);
+          }}
+        />
+      }
       onSettled={() => goTo(2)}
       onCancel={toLogin}
       onRetrySubmit={() => void form.submit()}

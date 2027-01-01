@@ -138,3 +138,34 @@ export async function restoreAccount({ email, username, password }) {
   });
   return { success: data.status === 0, message: messageFromRaw(data) };
 }
+
+/**
+ * 「收不到验证码」的备用验证：学生用学校邮箱把代码发给我们（`routes/mailVerify.js`）。
+ * @returns {Promise<boolean>} 服务端有没有开放
+ */
+export async function isMailVerifyEnabled() {
+  const data = await requestRaw('/api/mail-verify', { method: 'GET', skipAuth: true });
+  return data.status === 0 && data.data?.enabled === true;
+}
+
+/**
+ * @param {string} email
+ * @param {'register'|'reset_password'} scene
+ * @returns {Promise<{ success: boolean, code?: string, message?: string, address?: string, token?: string, minutes?: number }>}
+ */
+export async function startMailVerify(email, scene) {
+  const data = await requestRaw('/api/mail-verify/start', { method: 'POST', body: { email, scene }, skipAuth: true });
+  if (data.status === 0) return { success: true, address: data.data.address, token: data.data.token, minutes: data.data.minutes };
+  return { success: false, code: typeof data.code === 'string' ? data.code : undefined, message: messageFromRaw(data) };
+}
+
+/**
+ * 查邮件收到没有。收到后带回一个普通验证码，直接填进表单。网络出错时抛出，由调用方下次再查。
+ * @returns {Promise<{ expired: boolean, verificationCode: string | null }>}
+ */
+export async function checkMailVerify(email, scene, token) {
+  const data = await requestRaw('/api/mail-verify/status', { method: 'POST', body: { email, scene, token }, skipAuth: true });
+  if (data.status === 0) return { expired: false, verificationCode: data.data?.verified ? String(data.data.verification_code) : null };
+  if (data.code === 'CODE_EXPIRED') return { expired: true, verificationCode: null };
+  throw new Error(messageFromRaw(data));
+}

@@ -23,6 +23,7 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { sendResetCode, resetPassword } from '../../../../shared/api/auth';
 import { CODE_LENGTH, completeCampusEmail, emailErrorKey, codeErrorKey } from './register';
+import { MailVerify } from './MailVerify';
 import { canSubmitReset, resetBody, resetStepFor } from './reset';
 
 export function ResetPasswordScreen(): React.ReactElement {
@@ -33,10 +34,12 @@ export function ResetPasswordScreen(): React.ReactElement {
 
   const [email, setEmail] = React.useState('');
   const [codeSent, setCodeSent] = React.useState(false);
+  const [mailVerified, setMailVerified] = React.useState(false);
   const [devCode, setDevCode] = React.useState<string | null>(null);
   const [sendFailed, setSendFailed] = React.useState(false);
 
-  const step = resetStepFor(codeSent);
+  const ready = codeSent || mailVerified;
+  const step = resetStepFor(ready);
 
   const onSendCode = React.useCallback(async () => {
     setSendFailed(false);
@@ -71,7 +74,7 @@ export function ResetPasswordScreen(): React.ReactElement {
             required
             clearable
             clearLabel={t('action.clear')}
-            disabled={disabled || codeSent}
+            disabled={disabled || ready}
             onBlur={() => {
               const full = completeCampusEmail(value);
               if (full === value) return;
@@ -139,12 +142,14 @@ export function ResetPasswordScreen(): React.ReactElement {
           ] as FormFieldDescriptor[])
         : []),
     ],
-    [codeSent, devCode, email, onSendCode, sendFailed, step, t, theme]
+    [codeSent, devCode, email, onSendCode, ready, sendFailed, step, t, theme]
   );
 
   const form = useForm({
     formId: 'auth:reset',
     fields,
+    // 恢复出来的邮箱进不了上面的 email 状态，验证码也早过期了，不如从头填
+    skipDraftRestore: true,
     onSubmit: async (values) => {
       const errorKey = canSubmitReset(
         {
@@ -152,7 +157,7 @@ export function ResetPasswordScreen(): React.ReactElement {
           code: String(values.code ?? ''),
           newPassword: String(values.newPassword ?? ''),
         },
-        codeSent
+        ready
       );
       if (errorKey !== null) throw { kind: 'validation', params: { field: t(errorKey) } };
       const result = await resetPassword(
@@ -180,6 +185,8 @@ export function ResetPasswordScreen(): React.ReactElement {
     [t]
   );
 
+  const mail = completeCampusEmail(form.values.email);
+
   return (
     <Form
       testID="reset-form"
@@ -187,6 +194,17 @@ export function ResetPasswordScreen(): React.ReactElement {
       sections={[{ title: 'auth.toReset', fields }]}
       labels={labels}
       semantic="action"
+      preview={
+        <MailVerify
+          key={mail}
+          email={mail}
+          scene="reset_password"
+          onVerified={(code) => {
+            setMailVerified(true);
+            form.setValue('code', code);
+          }}
+        />
+      }
       onSettled={() => {
         // 回执 + 回登录页：新密码要用户自己用一次，⛔ 不直接进已登录态
         toast.show({ message: t('auth.resetDone'), tone: 'success' });

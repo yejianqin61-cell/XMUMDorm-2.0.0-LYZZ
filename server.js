@@ -170,6 +170,8 @@ app.get('/health', (req, res) => {
 // 12. API 路由前缀
 // 为认证接口单独挂载更严格的限流中间件
 app.use('/api/auth', authLimiter, authRoutes);
+// 页面要反复查结果，不能占用登录注册的限流额度（校园网共用出口 IP）
+app.use('/api/mail-verify', require('./routes/mailVerify').createMailVerifyRouter());
 app.use('/api/posts', postRoutes);
 app.use('/api/canteen', canteenRoutes);
 app.use('/api/handbook', handbookRoutes);
@@ -189,6 +191,7 @@ app.use('/api/todos', todosRoutes);
 app.use('/api/admin/campus-news', campusNewsRoutes.adminRouter);
 app.use('/api/campus-news', campusNewsRoutes.publicRouter);
 // 学校通知邮件 → 快讯草稿（issue 232）
+app.use('/api/inbound/mail-verify', require('./routes/mailVerify').createMailVerifyInbound());
 app.use('/api/inbound/school-mail', require('./routes/schoolMail').createSchoolMailRouter({ news: campusNewsRoutes.service }));
 app.use('/api/admin', adminRoutes);
 app.use('/api/reports', reportRoutes);
