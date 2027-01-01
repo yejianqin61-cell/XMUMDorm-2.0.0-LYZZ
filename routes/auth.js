@@ -115,7 +115,8 @@ router.post('/send-verification-code', sendLimiter, async (req, res) => {
       });
     }
 
-    if (await sendGuard.hourlyFull()) return sendGuard.rejectBusy(req, res, email, 'hourly_limit');
+    const limited = await sendGuard.sendLimit();
+    if (limited) return sendGuard.rejectBusy(req, res, email, limited);
 
     // 生成 6 位数字验证码
     const code = String(Math.floor(100000 + Math.random() * 900000));
@@ -244,7 +245,8 @@ router.post('/send-reset-code', sendLimiter, async (req, res) => {
       return res.status(429).json({ status: -1, message: '当日验证码发送次数已达上限，请明天再试' });
     }
 
-    if (await sendGuard.hourlyFull()) return sendGuard.rejectBusy(req, res, email, 'hourly_limit');
+    const limited = await sendGuard.sendLimit();
+    if (limited) return sendGuard.rejectBusy(req, res, email, limited);
 
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const codeHash = await bcrypt.hash(code, 10);
