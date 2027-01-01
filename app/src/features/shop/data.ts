@@ -42,7 +42,8 @@ export function readCatalog(raw: unknown): Catalog | null {
       id: row.id, category: text(row.category), nameZh: text(row.name_zh), nameEn: text(row.name_en),
       specZh: text(row.spec_zh), specEn: text(row.spec_en), descriptionZh: text(row.description_zh), descriptionEn: text(row.description_en),
       image: shopImage(row.image_url), priceCents: row.price_cents, stock: count(row.stock),
-      soldOut: Boolean(row.sold_out) || count(row.stock) === 0,
+      // 没定价的也不能买
+      soldOut: Boolean(row.sold_out) || count(row.stock) === 0 || row.price_cents <= 0,
     }];
   });
   return { store, products, open: data.order_window_open === true, nextOpen: text(data.next_open_at), noticeZh: text(settings?.delivery_notice_zh), noticeEn: text(settings?.delivery_notice_en) };

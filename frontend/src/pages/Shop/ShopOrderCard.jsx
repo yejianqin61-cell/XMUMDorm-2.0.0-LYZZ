@@ -5,7 +5,7 @@ import Modal from '../../components/ui/Modal';
 import ReceiptViewer from './ShopReceipt';
 import ShopOrderAmounts from './ShopOrderAmounts';
 import ShopOrderNotes from './ShopOrderNotes';
-import { isUnpaid, localized, money, orderStatus, orderTime, statuses, stepBack, transitions } from './shopLabels';
+import { isUnpaid, localized, money, nameWithSpec, orderStatus, orderTime, statuses, stepBack, transitions } from './shopLabels';
 
 /** 商家后台的一张订单。act(run) 执行一个操作并刷新列表。 */
 export default function ShopOrderCard({ order, api, isZh, locked, checkbox, act, onDelete }) {
@@ -18,7 +18,8 @@ export default function ShopOrderCard({ order, api, isZh, locked, checkbox, act,
   const label = value => statuses[value][isZh ? 0 : 1];
   const advance = value => {
     // 确认收款后不能退回，先问一次
-    if (value === 'confirmed' && !window.confirm(t(`确认已收到 ${money(order.total_cents)}？确认后不能退回。`, `Confirm that you received ${money(order.total_cents)}? This cannot be undone.`))) return;
+    const batch = order.paid_batch;
+    if (value === 'confirmed' && !window.confirm(t(`确认已收到 ${money(order.total_cents)}？${batch ? `（截图是 ${batch.count} 天一起付的，共 ${money(batch.total_cents)}）` : ''}确认后不能退回。`, `Confirm that you received ${money(order.total_cents)}? ${batch ? `(One receipt covers ${batch.count} days, ${money(batch.total_cents)} in total.) ` : ''}This cannot be undone.`))) return;
     act(() => api.status(order.id, value));
   };
   return <article className="shop-order">
@@ -26,9 +27,10 @@ export default function ShopOrderCard({ order, api, isZh, locked, checkbox, act,
     <p>{order.slot_json.delivery_date} · {localized(order.slot_json, 'label', isZh)}</p>
     <p>{order.address_json.building} / {order.address_json.room} · {order.address_json.contact_name} · {order.address_json.contact}</p>
     <p>{t('下单时间', 'Ordered')}：{orderTime(order.created_at, isZh)}{method && <> · {t('付款方式', 'Payment')}：{localized(method, 'name', isZh)}</>}</p>
-    {order.items_json.map(item => <p key={item.product_id}>{[localized(item, 'name', isZh), localized(item, 'spec', isZh)].filter(Boolean).join(' · ')} × {item.quantity}</p>)}
+    {order.items_json.map(item => <p key={item.product_id}>{nameWithSpec(item, isZh)} × {item.quantity}</p>)}
     <ShopOrderAmounts order={order} isZh={isZh} />
     <ShopOrderNotes order={order} isZh={isZh} />
+    {waiting && order.paid_batch && <p className="shop-warning">{t(`这位顾客一次订了 ${order.paid_batch.count} 天，截图是一起付的，共 ${money(order.paid_batch.total_cents)}。`, `This customer ordered ${order.paid_batch.count} days and paid ${money(order.paid_batch.total_cents)} with one receipt.`)}</p>}
     <ReceiptViewer api={api} order={order} isZh={isZh} />
     <div className="shop-actions">
       {transitions[order.status]?.map(value => value === 'cancelled'

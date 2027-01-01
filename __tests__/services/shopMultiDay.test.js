@@ -59,7 +59,7 @@ it.each([
 
 it('付款截图：单日单只写自己，多日单写同一批', async () => {
   const conn = { execute: jest.fn(async () => [[{ id: 7 }, { id: 8 }]]) };
-  expect(await shop.proofTargets(conn, { id: 3, idempotency_key: 'plain_key_000000' }, 1, 1)).toEqual([3]);
-  expect(await shop.proofTargets(conn, { id: 7, idempotency_key: 'abc_def-d2' }, 1, 1)).toEqual([7, 8]);
+  expect(await shop.pendingTargets(conn, { id: 3, idempotency_key: 'plain_key_000000' }, 1, 1)).toEqual([3]);
+  expect(await shop.pendingTargets(conn, { id: 7, idempotency_key: 'abc_def-d2' }, 1, 1)).toEqual([7, 8]);
   expect(conn.execute.mock.calls[0][1]).toEqual([1, 1, 'abc\\_def-d%']);
 });

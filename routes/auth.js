@@ -141,7 +141,11 @@ const MAX_CODE_ATTEMPTS = 5;
 // ponytail: 次数记在进程内存（单实例部署够用）；扩到多实例时改成表字段
 const codeAttempts = new Map();
 
-const campusEmail = (value) => String(value || '').trim().toLowerCase();
+/** 只填了学号（没写 @）就补上学校后缀。`shared/utils/campusEmail.js` 有同一条规则。 */
+const campusEmail = (value) => {
+  const text = String(value || '').trim().toLowerCase();
+  return /^[a-z0-9._-]+$/.test(text) ? `${text}@xmu.edu.my` : text;
+};
 const fail = (res, code, message) => res.status(400).json({ status: -1, code, message });
 
 /** 返回 `{ id }` 或 `{ code, message }`；连错 MAX_CODE_ATTEMPTS 次把该验证码作废 */
@@ -189,7 +193,7 @@ router.post('/verify-code', async (req, res) => {
 // ============================================
 router.post('/send-reset-code', async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = campusEmail(req.body && req.body.email);
 
     if (!email) {
       return res.status(400).json({ status: -1, message: '邮箱不能为空' });
@@ -251,7 +255,8 @@ router.post('/send-reset-code', async (req, res) => {
 // ============================================
 router.post('/reset-password', async (req, res) => {
   try {
-    const { email, verification_code, new_password } = req.body || {};
+    const { verification_code, new_password } = req.body || {};
+    const email = campusEmail(req.body && req.body.email);
 
     if (!email || !verification_code || !new_password) {
       return res.status(400).json({ status: -1, message: '邮箱、验证码和新密码不能为空' });
@@ -553,7 +558,7 @@ router.post('/register', async (req, res) => {
 // ============================================
 // 用户登录路由
 // ============================================
-// 学生仅支持邮箱登录；商家支持用户名登录。即：email 或 username（其一）+ 密码
+// email 或 username（其一）+ 密码；没写 @ 时既可能是用户名，也可能是学号，两种都查
 router.post('/login', async (req, res) => {
   try {
     const { email, username, password } = req.body;
@@ -574,7 +579,7 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const users = await findLoginUser(hasEmail, hasEmail ? email : username);
+    const users = await findLoginUsers(hasEmail ? email : username);
 
     if (!users || users.length === 0) {
       return res.status(401).json({
@@ -584,13 +589,13 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    const user = users[0];
+    const matched = await matchPassword(users, password);
+    const user = matched || users[0];
     if (user.status === 'deactivated') {
       return res.status(403).json({ status: -1, message: '该账号已注销，无法登录。' });
     }
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash);
 
-    if (!isPasswordValid) {
+    if (!matched) {
       return res.status(401).json({
         status: -1,
         message: '密码不正确，请重试或使用「重置密码」。 / Incorrect password. Try again or use Reset password.'
@@ -669,17 +674,30 @@ router.post('/login', async (req, res) => {
 });
 
 // 导出路由对象
-/** 按邮箱或用户名取登录用户；086 迁移未执行时退回不带注销字段的查询。 */
-async function findLoginUser(byEmail, identifier) {
+/**
+ * 取可能的登录用户：带 @ 按邮箱；不带 @ 时用户名和「学号 + 学校后缀」都算，最多两人。
+ * 086 迁移未执行时退回不带注销字段的查询。
+ */
+async function findLoginUsers(identifier) {
+  const text = String(identifier).trim();
+  const byEmail = text.includes('@');
   const columns = 'id, dorm_id, student_id, username, email, password_hash, role, status';
-  const where = byEmail ? 'email = ?' : 'username = ?';
-  const params = [String(identifier).trim()];
+  const where = byEmail ? 'email = ?' : '(username = ? OR email = ?)';
+  const params = byEmail ? [text] : [text, campusEmail(text)];
   try {
     return await query(`SELECT ${columns}, deletion_scheduled_at FROM users WHERE ${where}`, params);
   } catch (error) {
     if (error?.code !== 'ER_BAD_FIELD_ERROR') throw error;
     return query(`SELECT ${columns} FROM users WHERE ${where}`, params);
   }
+}
+
+/** 别人把用户名取成你的学号时，也只会登录密码对得上的那个账号 */
+async function matchPassword(users, password) {
+  for (const user of users) {
+    if (await bcrypt.compare(password, user.password_hash)) return user;
+  }
+  return null;
 }
 
 // 撤销注销：冷静期内没有可用令牌，用账号 + 密码验明身份（限流随 /api/auth）
@@ -691,9 +709,8 @@ router.post('/restore-account', async (req, res) => {
     if (typeof identifier !== 'string' || !identifier.trim() || typeof password !== 'string' || !password) {
       return res.status(400).json({ status: -1, message: '请输入账号和密码' });
     }
-    const users = await findLoginUser(hasEmail, identifier);
-    const user = users?.[0];
-    if (!user || user.status === 'deactivated' || !(await bcrypt.compare(password, user.password_hash))) {
+    const user = await matchPassword((await findLoginUsers(identifier)) || [], password);
+    if (!user || user.status === 'deactivated') {
       return res.status(401).json({ status: -1, message: '账号或密码不正确' });
     }
     if (!(await accountDeletion.restoreAccount(user.id))) {

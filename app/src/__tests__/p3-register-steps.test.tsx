@@ -36,6 +36,17 @@ beforeEach(async () => {
   await require('@/shared/storage').removeItem('draft:auth:register');
 });
 
+it.each([true, false])('只填学号发码（成功=%s）：发到完整邮箱，成功才写明发到哪里', async (success) => {
+  api.sendVerificationCode.mockResolvedValue({ success });
+  const view = await renderApp(<RegisterScreen />);
+  await fireEvent.changeText(view.getByTestId('register-email'), 'CST2509054');
+  await fireEvent.press(view.getByTestId('register-send-code'));
+  await waitFor(() => expect(view.getByTestId(success ? 'register-code-sent' : 'register-send-failed')).toBeTruthy());
+  expect(api.sendVerificationCode).toHaveBeenCalledWith('cst2509054@xmu.edu.my');
+  if (success) expect(view.getByText(/cst2509054@xmu\.edu\.my/)).toBeTruthy();
+  else expect(view.queryByTestId('register-code-sent')).toBeNull();
+});
+
 it('验证码通过进第 2 步，返回后邮箱和验证码还在', async () => {
   api.verifyRegisterCode.mockResolvedValue({ success: true });
   const view = await fillFirstStep();

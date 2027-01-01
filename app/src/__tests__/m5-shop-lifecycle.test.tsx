@@ -10,7 +10,7 @@ jest.mock('expo-router', () => {
   return { useRouter: () => ({ push: mockPush, replace: jest.fn() }), useFocusEffect: (effect: () => void) => React.useEffect(effect, [effect]) };
 });
 jest.mock('@/features/auth/session', () => ({ useSession: () => ({ isSignedIn: true }) }));
-const mockApi = { order: jest.fn(), cancelOrder: jest.fn(), setOrderAddress: jest.fn(), myOrders: jest.fn(), proofUrl: () => '/p' };
+const mockApi = { order: jest.fn(), cancelOrder: jest.fn(), setOrderAddress: jest.fn(), reorder: jest.fn(), myOrders: jest.fn(), proofUrl: () => '/p' };
 jest.mock('../../../shared/api/shop', () => ({ createShopApi: () => mockApi, shopApi: { myOrders: (page: number) => mockApi.myOrders(page) } }));
 
 const raw = {
@@ -41,6 +41,7 @@ describe('商城订单：期限、取消、改地址、所有店', () => {
     const view = await renderApp(<ShopOrderScreen slug="water-home" orderId="12" />);
     await waitFor(() => expect(view.getByTestId('shop-edit-address')).toBeTruthy());
     await fireEvent.press(view.getByTestId('shop-edit-address'));
+    expect(view.getByText('这次订的 3 天会一起改')).toBeTruthy();
     await fireEvent.changeText(view.getByTestId('shop-order-room'), '202');
     await fireEvent.press(view.getByTestId('shop-address-save'));
     await waitFor(() => expect(mockApi.setOrderAddress).toHaveBeenCalledWith(12, { ...raw.address_json, room: '202' }));
@@ -51,6 +52,8 @@ describe('商城订单：期限、取消、改地址、所有店', () => {
     const paid = await renderApp(<ShopOrderScreen slug="water-home" orderId="12" />);
     await waitFor(() => expect(paid.getByTestId('shop-proof-delete')).toBeTruthy());
     expect(paid.queryByTestId('shop-cancel')).toBeNull();
+    // 已经付过了，不再催付款
+    expect(paid.queryByTestId('shop-order-batch')).toBeNull();
   });
 
   it('商家取消：显示原因和退款', async () => {
@@ -58,6 +61,14 @@ describe('商城订单：期限、取消、改地址、所有店', () => {
     const cancelled = await renderApp(<ShopOrderScreen slug="water-home" orderId="12" />);
     await waitFor(() => expect(cancelled.getByText('商家取消：缺货')).toBeTruthy());
     expect(cancelled.getByText('待退款')).toBeTruthy();
+  });
+
+  it('店铺停业后再来一单：直接说停业，不让人反复重试', async () => {
+    mockApi.reorder.mockRejectedValue(Object.assign(new Error('x'), { status: 404 }));
+    const view = await renderApp(<ShopOrderScreen slug="water-home" orderId="12" />);
+    await waitFor(() => expect(view.getByTestId('shop-reorder')).toBeTruthy());
+    await fireEvent.press(view.getByTestId('shop-reorder'));
+    await waitFor(() => expect(view.getByText('店铺已停业')).toBeTruthy());
   });
 
   it('所有店的订单：标店名，点进各店详情', async () => {

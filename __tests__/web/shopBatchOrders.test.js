@@ -1,6 +1,7 @@
-let nextOrderStatus, selectedOrderSteps, advanceOrderSteps;
+let canAdvance, newKey, nextOrderStatus, selectedOrderSteps, advanceOrderSteps;
 beforeAll(async () => {
-  ({nextOrderStatus, selectedOrderSteps, advanceOrderSteps} = await import('../../frontend/src/pages/Shop/shopBatchOrders.js'));
+  ({newKey} = await import('../../frontend/src/pages/Shop/shopKey.js'));
+  ({canAdvance, nextOrderStatus, selectedOrderSteps, advanceOrderSteps} = await import('../../frontend/src/pages/Shop/shopBatchOrders.js'));
 });
 test('each actionable state advances exactly one step, never cancels', () => {
   expect(['pending_verification','confirmed','preparing','delivering'].map(nextOrderStatus))
@@ -38,4 +39,22 @@ test('requests are sequential rather than firing all writes concurrently', async
   finishFirst({});
   await pending;
   expect(update).toHaveBeenCalledTimes(2);
+});
+
+test('待付款的单不能批量推进；没有付款方式的旧单可以', () => {
+  const unpaid = {id:1,status:'pending_verification',has_proof:0,payment_json:{selected_method:{id:'qr'}}};
+  expect(canAdvance(unpaid)).toBe(false);
+  expect(canAdvance({...unpaid,has_proof:1})).toBe(true);
+  expect(canAdvance({...unpaid,payment_json:{}})).toBe(true);
+  expect(selectedOrderSteps([unpaid],{1:'pending_verification'})).toEqual([]);
+});
+test('旧浏览器没有 randomUUID 也能生成合格的下单标识', () => {
+  const real = globalThis.crypto;
+  try {
+    for (const crypto of [undefined, {getRandomValues: bytes => bytes.fill(7)}]) {
+      Object.defineProperty(globalThis,'crypto',{value:crypto,configurable:true,writable:true});
+      expect(newKey()).toMatch(/^[\w-]{16,72}$/);
+    }
+  } finally { Object.defineProperty(globalThis,'crypto',{value:real,configurable:true,writable:true}); }
+  expect(newKey()).not.toBe(newKey());
 });

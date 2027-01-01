@@ -24,6 +24,7 @@ beforeEach(() => {
   query.mockImplementation(async (sql) => {
     if (state.failOn && sql.includes(state.failOn)) throw new Error('db down');
     if (sql.startsWith('SELECT status, deletion_scheduled_at')) return [{ status: 'active', deletion_scheduled_at: state.tokenPending }];
+    if (sql.includes("refund_status = 'due'")) return [{ n: state.refunds || 0 }];
     if (sql.includes('FROM shop_orders')) return [{ n: state.orders }];
     if (sql.startsWith('SELECT id, role, password_hash')) return [{ id: 1, role: state.role, password_hash: HASH, deletion_scheduled_at: state.pending }];
     if (sql.includes('deletion_requested_at = NOW()')) { state.pending = '2026-12-28T00:00:00.000Z'; return { affectedRows: 1 }; }
@@ -40,6 +41,12 @@ describe('POST /api/users/me/deletion', () => {
     const res = await apply({ password: 'right-pass' });
     expect(res.status).toBe(201);
     expect(res.body.data.scheduled_at).toBe('2026-12-28T00:00:00.000Z');
+  });
+  it('409 还有订单等商家退款时不能注销', async () => {
+    state.refunds = 1;
+    const res = await apply({ password: 'right-pass' });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain('退款');
   });
   it('401 未登录 / 密码错误', async () => {
     expect((await request(app).post('/api/users/me/deletion').send({ password: 'x' })).status).toBe(401);

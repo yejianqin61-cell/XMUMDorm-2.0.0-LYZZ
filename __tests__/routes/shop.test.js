@@ -126,13 +126,13 @@ describe('shop validation and atomic service',()=>{
   test('transaction failure rolls back and releases',async()=>{const conn={beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn()};pool.getConnection.mockResolvedValue(conn);await expect(service.transaction(async()=>{throw Error('test');})).rejects.toThrow('test');expect(conn.rollback).toHaveBeenCalled();expect(conn.commit).not.toHaveBeenCalled();expect(conn.release).toHaveBeenCalled();});
   test('deactivated user cannot write',async()=>{const conn={execute:jest.fn().mockResolvedValue([[{id:1,status:'deactivated'}]])};await expect(service.lockUser(conn,1)).rejects.toThrow();});
   test('checkout rejects legacy and recurring dates that were not explicitly opened',async()=>{
-    const execute=jest.fn().mockResolvedValueOnce([[{id:1,status:'active'}]]).mockResolvedValueOnce([[{id:1}]]).mockResolvedValueOnce([[]]).mockResolvedValueOnce([[{id:4,merchant_id:1,is_special:0,enabled:1,delivery_date:'2099-01-01',cutoff_at:'2099-01-01 10:00:00'}]]);
+    const execute=jest.fn().mockResolvedValueOnce([[{id:1,status:'active'}]]).mockResolvedValueOnce([[]]).mockResolvedValueOnce([[{id:1}]]).mockResolvedValueOnce([[{id:4,merchant_id:1,is_special:0,enabled:1,delivery_date:'2099-01-01',cutoff_at:'2099-01-01 10:00:00'}]]);
     const conn={beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute};pool.getConnection.mockResolvedValue(conn);
     await expect(service.checkout(1,{address:{contact_name:'Demo',contact:'demo@example.test',building:'A',room:'1'},slot_id:4,expected_total_cents:100},'explicit-date-key-1234',1)).rejects.toMatchObject({status:409});
     expect(execute).toHaveBeenCalledTimes(4);expect(conn.rollback).toHaveBeenCalled();
   });
   test('checkout rejects a slot before orders open, even though it exists',async()=>{
-    const execute=jest.fn().mockResolvedValueOnce([[{id:1,status:'active'}]]).mockResolvedValueOnce([[{id:1}]]).mockResolvedValueOnce([[]]).mockResolvedValueOnce([[{id:4,merchant_id:1,is_special:1,enabled:1,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00',order_open_at:'2098-12-31 09:00:00',cutoff_at:'2099-01-01 10:00:00'}]]);
+    const execute=jest.fn().mockResolvedValueOnce([[{id:1,status:'active'}]]).mockResolvedValueOnce([[]]).mockResolvedValueOnce([[{id:1}]]).mockResolvedValueOnce([[{id:4,merchant_id:1,is_special:1,enabled:1,delivery_date:'2099-01-01',delivery_start:'10:00:00',delivery_end:'12:00:00',order_open_at:'2098-12-31 09:00:00',cutoff_at:'2099-01-01 10:00:00'}]]);
     const conn={beginTransaction:jest.fn(),commit:jest.fn(),rollback:jest.fn(),release:jest.fn(),execute};pool.getConnection.mockResolvedValue(conn);
     await expect(service.checkout(1,{address:{contact_name:'Demo',contact:'demo@example.test',building:'A',room:'1'},slot_id:4,expected_total_cents:100},'explicit-date-key-1234',1)).rejects.toMatchObject({status:409,message:expect.stringContaining('下单时段')});
     expect(execute).toHaveBeenCalledTimes(4);expect(conn.rollback).toHaveBeenCalled();

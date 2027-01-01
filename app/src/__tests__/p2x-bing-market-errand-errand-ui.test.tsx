@@ -17,6 +17,8 @@ jest.mock('@/components/ui/ListScreen',()=>{const actual=jest.requireActual('@/c
 const list=listErrands as jest.Mock,detail=getErrandDetail as jest.Mock,take=takeErrand as jest.Mock,done=doneErrand as jest.Mock,me=getMe as jest.Mock;
 const row={id:2,title:'Pickup',reward:5,type:'delivery',status:'open',owner:{id:3,username:'Owner'}};
 const full={...row,description:'Pick up a package',contactInfo:'test contact',taker:null};
+// 页面对非当年的日期会显示年份，写死 2026 会在跨年后失败
+const thisYear=(rest:string)=>`${new Date().getFullYear()}-${rest}`;
 beforeEach(()=>{getQueryClient().clear();jest.clearAllMocks();list.mockReset();detail.mockReset();me.mockReset();take.mockReset();done.mockReset();mockSession.isSignedIn=true;});
 afterEach(()=>getQueryClient().clear());
 it('跑腿列表分页按返回页大小且列表没有联系字段',async()=>{
@@ -32,7 +34,7 @@ it('跑腿列表分页按返回页大小且列表没有联系字段',async()=>{
  await fireEvent.press(v.getByTestId('errand-row-2'));expect(mockPush).toHaveBeenCalledWith('/errand/2');
 });
 it('任务卡显示类型地点截止时间和报酬',async()=>{
- const task={...row,type:'urgent',location:'Library',deadline:'2026-10-16T12:00:00.000Z'};
+ const task={...row,type:'urgent',location:'Library',deadline:thisYear('10-16T12:00:00.000Z')};
  list.mockResolvedValue({list:[task],page:1,pageSize:5,total:1});const v=await renderApp(<ErrandListScreen/>);
  await waitFor(()=>expect(v.getByTestId('errand-row-2')).toBeTruthy());
  const card=v.getByTestId('errand-row-2');
@@ -86,7 +88,7 @@ it('非所有者可认领待接单任务，但不能标记完成',async()=>{
  await waitFor(()=>expect(v.getByTestId('errand-take')).toBeTruthy());expect(v.getByText('接单')).toBeTruthy();expect(v.queryByTestId('errand-done')).toBeNull();
 });
 it('任务详情首屏显示报酬地点截止时间和状态摘要',async()=>{
- const task={...full,location:'Library',deadline:'2026-10-16T12:00:00.000Z'};detail.mockResolvedValue(task);me.mockResolvedValue({id:9,role:'student'});
+ const task={...full,location:'Library',deadline:thisYear('10-16T12:00:00.000Z')};detail.mockResolvedValue(task);me.mockResolvedValue({id:9,role:'student'});
  const v=await renderApp(<ErrandDetailScreen errandId="2"/>);await waitFor(()=>expect(v.getByText('test contact')).toBeTruthy());
  expect(v.getByTestId('errand-detail-summary')).toBeTruthy();expect(v.getByText('RM 5.00')).toBeTruthy();expect(v.getByText('Library')).toBeTruthy();expect(v.getByText('10月16日 20:00')).toBeTruthy();
 });

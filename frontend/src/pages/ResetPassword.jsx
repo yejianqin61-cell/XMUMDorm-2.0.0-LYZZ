@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { sendResetCode, resetPassword } from '@shared/api/auth';
 import { getApiErrorMessage } from '@shared/utils/apiError';
+import { completeCampusEmail } from '@shared/utils/campusEmail';
 import { authPath, loginReturnTarget } from '../utils/loginReturn';
 import { useLanguage } from '../context/LanguageContextState';
 import AuthPageShell from '../components/auth/AuthPageShell';
@@ -9,6 +10,7 @@ import PetAnchorSlot from '../components/pet/PetAnchorSlot';
 import LoginCard from '../components/auth/LoginCard';
 import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
+import CodeSentHint from '../components/auth/CodeSentHint';
 
 /** 重置密码：与注册页相同的一屏紧凑布局（dense + compact，无整页滚动） */
 function ResetPassword() {
@@ -19,6 +21,7 @@ function ResetPassword() {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [codeCountdown, setCodeCountdown] = useState(0);
+  const [sentTo, setSentTo] = useState('');
 
   const navigate = useNavigate();
   const loginTo = authPath('/login', loginReturnTarget(useLocation()));
@@ -30,7 +33,7 @@ function ResetPassword() {
   };
 
   const handleSendCode = async () => {
-    const em = email.trim();
+    const em = completeCampusEmail(email);
     if (!em) {
       showMsg(isZh ? '请先填写邮箱' : 'Enter your email first', 'error');
       return;
@@ -44,6 +47,7 @@ function ResetPassword() {
       const res = await sendResetCode(em);
       if (res.success) {
         showMsg(res.message || (isZh ? '验证码已发送' : 'Code sent'), 'success');
+        setSentTo(em);
         setCodeCountdown(60);
         const timer = setInterval(() => {
           setCodeCountdown((prev) => {
@@ -66,7 +70,7 @@ function ResetPassword() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const em = email.trim();
+    const em = completeCampusEmail(email);
     if (!em || !code.trim() || !newPassword) {
       showMsg(isZh ? '请填写邮箱、验证码和新密码' : 'Enter your email, code, and new password', 'error');
       return;
@@ -110,10 +114,11 @@ function ResetPassword() {
             <InputField
               id="reset-email"
               label={isZh ? '学校邮箱（@xmu.edu.my）' : 'School email (@xmu.edu.my)'}
-              type="email"
-              placeholder={isZh ? '输入邮箱' : 'Enter your email'}
+              type="text"
+              placeholder={isZh ? '输入学号或邮箱' : 'Enter your student ID or email'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              onBlur={() => setEmail(completeCampusEmail(email))}
               autoComplete="email"
               disabled={loading}
               inputClassName="py-4 text-base"
@@ -139,7 +144,7 @@ function ResetPassword() {
                 <button
                   type="button"
                   disabled={
-                    loading || sendingCode || codeCountdown > 0 || !email.trim().endsWith('@xmu.edu.my')
+                    loading || sendingCode || codeCountdown > 0 || !completeCampusEmail(email).endsWith('@xmu.edu.my')
                   }
                   onClick={handleSendCode}
                   className="shrink-0 rounded-full border border-white/50 bg-gradient-to-r from-sky-500 to-cyan-400 px-2 py-1.5 text-[10px] font-bold text-zinc-900 shadow-md disabled:opacity-45 sm:px-2.5 sm:text-xs"
@@ -147,6 +152,7 @@ function ResetPassword() {
                   {codeCountdown > 0 ? `${codeCountdown}s` : sendingCode ? '…' : (isZh ? '发送' : 'Send')}
                 </button>
               </div>
+              <CodeSentHint email={sentTo} isZh={isZh} />
             </div>
 
             <InputField
@@ -190,7 +196,7 @@ function ResetPassword() {
       </div>
 
       <nav className="mt-1 flex w-full max-w-4xl flex-col px-0.5 pb-1" aria-label={isZh ? '返回登录' : 'Back to login'}>
-        <Button as={Link} variant="ghost" to={loginTo} className="!py-2 !text-xs">
+        <Button as={Link} variant="skip" to={loginTo} className="!py-2 !text-[13px]">
           {isZh ? '返回登录' : 'Back to login'}
         </Button>
       </nav>

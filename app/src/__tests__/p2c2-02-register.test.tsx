@@ -62,6 +62,10 @@ describe('P2C2-02 A-03 注册 / D25 倒计时', () => {
       expect(emailErrorKey('a@xmu.edu.my')).toBeNull();
       expect(emailErrorKey('')).toBe('form.error.required');
       expect(emailErrorKey('a@qq.com')).toBe('auth.emailDomain');
+      // 只填学号：自动补后缀，提交体里也是完整邮箱
+      expect(emailErrorKey('CST2509054')).toBeNull();
+      expect(emailErrorKey('张三')).toBe('auth.emailDomain');
+      expect(registerBody({ email: ' CST2509054 ', code: '', username: '', password: '' }).email).toBe('cst2509054@xmu.edu.my');
       // 文案必须存在且**说清要什么**
       expect(zh['auth.emailDomain']).toContain('@xmu.edu.my');
     });

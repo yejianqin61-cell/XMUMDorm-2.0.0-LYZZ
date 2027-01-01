@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { statuses } from './shopLabels';
-import { advanceOrderSteps, nextOrderStatus, selectedOrderSteps } from './shopBatchOrders';
+import { advanceOrderSteps, canAdvance, nextOrderStatus, selectedOrderSteps } from './shopBatchOrders';
 
 export default function ShopOrderBatch({ orders, api, isZh, disabled, refresh, children }) {
   const t = (zh, en) => isZh ? zh : en;
@@ -13,7 +13,7 @@ export default function ShopOrderBatch({ orders, api, isZh, disabled, refresh, c
   const [progress, setProgress] = useState(0);
   const [results, setResults] = useState(null);
   const [refreshError, setRefreshError] = useState(false);
-  const eligible = orders.filter(order => nextOrderStatus(order.status));
+  const eligible = orders.filter(canAdvance);
   const selected = selectedOrderSteps(orders, selection);
   const locked = disabled || busy || !!confirmation || refreshError;
   const label = value => statuses[value]?.[isZh ? 0 : 1] || value;
@@ -50,7 +50,7 @@ export default function ShopOrderBatch({ orders, api, isZh, disabled, refresh, c
       <span>{t(`已选 ${selected.length} 单`, `${selected.length} selected`)}</span>
       <Button disabled={locked || !selected.length} onClick={() => setConfirmation(selected)}>{t('批量推进', 'Advance selected')}</Button>
       <Button variant="outline" disabled={locked || !selected.length} onClick={() => setSelection({})}>{t('取消选择', 'Clear selection')}</Button>
-      <p>{t('全选当前已加载的订单，每单只前进一步；已完成、已取消的订单不参与。', 'Select loaded orders and advance each by one step. Completed and cancelled orders are excluded.')}</p>
+      <p>{t('全选当前已加载的订单，每单只前进一步；待付款、已完成、已取消的订单不参与。', 'Select loaded orders and advance each by one step. Unpaid, completed and cancelled orders are excluded.')}</p>
     </div>
     {results && <div className="shop-notice shop-batch-result" role="status">
       <p>{t(`处理完成：成功 ${results.filter(r => r.success).length} 单，失败 ${results.filter(r => !r.success).length} 单。`, `Finished: ${results.filter(r => r.success).length} succeeded, ${results.filter(r => !r.success).length} failed.`)}</p>
@@ -58,7 +58,7 @@ export default function ShopOrderBatch({ orders, api, isZh, disabled, refresh, c
     </div>}
     {refreshError && <p role="alert">{t('状态刷新失败，请刷新页面核实结果后再操作。', 'Could not refresh orders. Reload and verify the results before continuing.')}</p>}
     {children({ locked: locked || refreshError, checkbox: order => <label className="shop-order-select"><input type="checkbox"
-      aria-label={t(`选择订单 #${order.id}`, `Select order #${order.id}`)} disabled={locked || refreshError || !nextOrderStatus(order.status)}
+      aria-label={t(`选择订单 #${order.id}`, `Select order #${order.id}`)} disabled={locked || refreshError || !canAdvance(order)}
       checked={selected.some(step => step.id === order.id)}
       onChange={event => setSelection(current => ({ ...current, [order.id]: event.target.checked ? order.status : undefined }))}/>
       <span>#{order.id}</span></label> })}

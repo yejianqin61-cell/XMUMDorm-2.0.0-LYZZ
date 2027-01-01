@@ -56,7 +56,7 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   const touched = React.useRef(false);
   const [slotId, setSlotId] = React.useState<number | null>(null);
   const [methodId, setMethodId] = React.useState<string | null>(null);
-  const [days, setDays] = React.useState<number[]>([]);
+  const [chosenDays, setDays] = React.useState<number[]>([]);
   const [pending, setPending] = React.useState<PendingOrder | null>(null);
   const [notice, setNotice] = React.useState<MessageKey | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
@@ -66,6 +66,8 @@ function CheckoutBody({ slug }: { slug: string }): React.ReactElement {
   // 购物车、时段、付款方式或优惠码一变，旧试算作废
   // 送水多日订购（issue 239）：购物车全是水、且能订的不只是「此刻这一个时段」时才换成选日期
   const upcoming = info.data?.upcoming ?? [];
+  // 选好后又截单或订满的日子不再算数，界面上也点不掉
+  const days = chosenDays.filter((value) => upcoming.some((slot) => slot.id === value));
   const openIds = info.data?.slots.map((slot) => slot.id) ?? [];
   const waterOnly = (cart.data?.lines.length ?? 0) > 0 && cart.data!.lines.every((line) => line.unavailable || line.category === 'water');
   const byDay = waterOnly && upcoming.length > 0 && (upcoming.length > 1 || !openIds.includes(upcoming[0].id));
