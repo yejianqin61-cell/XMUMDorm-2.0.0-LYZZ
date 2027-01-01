@@ -10,6 +10,7 @@ import PetAnchorSlot from '../components/pet/PetAnchorSlot';
 import LoginCard from '../components/auth/LoginCard';
 import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
+import CodeSentHint from '../components/auth/CodeSentHint';
 
 /** 重置密码：与注册页相同的一屏紧凑布局（dense + compact，无整页滚动） */
 function ResetPassword() {
@@ -20,6 +21,7 @@ function ResetPassword() {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [codeCountdown, setCodeCountdown] = useState(0);
+  const [sentTo, setSentTo] = useState('');
 
   const navigate = useNavigate();
   const loginTo = authPath('/login', loginReturnTarget(useLocation()));
@@ -45,6 +47,7 @@ function ResetPassword() {
       const res = await sendResetCode(em);
       if (res.success) {
         showMsg(res.message || (isZh ? '验证码已发送' : 'Code sent'), 'success');
+        setSentTo(em);
         setCodeCountdown(60);
         const timer = setInterval(() => {
           setCodeCountdown((prev) => {
@@ -149,6 +152,7 @@ function ResetPassword() {
                   {codeCountdown > 0 ? `${codeCountdown}s` : sendingCode ? '…' : (isZh ? '发送' : 'Send')}
                 </button>
               </div>
+              <CodeSentHint email={sentTo} isZh={isZh} />
             </div>
 
             <InputField
@@ -192,7 +196,7 @@ function ResetPassword() {
       </div>
 
       <nav className="mt-1 flex w-full max-w-4xl flex-col px-0.5 pb-1" aria-label={isZh ? '返回登录' : 'Back to login'}>
-        <Button as={Link} variant="ghost" to={loginTo} className="!py-2 !text-xs">
+        <Button as={Link} variant="skip" to={loginTo} className="!py-2 !text-[13px]">
           {isZh ? '返回登录' : 'Back to login'}
         </Button>
       </nav>

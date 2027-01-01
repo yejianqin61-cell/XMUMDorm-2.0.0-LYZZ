@@ -101,6 +101,9 @@ export function ResetPasswordScreen(): React.ReactElement {
             {sendFailed ? (
               <InlineNotice testID="reset-send-failed" tone="warning" message={t('auth.sendFailed')} />
             ) : null}
+            {codeSent ? (
+              <InlineNotice testID="reset-code-sent" tone="info" message={t('auth.codeSentTo', { email: completeCampusEmail(email) })} />
+            ) : null}
             {devCode !== null ? (
               <InlineNotice testID="reset-dev-code" tone="info" message={t('auth.devCode', { code: devCode })} />
             ) : null}
@@ -136,7 +139,7 @@ export function ResetPasswordScreen(): React.ReactElement {
           ] as FormFieldDescriptor[])
         : []),
     ],
-    [codeSent, devCode, onSendCode, sendFailed, step, t, theme]
+    [codeSent, devCode, email, onSendCode, sendFailed, step, t, theme]
   );
 
   const form = useForm({

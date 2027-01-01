@@ -106,6 +106,7 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
   const theme = useTheme();
   const email = React.useRef(draft.current.email);
   const [devCode, setDevCode] = React.useState<string | null>(null);
+  const [sentTo, setSentTo] = React.useState<string | null>(null);
   const [sendNotice, setSendNotice] = React.useState<'auth.sendFailed' | 'auth.sendLimit' | null>(null);
 
   const onSendCode = React.useCallback(async () => {
@@ -117,11 +118,13 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
       return;
     }
     try {
-      const result = (await sendVerificationCode(completeCampusEmail(email.current))) as { success: boolean; code?: string };
+      const to = completeCampusEmail(email.current);
+      const result = (await sendVerificationCode(to)) as { success: boolean; code?: string };
       if (!result.success) {
         setSendNotice(result.code === 'SEND_LIMIT' ? 'auth.sendLimit' : 'auth.sendFailed');
         return;
       }
+      setSentTo(to);
       setDevCode(revealDevCode(result));
     } catch {
       setSendNotice('auth.sendFailed');
@@ -177,6 +180,7 @@ function EmailStep({ draft, serverError, setServerError, goTo, toLogin }: StepPr
             onPress={onSendCode}
           />
           {sendNotice ? <InlineNotice testID="register-send-failed" tone="warning" message={t(sendNotice)} /> : null}
+          {sentTo !== null ? <InlineNotice testID="register-code-sent" tone="info" message={t('auth.codeSentTo', { email: sentTo })} /> : null}
           {devCode !== null ? <InlineNotice testID="register-dev-code" tone="info" message={t('auth.devCode', { code: devCode })} /> : null}
         </View>
       ),

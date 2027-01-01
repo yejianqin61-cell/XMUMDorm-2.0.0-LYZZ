@@ -12,6 +12,7 @@ import PetAnchorSlot from '../components/pet/PetAnchorSlot';
 import LoginCard from '../components/auth/LoginCard';
 import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
+import CodeSentHint from '../components/auth/CodeSentHint';
 
 const ROLE_STUDENT = 'student';
 const ROLE_MERCHANT = 'merchant';
@@ -28,6 +29,7 @@ function Register() {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [codeCountdown, setCodeCountdown] = useState(0);
+  const [sentTo, setSentTo] = useState('');
 
   const navigate = useNavigate();
   const { startSession } = useAuth();
@@ -234,6 +236,7 @@ function Register() {
                         const res = await sendVerificationCode(em);
                         if (res.success) {
                           showMsg(res.message || (isZh ? '验证码已发送' : 'Code sent'), 'success');
+                          setSentTo(em);
                           setCodeCountdown(60);
                           const timer = setInterval(() => {
                             setCodeCountdown((prev) => {
@@ -258,6 +261,7 @@ function Register() {
                     {codeCountdown > 0 ? `${codeCountdown}s` : sendingCode ? '…' : (isZh ? '发送' : 'Send')}
                   </button>
                 </div>
+                <CodeSentHint email={sentTo} isZh={isZh} />
               </div>
             </>
           ) : (

@@ -105,6 +105,7 @@ describe('P2C2-03 A-04 找回密码', () => {
       await user.type(view.getByTestId('reset-email'), 'student@xmu.edu.my');
       await user.press(view.getByTestId('reset-send-code'));
       const code = await view.findByTestId('reset-code');
+      expect(view.getByText(/student@xmu\.edu\.my/)).toBeTruthy(); // 写明发到哪个邮箱
 
       // 真正接收键盘输入的控件必须覆盖可见格子，不能缩成格子下方的透明细条。
       expect(code).toHaveStyle({ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 });
