@@ -29,7 +29,7 @@ SSL/TLS 模式选 **Full**。⚠️ 它管整个域名，改之前先记下原�
 
 Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
-- 条件：URI Path starts with `/`。免费版不能按域名选；网页走 Vercel，不经过 Cloudflare，不受影响
+- 条件：URI Path starts with `/api`。免费版不能按域名选；不要写成 `/`，否则校园网同学看图也会被算进去
 - 按 IP 计数，10 秒内超过 **200** 次就 Block，持续 10 秒（免费版只有这一档）
 
 校园网很多人共用一个出口 IP，不要设太低。
@@ -40,6 +40,15 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
 - 条件：`(ip.src.country eq "T1")`，`T1` 是 Cloudflare 给 Tor 的代号
 - 动作：Block
+
+刷图的固定 IP 也写在这条里：`or (ip.src in {…})`。
+
+## 5.2 图片域名
+
+图片桶（R2）绑定 `img.xmumdorm.com`，Railway 变量 `PUBLIC_ASSET_BASE_URL` = `https://img.xmumdorm.com/jack-dorm-assets`，图片由 Cloudflare 缓存，防止有人刷图产生读取费用。
+
+- 自定义规则 `img-no-query`（Block）：`(http.host eq "img.xmumdorm.com" and http.request.uri.query ne "" and not (starts_with(http.request.uri.query, "t=") and len(http.request.uri.query) eq 15))`。随机参数会绕过缓存；`?t=<13 位时间戳>` 是 `utils/assets.js` 自己加的，要放行。
+- `r2.dev` 开关先别关：商品图、收款码、订单快照等约 40 条旧数据写的是旧地址。
 
 不要对 `api.xmumdorm.com` 开 Bot Fight Mode 或 Under Attack：App 过不了网页挑战，会连不上。
 
@@ -62,6 +71,14 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 做法：把旧地址的端口改成没人监听的端口（如 `9`），能随时改回 `8080`。这样仍有少量拒绝连接的流量，所以再把它改成随机名字；**原名不一定能要回来**。
 
 已于 2027-01-01 完成：端口 `9`、已改名、`CF_ONLY=1` 已开。
+
+## 8. 被攻击时通知
+
+- **后端邮件**：Railway 变量 `ALERT_EMAIL` 填收件邮箱，不填就不发。一分钟登录失败 30 次、十分钟发码被拒 20 次、一分钟限流 100 次，任一条就发信。同一种攻击 30 分钟一封，每天最多 10 封（和验证码共用 Resend 每天 100 封的额度）。代码在 `services/attackAlert.js`。
+- **Cloudflare 邮件**：Notifications 里的 HTTP DDoS Attack Alert，只管大规模攻击。
+- **Railway 邮件**：Workspace → Usage 的 Custom email alert。
+
+被 Cloudflare 拦下的请求到不了后端，后端不会通知；后端整个挂掉时也发不了。
 
 ## 出问题怎么退
 

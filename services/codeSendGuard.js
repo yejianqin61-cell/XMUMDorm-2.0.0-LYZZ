@@ -7,16 +7,21 @@ const { rateLimit } = require('express-rate-limit');
 const { query } = require('../database');
 const { verifyAddress } = require('./mailVerify');
 const { checkCaptcha } = require('./captcha');
+const { record } = require('./attackAlert');
 
 // Resend 每天只有 100 封；真实高峰约每小时 30 封
 const HOURLY_TOTAL = 40;
 const PER_IP = 20;
 const STUDENT_EMAIL = /^[a-z]{3}\d{7}@xmu\.edu\.my$/;
 
+// 正常同学很少触发的结果，短时间很多次就是有人在刷
+const SUSPICIOUS = new Set(['format', 'captcha', 'ip_limit', 'hourly_limit']);
+
 const isStudentEmail = (email) => STUDENT_EMAIL.test(email);
 
 /** 留下来源，方便查是谁在刷；不写完整邮箱。转发头可以伪造，只作线索 */
 function logSend(req, result, email) {
+  if (SUSPICIOUS.has(result)) record('code', req.ip);
   console.warn('[send-code]', JSON.stringify({
     result,
     email: `${String(email || '').slice(0, 3)}***`,
