@@ -29,7 +29,7 @@ SSL/TLS 模式选 **Full**。⚠️ 它管整个域名，改之前先记下原�
 
 Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
-- 条件：URI Path starts with `/`。免费版不能按域名选；网页走 Vercel，不经过 Cloudflare，不受影响
+- 条件：URI Path starts with `/api`。免费版不能按域名选；不要写成 `/`，否则校园网同学看图也会被算进去
 - 按 IP 计数，10 秒内超过 **200** 次就 Block，持续 10 秒（免费版只有这一档）
 
 校园网很多人共用一个出口 IP，不要设太低。
@@ -40,6 +40,15 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
 - 条件：`(ip.src.country eq "T1")`，`T1` 是 Cloudflare 给 Tor 的代号
 - 动作：Block
+
+刷图的固定 IP 也写在这条里：`or (ip.src in {…})`。
+
+## 5.2 图片域名
+
+图片桶（R2）绑定 `img.xmumdorm.com`，Railway 变量 `PUBLIC_ASSET_BASE_URL` = `https://img.xmumdorm.com/jack-dorm-assets`，图片由 Cloudflare 缓存，防止有人刷图产生读取费用。
+
+- 自定义规则 `img-no-query`（Block）：`(http.host eq "img.xmumdorm.com" and http.request.uri.query ne "" and not (starts_with(http.request.uri.query, "t=") and len(http.request.uri.query) eq 15))`。随机参数会绕过缓存；`?t=<13 位时间戳>` 是 `utils/assets.js` 自己加的，要放行。
+- `r2.dev` 开关先别关：商品图、收款码、订单快照等约 40 条旧数据写的是旧地址。
 
 不要对 `api.xmumdorm.com` 开 Bot Fight Mode 或 Under Attack：App 过不了网页挑战，会连不上。
 
