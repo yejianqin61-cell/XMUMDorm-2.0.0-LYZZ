@@ -5,11 +5,13 @@ const supertest = require('supertest');
 
 jest.mock('../../database', () => ({ query: jest.fn() }));
 jest.mock('../../services/email', () => ({ sendVerificationEmail: jest.fn() }));
+jest.mock('../../services/captcha', () => ({ checkCaptcha: jest.fn() }));
 jest.mock('../../services/auditLog', () => ({ logAudit: jest.fn() }));
 
 let app;
 let query;
 let sendVerificationEmail;
+let checkCaptcha;
 let hourly;
 let warn;
 beforeEach(() => {
@@ -17,6 +19,8 @@ beforeEach(() => {
   ({ query } = require('../../database'));
   ({ sendVerificationEmail } = require('../../services/email'));
   sendVerificationEmail.mockReset().mockResolvedValue(true);
+  ({ checkCaptcha } = require('../../services/captcha'));
+  checkCaptcha.mockReset().mockResolvedValue('ok');
   hourly = 0;
   query.mockReset().mockImplementation(async (sql) => {
     if (sql.includes('INTERVAL 1 HOUR')) return [{ cnt: hourly }];
@@ -86,5 +90,16 @@ it.each(['send-verification-code', 'send-reset-code'])('发信额度用光时指
 it('数据库出错回 500，不发信', async () => {
   query.mockRejectedValue(new Error('down'));
   expect((await send('CST2509054')).status).toBe(500);
+  expect(sendVerificationEmail).not.toHaveBeenCalled();
+});
+
+it.each(['send-verification-code', 'send-reset-code'])('人机验证没过不发信、不查库：%s', async (path) => {
+  checkCaptcha.mockResolvedValue('failed');
+  const res = await supertest(app).post(`/api/auth/${path}`).send({ email: 'CST2509054', captcha_token: 'bad' });
+  expect([res.status, res.body.code]).toEqual([400, 'CAPTCHA']);
+  expect(checkCaptcha).toHaveBeenCalledWith('bad');
+  checkCaptcha.mockResolvedValue('unavailable');
+  expect((await send('CST2509054', path)).body.code).toBe('SEND_BUSY');
+  expect(query).not.toHaveBeenCalled();
   expect(sendVerificationEmail).not.toHaveBeenCalled();
 });

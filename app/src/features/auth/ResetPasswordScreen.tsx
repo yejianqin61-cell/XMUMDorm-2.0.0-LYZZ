@@ -23,6 +23,7 @@ import { useTheme } from '@/design-system/theme';
 import { useI18n } from '@/i18n';
 import { sendResetCode, resetPassword } from '../../../../shared/api/auth';
 import { CODE_LENGTH, completeCampusEmail, emailErrorKey, codeErrorKey } from './register';
+import { Captcha, useCaptcha } from './Captcha';
 import { MailVerify } from './MailVerify';
 import { canSubmitReset, resetBody, resetStepFor } from './reset';
 
@@ -41,13 +42,16 @@ export function ResetPasswordScreen(): React.ReactElement {
   const ready = codeSent || mailVerified;
   const step = resetStepFor(ready);
 
+  const captcha = useCaptcha();
+  const { token: captchaToken, reset: resetCaptcha } = captcha;
+
   const onSendCode = React.useCallback(async () => {
     setSendFailed(false);
     if (emailErrorKey(email) !== null) {
       setSendFailed(true);
       return;
     }
-    const result = await sendResetCode(completeCampusEmail(email));
+    const result = await sendResetCode(completeCampusEmail(email), captchaToken).finally(resetCaptcha);
     if (!result.success) {
       // 服务端知道这个邮箱存不存在（`send-reset-code` 会检查）→ **如实转达**，⛔ 不自己发明隐私策略
       setSendFailed(true);
@@ -55,7 +59,7 @@ export function ResetPasswordScreen(): React.ReactElement {
     }
     setCodeSent(true);
     setDevCode(typeof result.verificationCode === 'string' ? result.verificationCode : null);
-  }, [email]);
+  }, [captchaToken, email, resetCaptcha]);
 
   const fields = React.useMemo<readonly FormFieldDescriptor[]>(
     () => [
@@ -95,8 +99,10 @@ export function ResetPasswordScreen(): React.ReactElement {
         neverDraft: true,
         render: () => (
           <View style={{ gap: theme.space('space_2') }}>
+            <Captcha captcha={captcha} />
             <CountdownButton
               testID="reset-send-code"
+              disabled={!captcha.ready}
               label={t('auth.sendCode')}
               formatCountdown={(n) => t('auth.resendIn', { n })}
               onPress={onSendCode}
@@ -142,7 +148,7 @@ export function ResetPasswordScreen(): React.ReactElement {
           ] as FormFieldDescriptor[])
         : []),
     ],
-    [codeSent, devCode, email, onSendCode, ready, sendFailed, step, t, theme]
+    [captcha, codeSent, devCode, email, onSendCode, ready, sendFailed, step, t, theme]
   );
 
   const form = useForm({

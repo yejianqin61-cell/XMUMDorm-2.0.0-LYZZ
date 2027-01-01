@@ -14,6 +14,8 @@ import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
 import CodeSentHint from '../components/auth/CodeSentHint';
 import MailVerify from '../components/auth/MailVerify';
+import Captcha from '../components/auth/Captcha';
+import { useCaptcha } from '../hooks/useCaptcha';
 
 const ROLE_STUDENT = 'student';
 const ROLE_MERCHANT = 'merchant';
@@ -31,6 +33,7 @@ function Register() {
   const [sendingCode, setSendingCode] = useState(false);
   const [codeCountdown, setCodeCountdown] = useState(0);
   const [sentTo, setSentTo] = useState('');
+  const captcha = useCaptcha();
 
   const navigate = useNavigate();
   const { startSession } = useAuth();
@@ -221,7 +224,7 @@ function Register() {
                   />
                   <button
                     type="button"
-                    disabled={loading || sendingCode || codeCountdown > 0 || !completeCampusEmail(email).endsWith('@xmu.edu.my')}
+                    disabled={loading || sendingCode || codeCountdown > 0 || !captcha.ready || !completeCampusEmail(email).endsWith('@xmu.edu.my')}
                     onClick={async () => {
                       const em = completeCampusEmail(email);
                       if (!em) {
@@ -234,7 +237,7 @@ function Register() {
                       }
                       try {
                         setSendingCode(true);
-                        const res = await sendVerificationCode(em);
+                        const res = await sendVerificationCode(em, captcha.token);
                         if (res.success) {
                           showMsg(res.message || (isZh ? '验证码已发送' : 'Code sent'), 'success');
                           setSentTo(em);
@@ -255,6 +258,7 @@ function Register() {
                         showMsg(getApiErrorMessage(err), 'error');
                       } finally {
                         setSendingCode(false);
+                        captcha.reset();
                       }
                     }}
                     className="absolute inset-y-0 right-2 my-2 rounded-lg px-2 text-[12px] font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-45"
@@ -262,6 +266,7 @@ function Register() {
                     {codeCountdown > 0 ? `${codeCountdown}s` : sendingCode ? '…' : (isZh ? '发送' : 'Send')}
                   </button>
                 </div>
+                <Captcha captcha={captcha} isZh={isZh} />
                 <CodeSentHint email={sentTo} isZh={isZh} />
                 <MailVerify key={completeCampusEmail(email)} email={completeCampusEmail(email)} scene="register" isZh={isZh} onVerified={setVerificationCode} />
               </div>

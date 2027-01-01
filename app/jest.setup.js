@@ -44,6 +44,9 @@ jest.mock('@react-native-community/datetimepicker', () => {
  return {__esModule:true, default:(props)=>React.createElement(View, props)};
 });
 
+// 网页容器是原生视图；测试里用普通 View 顶替，消息由用例主动触发
+jest.mock('react-native-webview', () => ({ __esModule: true, default: require('react-native').View }));
+
 // Expo Go intentionally rejects Android remote-notification registration from SDK 53.
 // Most UI tests isolate the native bridge; android-expo-go-notifications.test.ts
 // deliberately uses the real SDK entry point to catch import-time regressions.

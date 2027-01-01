@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>人机验证</title>
+<style>html,body{margin:0;background:transparent;overflow:hidden}</style>
+</head>
+<body>
+<!-- 只给手机 App 内嵌用：网页组件在 src/components/auth/Captcha.jsx -->
+<div id="box"></div>
+<script>
+  var query = new URLSearchParams(location.search);
+  function send(message) { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
+  function fail() { send({ type: 'captcha-error' }); }
+  function start() {
+    fetch('/api/captcha').then(function (res) { return res.json(); }).then(function (body) {
+      window.turnstile.render('#box', {
+        sitekey: body.data.site_key,
+        size: 'flexible',
+        theme: query.get('theme') === 'dark' ? 'dark' : 'light',
+        language: query.get('lang') === 'en' ? 'en' : 'zh-cn',
+        callback: function (token) { send({ type: 'captcha-token', token: token }); },
+        'expired-callback': function () { send({ type: 'captcha-token', token: '' }); },
+        'error-callback': fail
+      });
+    }).catch(fail);
+  }
+</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" onload="start()" onerror="fail()"></script>
+</body>
+</html>

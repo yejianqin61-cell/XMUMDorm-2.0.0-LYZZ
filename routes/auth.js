@@ -81,6 +81,7 @@ router.post('/send-verification-code', sendLimiter, async (req, res) => {
 
     // 编造的邮箱不发：会退信，还占当天的发信额度
     if (!sendGuard.isStudentEmail(email)) return sendGuard.rejectFormat(req, res, email);
+    if (!(await sendGuard.passCaptcha(req, res, email))) return undefined;
 
     // 频率限制：同一邮箱 60 秒内只允许发送一次
     const recentRows = await query(
@@ -211,6 +212,8 @@ router.post('/send-reset-code', sendLimiter, async (req, res) => {
     if (!email.endsWith('@xmu.edu.my')) {
       return res.status(400).json({ status: -1, message: '邮箱必须是 @xmu.edu.my 格式' });
     }
+
+    if (!(await sendGuard.passCaptcha(req, res, email))) return undefined;
 
     // 必须是已注册邮箱
     const users = await query('SELECT id FROM users WHERE email = ?', [email]);

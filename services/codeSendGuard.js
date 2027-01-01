@@ -6,6 +6,7 @@
 const { rateLimit } = require('express-rate-limit');
 const { query } = require('../database');
 const { verifyAddress } = require('./mailVerify');
+const { checkCaptcha } = require('./captcha');
 
 // Resend 每天只有 100 封；真实高峰约每小时 30 封
 const HOURLY_TOTAL = 40;
@@ -42,6 +43,19 @@ function rejectBusy(req, res, email, result) {
   return res.status(503).json({ status: -1, code: 'SEND_BUSY', message: `验证码暂时发不出去，${hint()}` });
 }
 
+/** 人机验证没过时已经回了响应，返回 false */
+async function passCaptcha(req, res, email) {
+  const result = await checkCaptcha(req.body?.captcha_token);
+  if (result === 'ok') return true;
+  if (result === 'unavailable') {
+    rejectBusy(req, res, email, 'captcha_unavailable');
+    return false;
+  }
+  logSend(req, 'captcha', email);
+  res.status(400).json({ status: -1, code: 'CAPTCHA', message: '请先完成人机验证，看不到就刷新页面' });
+  return false;
+}
+
 /** 全站最近一小时发码数到上限 */
 async function hourlyFull() {
   const [row] = await query(
@@ -66,4 +80,4 @@ const createSendLimiter = () => rateLimit({
   },
 });
 
-module.exports = { HOURLY_TOTAL, PER_IP, isStudentEmail, logSend, rejectFormat, rejectBusy, hourlyFull, createSendLimiter };
+module.exports = { HOURLY_TOTAL, PER_IP, isStudentEmail, logSend, rejectFormat, rejectBusy, passCaptcha, hourlyFull, createSendLimiter };

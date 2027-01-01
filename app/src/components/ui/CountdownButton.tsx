@@ -23,7 +23,6 @@ export type CountdownState = 'ready' | 'counting' | 'busy';
 export function resolveCountdownState(input: {
   remainingSeconds: number;
   loading: boolean;
-  disabled: boolean;
 }): CountdownState {
   if (input.loading) return 'busy';
   if (input.remainingSeconds > 0) return 'counting';
@@ -63,10 +62,10 @@ export function CountdownButton({
     return () => clearInterval(timer);
   }, [remaining]);
 
-  const state = resolveCountdownState({ remainingSeconds: remaining, loading, disabled });
+  const state = resolveCountdownState({ remainingSeconds: remaining, loading });
 
   const press = React.useCallback(async () => {
-    if (state !== 'ready') return;
+    if (disabled || state !== 'ready') return;
     setLoading(true);
     try {
       await onPress();
@@ -75,7 +74,7 @@ export function CountdownButton({
       // 无论成功与否都开始倒计时：失败多半是冷却中/限流，立刻再点只会再撞一次
       setRemaining(seconds);
     }
-  }, [onPress, seconds, state]);
+  }, [disabled, onPress, seconds, state]);
 
   return (
     <Button
@@ -84,7 +83,7 @@ export function CountdownButton({
       variant="secondary"
       size={size}
       loading={state === 'busy'}
-      disabled={state !== 'ready'}
+      disabled={disabled || state !== 'ready'}
       onPress={() => void press()}
     />
   );

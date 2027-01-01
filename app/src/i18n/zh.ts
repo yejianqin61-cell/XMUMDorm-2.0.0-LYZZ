@@ -440,6 +440,7 @@ export const zh = {
   'auth.emailHint': '只填学号会自动补 @xmu.edu.my',
   'auth.sendCode': '发验证码',
   'auth.sendFailed': '验证码没发出去',
+  'auth.captchaFailed': '人机验证没加载出来',
   'auth.resendIn': '{n} 秒后重发',
   'auth.devCode': '开发期验证码 {code}',
   'auth.code': '验证码',
