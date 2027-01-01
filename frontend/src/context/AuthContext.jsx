@@ -101,10 +101,10 @@ export function AuthProvider({ children }) {
     setUser(nextUser || null);
   }, []);
 
-  const login = useCallback(async (account, password) => {
+  const login = useCallback(async (account, password, captchaToken) => {
     const s = typeof account === 'string' ? account.trim() : '';
     const isEmail = s.includes('@');
-    const body = isEmail ? { email: s, password } : { username: s, password };
+    const body = { ...(isEmail ? { email: s } : { username: s }), password, captcha_token: captchaToken || undefined };
 
     let res;
     try {
@@ -142,6 +142,10 @@ export function AuthProvider({ children }) {
     if (data && data.status === 0 && data.token) {
       startSession(data.token, data.data);
       return { success: true, exp: data.exp || null };
+    }
+
+    if (data?.code === 'CAPTCHA') {
+      return { success: false, code: data.code, message: data.message };
     }
 
     if (data?.code === 'ACCOUNT_PENDING_DELETION') {

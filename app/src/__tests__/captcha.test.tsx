@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 
+import LoginScreen from '@/app/login';
 import { RegisterScreen } from '@/features/auth/RegisterScreen';
 import { ResetPasswordScreen } from '@/features/auth/ResetPasswordScreen';
 import { getQueryClient } from '@/shared/queryClient';
@@ -9,7 +10,7 @@ import { renderApp } from './helpers/renderApp';
 
 jest.mock('expo-router', () => {
   const router = { back: jest.fn(), replace: jest.fn(), push: jest.fn(), canGoBack: () => true };
-  return { router, useRouter: () => router, useNavigation: () => ({ dispatch: jest.fn(), addListener: () => () => undefined }) };
+  return { router, useRouter: () => router, usePathname: () => '/login', useNavigation: () => ({ dispatch: jest.fn(), addListener: () => () => undefined }) };
 });
 jest.mock('react-native-webview', () => {
   const { View } = jest.requireActual('react-native');
@@ -19,7 +20,8 @@ jest.mock('../../../shared/api/auth', () => ({
   sendVerificationCode: jest.fn(), verifyRegisterCode: jest.fn(), sendResetCode: jest.fn(), resetPassword: jest.fn(),
   isMailVerifyEnabled: jest.fn().mockResolvedValue(false), getCaptchaSiteKey: jest.fn(),
 }));
-jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: 'signedOut' }) }));
+const mockLogin = jest.fn();
+jest.mock('@/features/auth/session', () => ({ useSession: () => ({ status: 'signedOut', login: (...args: unknown[]) => mockLogin(...args) }) }));
 const api = require('../../../shared/api/auth') as Record<string, jest.Mock>;
 const message = (body: unknown) => ({ nativeEvent: { data: JSON.stringify(body) } });
 
@@ -68,4 +70,21 @@ it('加载失败 → 说明并能重试；看不懂的消息不理会', async ()
   await fireEvent(view.getByTestId('captcha'), 'message', message({ type: 'captcha-error' }));
   await fireEvent.press(view.getByTestId('captcha-retry'));
   expect(view.getByTestId('captcha')).toBeTruthy();
+});
+
+it('登录：平时没有验证框；后端要求后出现，通过才能再点登录', async () => {
+  mockLogin.mockResolvedValueOnce({ ok: false, code: 'CAPTCHA', failure: 'badCredentials', error: { kind: 'service' } });
+  mockLogin.mockResolvedValueOnce({ ok: true });
+  const view = await renderApp(<LoginScreen />);
+  await fireEvent.changeText(view.getByTestId('login-identifier'), 'amy');
+  await fireEvent.changeText(view.getByTestId('login-password'), 'pw');
+  expect(view.queryByTestId('captcha')).toBeNull();
+  await fireEvent.press(view.getByTestId('login-submit'));
+  await waitFor(() => expect(view.getByTestId('captcha')).toBeTruthy());
+  await fireEvent.press(view.getByTestId('login-submit'));
+  expect(mockLogin).toHaveBeenCalledTimes(1);
+
+  await fireEvent(view.getByTestId('captcha'), 'message', message({ type: 'captcha-token', token: 'tok-9' }));
+  await fireEvent.press(view.getByTestId('login-submit'));
+  await waitFor(() => expect(mockLogin).toHaveBeenLastCalledWith('amy', 'pw', 'tok-9'));
 });

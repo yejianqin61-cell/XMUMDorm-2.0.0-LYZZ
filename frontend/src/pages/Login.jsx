@@ -11,8 +11,10 @@ import AuthPageShell from '../components/auth/AuthPageShell';
 import AuthCardBrandHeader from '../components/auth/AuthCardBrandHeader';
 import PetAnchorSlot from '../components/pet/PetAnchorSlot';
 import LoginCard from '../components/auth/LoginCard';
+import Captcha from '../components/auth/Captcha';
 import InputField from '../components/auth/InputField';
 import Button from '../components/auth/Button';
+import { useCaptcha } from '../hooks/useCaptcha';
 import { authPath, isShopPath, loginReturnTarget } from '../utils/loginReturn';
 
 /** 登录页：手稿风格（渐变 + 玻璃卡片 + 组件化） */
@@ -21,6 +23,9 @@ function Login() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [pendingDeletion, setPendingDeletion] = useState(null);
+  // 多次输错或全站被攻击时，后端才要求
+  const [needCaptcha, setNeedCaptcha] = useState(false);
+  const captcha = useCaptcha();
 
   const { login, skipLogin } = useAuth();
   const { isZh } = useLanguage();
@@ -38,7 +43,7 @@ function Login() {
     }
     setLoading(true);
     try {
-      const result = await login(sid, password);
+      const result = await login(sid, password, captcha.token);
       if (result.success) {
         if (result.exp) handleExpResponse({ __exp: result.exp });
         Toast.success(isZh ? '登录成功，正在跳转…' : 'Login successful. Redirecting…');
@@ -46,11 +51,13 @@ function Login() {
       } else if (result.code === 'ACCOUNT_PENDING_DELETION') {
         setPendingDeletion({ account: sid, scheduledAt: result.scheduledAt });
       } else {
-        Toast.error(result.message);
+        if (result.code === 'CAPTCHA') setNeedCaptcha(true);
+        Toast.error(result.code === 'CAPTCHA' && captcha.siteKey ? (isZh ? '请完成人机验证后再登录' : 'Complete the security check, then log in') : result.message);
       }
     } catch (err) {
       Toast.error(getApiErrorMessage(err));
     } finally {
+      captcha.reset();
       setLoading(false);
     }
   };
@@ -59,16 +66,18 @@ function Login() {
     setLoading(true);
     try {
       const account = pendingDeletion.account;
-      const result = await restoreAccount({ ...(account.includes('@') ? { email: account } : { username: account }), password });
+      const result = await restoreAccount({ ...(account.includes('@') ? { email: account } : { username: account }), password, captcha_token: captcha.token || undefined });
       if (result.success) {
         setPendingDeletion(null);
         Toast.success(isZh ? '账号已恢复，请登录' : 'Account restored. Please log in.');
       } else {
+        if (result.code === 'CAPTCHA') setNeedCaptcha(true);
         Toast.error(result.message);
       }
     } catch (err) {
       Toast.error(getApiErrorMessage(err));
     } finally {
+      captcha.reset();
       setLoading(false);
     }
   };
@@ -112,6 +121,7 @@ function Login() {
             autoComplete="current-password"
             disabled={loading}
           />
+          {needCaptcha && <Captcha captcha={captcha} isZh={isZh} />}
           {pendingDeletion && (
             <div role="alert" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
               <p>{isZh ? '账号正在等待注销' : 'This account is scheduled for deletion'}{pendingDeletion.scheduledAt ? `（${new Date(pendingDeletion.scheduledAt).toLocaleDateString()}）` : ''}</p>
@@ -121,7 +131,7 @@ function Login() {
             </div>
           )}
           <div className="space-y-3 pt-1">
-            <Button type="submit" variant="primary" disabled={loading}>
+            <Button type="submit" variant="primary" disabled={loading || (needCaptcha && !captcha.ready)}>
               {loading ? (isZh ? '登录中…' : 'Logging in…') : (isZh ? '登录' : 'Log in')}
             </Button>
             <div className="flex items-center justify-between pt-1 text-[13px] font-medium text-slate-500">

@@ -91,7 +91,7 @@ export type LoginResult =
       failure: AuthFailureKind;
       /** 账号处于注销冷静期时的预定执行时间（issue 208，AC-04） */
       pendingDeletionAt?: string;
-      /** 注册失败时服务端的 `code`（issue 161） */
+      /** 失败时服务端的 `code`（issue 161）；登录回 `CAPTCHA` 表示要先过人机验证 */
       code?: string;
     };
 
@@ -100,7 +100,7 @@ export type SessionValue = {
   identifier: string | null;
   isSignedIn: boolean;
   /** 登录：成功即写令牌 + 进 `signedIn` */
-  login: (identifier: string, password: string) => Promise<LoginResult>;
+  login: (identifier: string, password: string, captchaToken?: string) => Promise<LoginResult>;
   /**
    * 注册（`A-03`，P2C2-02）：成功后后端**直接返回 token** → 与登录同一条落地路径
    * （写令牌 + 进 `signedIn`）。⛔ 不复用 `login()`：那是另一条端点与另一套错误口径。
@@ -175,16 +175,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }): Re
   }, []);
 
   const login = React.useCallback(
-    async (identifier: string, password: string): Promise<LoginResult> => {
+    async (identifier: string, password: string, captchaToken?: string): Promise<LoginResult> => {
       try {
-        const result = await loginApi(identifier, password);
+        const result = await (captchaToken ? loginApi(identifier, password, captchaToken) : loginApi(identifier, password));
         if (!result.success || !result.token) {
           const failure = classifyAuthFailure({ status: result.httpStatus }, 'login');
           const pendingDeletionAt =
             result.code === 'ACCOUNT_PENDING_DELETION' && typeof result.scheduledAt === 'string'
               ? result.scheduledAt
               : undefined;
-          return { ok: false, failure, error: authFailureToAppError(failure), pendingDeletionAt };
+          return { ok: false, failure, error: authFailureToAppError(failure), pendingDeletionAt, code: result.code };
         }
         await clearNamespace({ preserveWallDrafts: true });
         // 换账号：旧账号的 Moodle 快照不得进入新会话（审计 D-3）

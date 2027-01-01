@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/Input';
 import { IconButton } from '@/components/ui/IconButton';
 import { useSession } from '@/features/auth/session';
 import { takeAfterLogin } from '@/features/auth/afterLogin';
+import { Captcha, useCaptcha } from '@/features/auth/Captcha';
 import { LoginLayout } from '@/features/auth/LoginLayout';
 import { restoreAccount } from '../../../shared/api/auth';
 
@@ -58,25 +59,34 @@ function LoginContent(): React.ReactElement {
   /** 注销冷静期：登录被拒时给出「恢复账号」（issue 208，AC-04） */
   const [pendingDeletionAt, setPendingDeletionAt] = React.useState<string | null>(null);
 
+  // 多次输错或全站被攻击时，后端才要求
+  const [needCaptcha, setNeedCaptcha] = React.useState(false);
+  const captcha = useCaptcha();
+
   const restore = async (): Promise<void> => {
     if (submitting) return;
     setSubmitting(true);
     const id = identifier.trim();
     try {
       const restored = await restoreAccount(
-        id.includes('@') ? { email: id, password, username: undefined } : { username: id, password, email: undefined }
-      );
+        { ...(id.includes('@') ? { email: id, username: undefined } : { username: id, email: undefined }), password, captcha_token: captcha.token || undefined }
+      ).finally(captcha.reset);
+      if (restored.code === 'CAPTCHA') {
+        setNeedCaptcha(true);
+        setSubmitting(false);
+        return;
+      }
       if (!restored.success) throw new Error(restored.message);
       setPendingDeletionAt(null);
       setSubmitting(false);
-      await submit();
+      await submit(''); // 验证结果只能用一次
     } catch {
       setSubmitting(false);
       setError({ kind: 'service', target: t('auth.restore') });
     }
   };
 
-  const submit = async (): Promise<void> => {
+  const submit = async (captchaToken = captcha.token): Promise<void> => {
     if (submitting) return; // 防重复提交
     if (identifier.trim() === '') {
       setIdentifierError(t('form.error.required'));
@@ -86,7 +96,8 @@ function LoginContent(): React.ReactElement {
     setSubmitting(true);
     setError(null);
     setPendingDeletionAt(null);
-    const result = await session.login(identifier, password);
+    const result = await (captchaToken ? session.login(identifier, password, captchaToken) : session.login(identifier, password));
+    captcha.reset();
     setSubmitting(false);
     if (result.ok) {
       // 成功后**不弹对话框**（宪法 10.4）：直接回上一屏
@@ -94,6 +105,10 @@ function LoginContent(): React.ReactElement {
       if (router.canGoBack()) router.back();
       else router.replace('/(tabs)');
       resume?.();
+      return;
+    }
+    if (result.code === 'CAPTCHA') {
+      setNeedCaptcha(true);
       return;
     }
     if (result.pendingDeletionAt) {
@@ -163,12 +178,20 @@ function LoginContent(): React.ReactElement {
         />
       </View>
 
+      {needCaptcha ? (
+        <View style={{ gap: theme.space('space_2') }}>
+          <InlineNotice testID="login-captcha-needed" tone="warning" message={t('auth.captchaNeeded')} />
+          <Captcha captcha={captcha} />
+        </View>
+      ) : null}
+
       <View style={{ gap: theme.space('space_3') }}>
         <Button
           testID="login-submit"
           label={t('auth.login')}
           variant="primary"
           loading={submitting}
+          disabled={needCaptcha && !captcha.ready}
           fullWidth
           // 用户确认稿为平面蓝色 CTA；只在登录页覆盖默认硬偏移，不改变共享按钮。
           style={{

@@ -434,6 +434,7 @@ export const en: Record<MessageKey, string> = {
   'auth.sendCode': 'Send code',
   'auth.sendFailed': 'Code was not sent',
   'auth.captchaFailed': 'Security check did not load',
+  'auth.captchaNeeded': 'Complete the security check, then log in',
   'auth.resendIn': 'Resend in {n}s',
   'auth.devCode': 'Dev code {code}',
   'auth.code': 'Code',
