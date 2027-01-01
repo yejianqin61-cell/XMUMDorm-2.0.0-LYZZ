@@ -34,10 +34,19 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
 校园网很多人共用一个出口 IP，不要设太低。
 
+## 5.1 Cloudflare 封掉 Tor
+
+2027-01-01 猜密码和刷验证码的一千多个 IP 抽查都是 Tor 出口（用 Tor 官方名单核对）。Security → Security rules → **Custom rule**：
+
+- 条件：`(ip.src.country eq "T1")`，`T1` 是 Cloudflare 给 Tor 的代号
+- 动作：Block
+
+不要对 `api.xmumdorm.com` 开 Bot Fight Mode 或 Under Attack：App 过不了网页挑战，会连不上。
+
 ## 6. 切换网页和 App
 
 - 先用国内网络打开 `https://api.xmumdorm.com/health` 实测速度，太慢就不切。
-- 代码里的地址（`frontend/vercel.json`、App、打包工作流）已改成新域名。
+- 代码里的地址（App、打包工作流）已改成新域名。`www` 下的 `/api/*` 不再转发，直接回 404：转发会藏住攻击者的 IP，还消耗 Vercel 流量。
 - 网页：先把 Vercel 变量 `VITE_API_BASE_URL` 改成 `https://api.xmumdorm.com`，再合并代码，合并后的部署会用上它。
 - App：重新打包发新版。
 
@@ -56,6 +65,6 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 
 ## 出问题怎么退
 
-- 网页异常：`VITE_API_BASE_URL` 改回 Railway 地址，重新部署。
+- 网页全部打不开：先删 Railway 的 `CF_ONLY`，再检查两边密钥。
 - 关掉旧地址后异常：把它的端口改回 `8080`。
 - 大量同学被限流：检查两边密钥是否一致。不一致时后端会把 Cloudflare 当成用户。

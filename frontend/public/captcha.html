@@ -15,7 +15,7 @@
   function send(message) { if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(message)); }
   function fail() { send({ type: 'captcha-error' }); }
   function start() {
-    fetch('/api/captcha').then(function (res) { return res.json(); }).then(function (body) {
+    fetch('https://api.xmumdorm.com/api/captcha').then(function (res) { return res.json(); }).then(function (body) {
       window.turnstile.render('#box', {
         sitekey: body.data.site_key,
         size: 'flexible',
