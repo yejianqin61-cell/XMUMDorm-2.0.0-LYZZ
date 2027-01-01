@@ -57,7 +57,7 @@ describe('issue 237 · 购物车与下单', () => {
   });
 
   it('多个配送时段各自写明截单时间', async () => {
-    mockApi.catalog.mockResolvedValue({ ...catalogRaw, slots: [{ ...catalogRaw.slots[0], order_close_at: '2027-01-01 20:00:00' }, { ...catalogRaw.slots[0], id: 4, delivery_date: '2027-01-03' }] });
+    mockApi.catalog.mockResolvedValue({ ...catalogRaw, slots: [{ ...catalogRaw.slots[0], order_close_at: '2099-01-01 20:00:00' }, { ...catalogRaw.slots[0], id: 4, delivery_date: '2027-01-03' }] });
     const open = await renderApp(<ShopCheckoutScreen slug="water-home" />);
     await waitFor(() => expect(open.getByLabelText(/2027-01-02.*20:00 截单/)).toBeTruthy());
   });
