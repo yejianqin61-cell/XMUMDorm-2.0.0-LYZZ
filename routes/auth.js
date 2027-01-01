@@ -33,6 +33,9 @@ const { grantExp } = require('../services/expService');
 const { attachExp } = require('../utils/expResponse');
 const { withDormId } = require('../utils/dormId');
 const { campusEmail } = require('../utils/campusEmail');
+const sendGuard = require('../services/codeSendGuard');
+
+const sendLimiter = sendGuard.createSendLimiter();
 
 // 从环境变量获取 JWT 密钥
 // JWT 令牌有效期（7天）
@@ -54,7 +57,7 @@ function merchantInviteMatches(input) {
 // ============================================
 // 创建时间: 2025-01-26
 // 功能: 发送邮箱验证码到指定邮箱（@xmu.edu.my）
-router.post('/send-verification-code', async (req, res) => {
+router.post('/send-verification-code', sendLimiter, async (req, res) => {
   try {
     const email = campusEmail(req.body.email);
 
@@ -75,6 +78,9 @@ router.post('/send-verification-code', async (req, res) => {
         message: '邮箱必须是 @xmu.edu.my 格式'
       });
     }
+
+    // 编造的邮箱不发：会退信，还占当天的发信额度
+    if (!sendGuard.isStudentEmail(email)) return sendGuard.rejectFormat(req, res, email);
 
     // 频率限制：同一邮箱 60 秒内只允许发送一次
     const recentRows = await query(
@@ -107,6 +113,8 @@ router.post('/send-verification-code', async (req, res) => {
       });
     }
 
+    if (await sendGuard.hourlyFull()) return sendGuard.rejectBusy(req, res, email, 'hourly_limit');
+
     // 生成 6 位数字验证码
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const codeHash = await bcrypt.hash(code, 10);
@@ -118,7 +126,13 @@ router.post('/send-verification-code', async (req, res) => {
     );
 
     // 发送邮件
-    await sendVerificationEmail(email, code, 10);
+    try {
+      await sendVerificationEmail(email, code, 10);
+    } catch (error) {
+      console.error('验证码发信失败:', error.message);
+      return sendGuard.rejectBusy(req, res, email, 'send_failed');
+    }
+    sendGuard.logSend(req, 'sent', email);
 
     res.status(200).json({
       status: 0,
@@ -187,7 +201,7 @@ router.post('/verify-code', async (req, res) => {
 // ============================================
 // 忘记密码：发送重置验证码
 // ============================================
-router.post('/send-reset-code', async (req, res) => {
+router.post('/send-reset-code', sendLimiter, async (req, res) => {
   try {
     const email = campusEmail(req.body && req.body.email);
 
@@ -226,6 +240,8 @@ router.post('/send-reset-code', async (req, res) => {
       return res.status(429).json({ status: -1, message: '当日验证码发送次数已达上限，请明天再试' });
     }
 
+    if (await sendGuard.hourlyFull()) return sendGuard.rejectBusy(req, res, email, 'hourly_limit');
+
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const codeHash = await bcrypt.hash(code, 10);
     await query(
@@ -233,7 +249,13 @@ router.post('/send-reset-code', async (req, res) => {
       [email, 'reset_password', codeHash]
     );
 
-    await sendVerificationEmail(email, code, 10);
+    try {
+      await sendVerificationEmail(email, code, 10);
+    } catch (error) {
+      console.error('验证码发信失败:', error.message);
+      return sendGuard.rejectBusy(req, res, email, 'send_failed');
+    }
+    sendGuard.logSend(req, 'sent', email);
 
     res.status(200).json({
       status: 0,

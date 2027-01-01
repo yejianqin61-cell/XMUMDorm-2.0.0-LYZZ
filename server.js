@@ -106,6 +106,8 @@ const authLimiter = IS_PROD
   ? rateLimit({
       windowMs: 15 * 60 * 1000,
       max: 150,
+      // 发码有自己的限流；不让刷发码的脚本占掉同学登录的次数
+      skip: (req) => req.path === '/send-verification-code',
       standardHeaders: true,
       legacyHeaders: false,
       message: {
