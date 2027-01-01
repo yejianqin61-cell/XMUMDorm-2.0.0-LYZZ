@@ -38,6 +38,15 @@ async function getBlockers(userId, role) {
   }
   const n = Number(orders?.[0]?.n) || 0;
   if (n > 0) blockers.push({ code: 'ACTIVE_ORDERS', message: `你有 ${n} 个进行中的订单，完成后才能注销`, count: n });
+  // 注销会清掉联系方式，商家就没法退款了
+  let refunds = [];
+  try {
+    refunds = await query("SELECT COUNT(*) AS n FROM shop_orders WHERE user_id = ? AND refund_status = 'due'", [userId]);
+  } catch (error) {
+    if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(error?.code)) throw error;
+  }
+  const due = Number(refunds?.[0]?.n) || 0;
+  if (due > 0) blockers.push({ code: 'REFUND_DUE', message: `你有 ${due} 个订单等待商家退款，退款后才能注销`, count: due });
   return blockers;
 }
 

@@ -706,6 +706,8 @@ export const zh = {
   'shop.batchPay': '共 {n} 天，请一次付清 {amount}，截图传一次即可',
   'shop.cancelOrder': '取消订单',
   'shop.cancelBody': '已经付款的话请不要取消，先上传截图。',
+  'shop.cancelDayBody': '只取消这一天。已经付款的话请不要取消，先上传截图。',
+  'shop.batchAddress': '这次订的 {n} 天会一起改',
   'shop.keepOrder': '先不取消',
   'shop.cancelFailed': '没取消成功，请看最新状态',
   'shop.cancelledSystem': '超过付款期限，已自动取消。如已付款请联系商家',

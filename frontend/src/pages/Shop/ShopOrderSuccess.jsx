@@ -21,7 +21,7 @@ export default function ShopOrderSuccess({ order, merchant, isZh, onView, onCont
     <div className="shop-success-body">
       <ol className="shop-success-steps" aria-label={t('订单进度', 'Order progress')}>{steps.map((step, i) => <li key={step} className={i === 0 ? 'is-complete' : ''} aria-current={i === 1 ? 'step' : undefined}><span>{i === 0 ? <Check size={16} /> : i + 1}</span>{step}</li>)}</ol>
       <div className="shop-success-receipt">
-        <div className="shop-success-total"><div><p>{localized(merchant, 'name', isZh) || t('校园商城', 'Campus shop')}</p><small>{t('订单', 'Order')} #{order.id}</small></div><strong>{money(order.total_cents)}</strong></div>
+        <div className="shop-success-total"><div><p>{localized(merchant, 'name', isZh) || t('校园商城', 'Campus shop')}</p><small>{t('订单', 'Order')} #{order.id}{order.batch && t(` · 共 ${order.batch.count} 天`, ` · ${order.batch.count} days`)}</small></div><strong>{money(order.batch?.total_cents ?? order.total_cents)}</strong></div>
         <div className="shop-success-detail"><Clock3 size={19} /><div><small>{t('已选配送时段', 'Selected delivery slot')}</small><p>{order.slot_json.delivery_date} · {localized(order.slot_json, 'label', isZh)}</p></div></div>
         <div className="shop-success-detail"><MapPin size={19} /><div><small>{t('送达宿舍', 'Deliver to')}</small><p>{order.address_json.building} / {order.address_json.room}</p></div></div>
       </div>

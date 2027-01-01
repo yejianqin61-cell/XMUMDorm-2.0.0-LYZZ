@@ -1,7 +1,7 @@
 const { pool } = require('../database');
-const sanitize = require('sanitize-html');
 const crypto = require('crypto');
 const coupons = require('./shopCoupons');
+const plainText = require('../utils/plainText');
 
 const CATEGORIES = ['offers', 'water', 'drinks', 'noodles', 'eggs', 'groceries', 'snacks'];
 const TRANSITIONS = {
@@ -21,14 +21,14 @@ function integer(value, min = 0, max = 100000000) {
 }
 function text(value, max) {
   if (typeof value !== 'string') fail('请填写必填信息 / Required field');
-  const clean = sanitize(value, { allowedTags: [], allowedAttributes: {} }).trim();
+  const clean = plainText(value);
   if (!clean || clean.length > max) fail('文字为空或过长 / Empty or too long');
   return clean;
 }
 function optionalText(value, max) {
   if (value == null || value === '') return '';
   if (typeof value !== 'string') fail('文字格式无效 / Invalid text');
-  const clean = sanitize(value, { allowedTags: [], allowedAttributes: {} }).trim();
+  const clean = plainText(value);
   if (clean.length > max) fail('文字过长 / Text too long');
   return clean;
 }
@@ -56,9 +56,14 @@ function paymentMethods(value) {
       && (!method.payment_url || validPaymentUrl);
   });
 }
+const ADDRESS_FIELDS = [['contact_name', 100, '联系人', 'Name'], ['contact', 120, '联系方式', 'Contact'], ['building', 40, '宿舍楼', 'Building'], ['room', 30, '房间号', 'Room']];
 function address(body) {
-  return { contact_name: text(body.contact_name, 100), contact: text(body.contact, 120),
-    building: text(body.building, 40), room: text(body.room, 30) };
+  return Object.fromEntries(ADDRESS_FIELDS.map(([key, max, zh, en]) => {
+    const value = plainText(typeof body[key] === 'string' ? body[key] : '');
+    if (!value) fail(`请填写${zh} / ${en} is required`);
+    if (value.length > max) fail(`${zh}最多 ${max} 个字 / ${en} is too long`);
+    return [key, value];
+  }));
 }
 function flag(value) { if (typeof value !== 'boolean') fail('开关值无效 / Invalid flag'); return value ? 1 : 0; }
 function product(body) {
@@ -193,14 +198,15 @@ async function checkout(userId, body, key, merchantId = 1, options = {}) {
   const fingerprint = crypto.createHash('sha256').update(JSON.stringify({ location, slotId, expected, merchantId, paymentMethod, ...(couponCode ? {couponCode} : {}) })).digest('hex');
   return transaction(async (conn) => {
     await lockUser(conn, userId); // serializes cart writes, checkout and repeated requests for this user
-    const [merchants] = await conn.execute('SELECT id FROM shop_merchants WHERE id=? AND enabled=1 AND deleted_at IS NULL FOR UPDATE', [merchantId]);
-    if (!merchants[0]) fail('店铺已停止营业 / Store is unavailable', 409);
     const [existing] = options.quote ? [[]] : await conn.execute('SELECT * FROM shop_orders WHERE user_id = ? AND idempotency_key = ?', [userId, key]);
     if (existing[0]) {
       if (existing[0].merchant_id !== merchantId) fail('订单不属于此商户 / Wrong merchant', 404);
       if (existing[0].request_hash !== fingerprint) fail('下单标识已用于其他内容 / Request key reused', 409);
       return { order: decode(existing[0]), replayed: true };
     }
+    // 先查有没有下过这张单，再看店铺：下单成功但没收到结果时店铺刚好停业，重试仍要拿到原订单
+    const [merchants] = await conn.execute('SELECT id FROM shop_merchants WHERE id=? AND enabled=1 AND deleted_at IS NULL FOR UPDATE', [merchantId]);
+    if (!merchants[0]) fail('店铺已停止营业 / Store is unavailable', 409);
     if ((couponCode || options.quote) && !couponAvailable) throw Object.assign(new Error('优惠券暂未开放，请稍后重试 / Coupons are unavailable'),{status:503,publicCode:'COUPONS_UNAVAILABLE'});
     const [slots] = await conn.execute('SELECT *, CAST(delivery_date AS CHAR) AS delivery_date, CAST(cutoff_at AS CHAR) AS cutoff_at FROM shop_slots WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [slotId]);
     const selected = slots[0];
@@ -227,7 +233,7 @@ async function checkout(userId, body, key, merchantId = 1, options = {}) {
     const parse = value => typeof value === 'string' ? JSON.parse(value) : value;
     const methods = paymentMethods(settings[0].payment_methods);
     const method = methods.find(m => m.id === paymentMethod);
-    if (!options.quote && methods.length && !method) fail('请选择付款方式 / Choose payment method');
+    if (!options.quote && (methods.length || paymentMethod) && !method) fail('请选择付款方式 / Choose payment method');
     const payment = { ...settings[0], payment_methods: methods, delivery_zones: [], selected_method: method || null, delivery_zone: null };
     const subtotal = total;
     const coupon = couponCode ? await coupons.discount(conn,couponCode,merchantId,userId,subtotal,campusNow()) : null;
@@ -269,13 +275,13 @@ async function checkoutDays(userId, body, key, merchantId = 1) {
   const couponAvailable = coupons.enabled() ? await coupons.ready() : false;
   return transaction(async (conn) => {
     await lockUser(conn, userId);
-    const [merchants] = await conn.execute('SELECT id FROM shop_merchants WHERE id=? AND enabled=1 AND deleted_at IS NULL FOR UPDATE', [merchantId]);
-    if (!merchants[0]) fail('店铺已停止营业 / Store is unavailable', 409);
     const [existing] = await conn.execute('SELECT * FROM shop_orders WHERE user_id = ? AND idempotency_key = ?', [userId, `${key}-d1`]);
     if (existing[0]) {
       if (existing[0].merchant_id !== merchantId || existing[0].request_hash !== fingerprint) fail('下单标识已用于其他内容 / Request key reused', 409);
       return { order: decode(existing[0]), replayed: true };
     }
+    const [merchants] = await conn.execute('SELECT id FROM shop_merchants WHERE id=? AND enabled=1 AND deleted_at IS NULL FOR UPDATE', [merchantId]);
+    if (!merchants[0]) fail('店铺已停止营业 / Store is unavailable', 409);
     const selected = [];
     for (const slotId of slotIds) {
       const [rows] = await conn.execute('SELECT *, CAST(delivery_date AS CHAR) AS delivery_date, CAST(cutoff_at AS CHAR) AS cutoff_at FROM shop_slots WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [slotId]);
@@ -306,7 +312,7 @@ async function checkoutDays(userId, body, key, merchantId = 1) {
     if (!settings[0]) fail('商家尚未配置付款说明 / Payment instructions unavailable', 409);
     const methods = paymentMethods(settings[0].payment_methods);
     const method = methods.find(m => m.id === paymentMethod);
-    if (methods.length && !method) fail('请选择付款方式 / Choose payment method');
+    if ((methods.length || paymentMethod) && !method) fail('请选择付款方式 / Choose payment method');
     const payment = { ...settings[0], payment_methods: methods, delivery_zones: [], selected_method: method || null, delivery_zone: null };
     for (const item of items) await conn.execute('UPDATE shop_products SET stock = stock - ? WHERE id = ?', [item.quantity * selected.length, item.product_id]);
     let first = null;
@@ -329,8 +335,8 @@ async function checkoutDays(userId, body, key, merchantId = 1) {
 
 const batchPrefix = key => (DAY_KEY.test(key || '') ? `${key.replace(DAY_KEY, '').replace(/_/g, '\\_')}-d%` : null);
 
-/** 付款截图要写到哪几张单：单日单只有自己，多日单是同一批里还没核实的全部 */
-async function proofTargets(conn, order, userId, merchantId) {
+/** 付款截图、收货信息要写到哪几张单：单日单只有自己，多日单是同一批里还没核实的全部 */
+async function pendingTargets(conn, order, userId, merchantId) {
   const batch = batchPrefix(order.idempotency_key);
   if (!batch) return [order.id];
   const [rows] = await conn.execute("SELECT id FROM shop_orders WHERE user_id=? AND merchant_id=? AND status='pending_verification' AND idempotency_key LIKE ? FOR UPDATE", [userId, merchantId, batch]);
@@ -382,11 +388,11 @@ const cancelOwnOrder = (userId, orderId, merchantId) => transaction(async conn =
   return cancelOrder(conn, order, { by: 'student' });
 });
 
-/** 商家核实收款之前，学生可以改收货信息 */
+/** 商家核实收款之前，学生可以改收货信息。一次订多天的一起改，免得送到两个地方 */
 const changeAddress = (userId, orderId, merchantId, body) => transaction(async conn => {
   const location = address(body || {});
   const order = await lockOwnPending(conn, userId, orderId, merchantId);
-  await conn.execute('UPDATE shop_orders SET address_json=? WHERE id=?', [JSON.stringify(location), orderId]);
+  for (const target of await pendingTargets(conn, order, userId, merchantId)) await conn.execute('UPDATE shop_orders SET address_json=? WHERE id=?', [JSON.stringify(location), target]);
   return { ...order, address_json: location };
 });
 
@@ -396,6 +402,26 @@ async function pendingBatch(query, order) {
   if (!batch || order.status !== 'pending_verification') return null;
   const rows = await query("SELECT COUNT(*) AS n, SUM(total_cents) AS total FROM shop_orders WHERE user_id=? AND merchant_id=? AND status='pending_verification' AND idempotency_key LIKE ?", [order.user_id, order.merchant_id, batch]);
   return Number(rows[0]?.n) > 1 ? { count: Number(rows[0].n), total_cents: Number(rows[0].total) } : null;
+}
+
+/**
+ * 一次订多天的单共用一张付款截图：告诉商家这张截图一共付了几天、多少钱，免得拿一天的金额去核对。
+ * 返回 Map(订单号 → { count, total_cents })。
+ */
+async function paidBatches(query, orders, merchantId) {
+  const groupOf = order => (order.has_proof && DAY_KEY.test(order.idempotency_key || '') ? `${order.user_id}/${order.idempotency_key.replace(DAY_KEY, '')}` : null);
+  const users = [...new Set(orders.filter(groupOf).map(order => order.user_id))];
+  if (!users.length) return new Map();
+  const rows = await query(`SELECT o.id,o.user_id,o.idempotency_key,o.total_cents,1 AS has_proof FROM shop_orders o JOIN shop_payment_proofs p ON p.order_id=o.id
+    WHERE o.merchant_id=? AND o.user_id IN (${users.map(() => '?').join(',')}) AND o.idempotency_key LIKE '%-d%'`, [merchantId, ...users]);
+  const totals = new Map();
+  for (const row of rows) {
+    const group = groupOf(row);
+    if (!group) continue;
+    const sum = totals.get(group) || { count: 0, total_cents: 0 };
+    totals.set(group, { count: sum.count + 1, total_cents: sum.total_cents + row.total_cents });
+  }
+  return new Map(orders.filter(order => totals.get(groupOf(order))?.count > 1).map(order => [order.id, totals.get(groupOf(order))]));
 }
 
 /** 超过付款期限还没上传截图的单：逐张锁住再查一次才取消。返回真正取消掉的。 */
@@ -458,4 +484,4 @@ async function changeStatus(id, next, merchantId = 1, cancel = {}) {
     return { ...order, status: next };
   });
 }
-module.exports = { CATEGORIES, TRANSITIONS, STEP_BACK, ACTIVE_SQL, activeOrders, optionalText, payDeadline, cancelOwnOrder, changeAddress, pendingBatch, expireUnpaid, stepBack, markRefunded, deleteStore, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, checkoutDays, proofTargets, changeStatus, campusNow, slotState, describeSlot };
+module.exports = { CATEGORIES, TRANSITIONS, STEP_BACK, ACTIVE_SQL, activeOrders, optionalText, payDeadline, cancelOwnOrder, changeAddress, pendingBatch, expireUnpaid, stepBack, markRefunded, deleteStore, fail, integer, text, address, product, paymentMethods, slot, specialSlot, specialSlotRange, decode, transaction, lockUser, checkout, checkoutDays, pendingTargets, paidBatches, changeStatus, campusNow, slotState, describeSlot };

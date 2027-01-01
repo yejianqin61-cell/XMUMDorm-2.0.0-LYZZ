@@ -17,7 +17,7 @@ test('提交前拦住填反的时间', () => {
   const draft = { ...emptySlotDraft, delivery_date: '2027-01-02', delivery_date_end: '2027-01-03', delivery_start: '18:00', delivery_end: '20:00', order_close_time: '17:00' };
   expect(slotDraftError(draft)).toBeNull();
   expect(slotDraftError({ ...draft, order_close_days: 1, order_close_time: '23:00' })).toBeNull();
-  for (const bad of [{ delivery_date_end: '2027-01-01' }, { delivery_end: '18:00' }, { order_close_time: '20:30' }]) expect(slotDraftError({ ...draft, ...bad })).not.toBeNull();
+  for (const bad of [{ delivery_date_end: '2027-01-01' }, { delivery_end: '18:00' }, { order_close_time: '20:30' }, { delivery_date: '' }, { delivery_start: '' }, { delivery_end: '' }, { order_close_time: '' }]) expect(slotDraftError({ ...draft, ...bad })).not.toBeNull();
 });
 test('有未完成订单的数量带进编辑表单，用来锁住配送时间', () => {
   expect(slotToDraft({ ...slot, active_orders: 3 }).active_orders).toBe(3);

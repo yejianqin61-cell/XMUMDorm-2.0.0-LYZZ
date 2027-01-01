@@ -16,9 +16,10 @@ const wrap = fn => async (req, res) => {
   try { await fn(req, res); }
   catch (err) {
     // 迁移 096 还没跑：说清楚原因，不报「商城暂时不可用」
-    if (err.code === 'ER_BAD_FIELD_ERROR') { err.status = 503; err.publicCode = 'SHOP_MIGRATION_PENDING'; err.message = '这个功能还没启用，请联系管理员 / This feature is not enabled yet'; }
+    if (err.code === 'ER_BAD_FIELD_ERROR' && !err.status) { err.status = 503; err.publicCode = 'SHOP_MIGRATION_PENDING'; err.message = '这个功能还没启用，请联系管理员 / This feature is not enabled yet'; }
     const status = err.status || (['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT','ER_DUP_ENTRY'].includes(err.code) ? 409 : 500);
-    if (status === 500) console.error('[shop]', err.code || err.name);
+    // 带数据库错误码的也记：漏跑迁移时接口回的是 503，不记就没人发现
+    if (status === 500 || (err.code && status !== 409)) console.error('[shop]', req.method, req.baseUrl + req.route?.path, err.code || err.name, err.sqlMessage || '');
     res.status(status).json({ status: -1, ...(err.publicCode ? {code:err.publicCode} : {}), message: status === 500 ? '商城暂时不可用，请重试 / Shop unavailable' : (err.status ? err.message : '订单处理中，请重试 / Please retry') });
   }
 };
@@ -27,9 +28,10 @@ const id = value => s.integer(Number(value), 1);
 const slotSelect = 'SELECT *, CAST(delivery_date AS CHAR) AS delivery_date, CAST(cutoff_at AS CHAR) AS cutoff_at FROM shop_slots';
 
 // 店铺关闭后，学生仍能看、付、取消自己已有的订单；停用（没删）的店，商家仍能处理订单
-const OWN_ORDER = /^\/orders\/\d+(\/(proof|cancel|address))?\/?$/;
+const OWN_ORDER = /^\/(orders\/\d+(\/(proof|cancel|address))?|requests\/[\w-]+)\/?$/;
 function storeScope(req) {
-  if (OWN_ORDER.test(req.path) || (req.method === 'GET' && /^\/orders\/?$/.test(req.path))) return '';
+  // 下单也放行：重试要能拿回原订单，新单由下单流程自己拦
+  if (OWN_ORDER.test(req.path) || /^\/orders(\/days)?\/?$/.test(req.path)) return '';
   return /^\/admin(\/|$)/.test(req.path) ? ' AND deleted_at IS NULL' : ' AND enabled = 1 AND deleted_at IS NULL';
 }
 router.use(async (req, res, next) => {
@@ -38,7 +40,7 @@ router.use(async (req, res, next) => {
     const rows=await query(`SELECT * FROM shop_merchants WHERE slug = ?${storeScope(req)}`,[slug]);
     if (!rows[0]) return res.status(404).json({status:-1,message:'商户不存在 / Store not found'});
     req.merchant=rows[0]; next();
-  } catch { res.status(500).json({status:-1,message:'商户暂不可用 / Store unavailable'}); }
+  } catch (err) { console.error('[shop] store', err.code || err.name); res.status(500).json({status:-1,message:'商户暂不可用 / Store unavailable'}); }
 });
 router.get('/catalog', wrap(async (req, res) => {
   const [products, specialSlots, settings] = await Promise.all([
@@ -151,7 +153,7 @@ router.delete('/orders/:id/proof', wrap(async(req,res)=>{
     const [orders]=await conn.execute('SELECT * FROM shop_orders WHERE id=? AND user_id=? AND merchant_id=? FOR UPDATE',[id(req.params.id),req.user.id,req.merchant.id]);
     if(!orders[0]) s.fail('订单不存在 / Order not found',404);
     if(orders[0].status!=='pending_verification') s.fail('已核实订单不可删除凭证 / Verified receipts cannot be deleted',409);
-    for (const orderId of await s.proofTargets(conn,orders[0],req.user.id,req.merchant.id)) {
+    for (const orderId of await s.pendingTargets(conn,orders[0],req.user.id,req.merchant.id)) {
       await conn.execute('DELETE FROM shop_payment_proofs WHERE order_id=?',[orderId]);
       // 期限已过再删截图：留 30 分钟重新上传，免得马上被自动取消
       if (orders[0].pay_by) await conn.execute('UPDATE shop_orders SET pay_by=GREATEST(pay_by,?) WHERE id=?',[s.payDeadline(s.campusNow()),orderId]);
@@ -177,7 +179,7 @@ router.post('/orders/:id/proof', (req,res,next)=>proofUpload.single('proof')(req
     const [orders]=await conn.execute('SELECT *,EXISTS(SELECT 1 FROM shop_payment_proofs p WHERE p.order_id=shop_orders.id) AS has_proof FROM shop_orders WHERE id=? AND user_id=? AND merchant_id=? FOR UPDATE',[id(req.params.id),req.user.id,req.merchant.id]);
     if(!orders[0]) s.fail('订单不存在 / Order not found',404);
     if(orders[0].status!=='pending_verification') s.fail('仅待核实订单可更新凭证 / Order already verified',409);
-    const targets=await s.proofTargets(conn,orders[0],req.user.id,req.merchant.id);
+    const targets=await s.pendingTargets(conn,orders[0],req.user.id,req.merchant.id);
     for (const orderId of targets) {
       await conn.execute('INSERT INTO shop_payment_proofs (order_id,content_type,image) VALUES (?,?,?) ON DUPLICATE KEY UPDATE content_type=VALUES(content_type),image=VALUES(image)',[orderId,type,b]);
     }
@@ -208,7 +210,8 @@ router.get('/requests/:key', wrap(async (req, res) => {
 router.get('/cart', wrap(async (req, res) => {
   const items = await query(`SELECT p.*, c.quantity FROM shop_cart_items c JOIN shop_products p ON p.id = c.product_id
     WHERE p.merchant_id = ? AND c.user_id = ? AND c.deleted_at IS NULL AND c.quantity > 0 ORDER BY p.id`, [req.merchant.id, req.user.id]);
-  ok(res, { items, total_cents: items.reduce((sum, p) => sum + p.price_cents * p.quantity, 0) });
+  // 售罄、下架的不算进合计，与 App 一致
+  ok(res, { items, total_cents: items.reduce((sum, p) => sum + (p.deleted_at || p.sold_out || p.stock <= 0 ? 0 : p.price_cents * p.quantity), 0) });
 }));
 router.put('/cart/:id', wrap(async (req, res) => {
   const productId = id(req.params.id);
@@ -217,7 +220,8 @@ router.put('/cart/:id', wrap(async (req, res) => {
     await s.lockUser(conn, req.user.id);
     const [rows] = await conn.execute('SELECT * FROM shop_products WHERE id = ? FOR UPDATE', [productId]);
     if (!rows[0] || rows[0].merchant_id !== req.merchant.id) s.fail('商品不存在 / Product not found', 404);
-    if (quantity && (rows[0].deleted_at || rows[0].sold_out || rows[0].stock < quantity)) s.fail('库存不足 / Insufficient stock', 409);
+    if (quantity && (rows[0].deleted_at || rows[0].sold_out || rows[0].price_cents <= 0)) s.fail('商品已停售 / This item is no longer for sale', 409);
+    if (rows[0].stock < quantity && quantity) s.fail(rows[0].stock ? `库存只剩 ${rows[0].stock} 件 / Only ${rows[0].stock} left` : '已售罄 / Sold out', 409);
     await conn.execute(`INSERT INTO shop_cart_items (user_id, product_id, quantity, deleted_at) VALUES (?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), deleted_at = VALUES(deleted_at)`, [req.user.id, productId, quantity, quantity ? null : new Date()]);
   });
@@ -233,8 +237,8 @@ router.post('/orders', wrap(async (req, res) => {
 }));
 router.get('/orders', wrap(async (req, res) => {
   const page = req.query.page === undefined ? 1 : id(req.query.page);
-  const orders = await query('SELECT *, EXISTS(SELECT 1 FROM shop_payment_proofs p WHERE p.order_id=shop_orders.id) AS has_proof FROM shop_orders WHERE merchant_id = ? AND user_id = ? ORDER BY id DESC LIMIT 20 OFFSET ' + ((page - 1) * 20), [req.merchant.id, req.user.id]);
-  ok(res, { orders: orders.map(s.decode), page, has_more: orders.length === 20 });
+  const orders = await query('SELECT *, EXISTS(SELECT 1 FROM shop_payment_proofs p WHERE p.order_id=shop_orders.id) AS has_proof FROM shop_orders WHERE merchant_id = ? AND user_id = ? ORDER BY id DESC LIMIT 21 OFFSET ' + ((page - 1) * 20), [req.merchant.id, req.user.id]);
+  ok(res, { orders: orders.slice(0, 20).map(s.decode), page, has_more: orders.length > 20 });
 }));
 router.get('/orders/:id', wrap(async (req, res) => {
   const rows = await query('SELECT *, EXISTS(SELECT 1 FROM shop_payment_proofs p WHERE p.order_id=shop_orders.id) AS has_proof FROM shop_orders WHERE id = ? AND user_id = ? AND merchant_id = ?', [id(req.params.id), req.user.id, req.merchant.id]);
@@ -256,7 +260,7 @@ router.post('/orders/:id/reorder', wrap(async (req, res) => {
       const p = rows[0];
       const [cart] = await conn.execute('SELECT quantity FROM shop_cart_items WHERE user_id = ? AND product_id = ? AND deleted_at IS NULL', [req.user.id, item.product_id]);
       const before = cart[0]?.quantity || 0;
-      const quantity = !p || p.deleted_at || p.sold_out ? 0 : Math.min(99, p.stock, before + item.quantity);
+      const quantity = !p || p.deleted_at || p.sold_out || p.price_cents <= 0 ? 0 : Math.min(99, p.stock, before + item.quantity);
       const added = Math.max(0, quantity - before);
       if (added) await conn.execute(`INSERT INTO shop_cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)
         ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), deleted_at = NULL`, [req.user.id, item.product_id, quantity]);
@@ -327,7 +331,7 @@ const UPDATE_SLOT = `UPDATE shop_slots SET ${SLOT_COLUMNS.map(column => `${colum
 const saveSlots = async work => {
   try { return await work(); }
   catch (err) {
-    if (err.code === 'ER_BAD_FIELD_ERROR') throw Object.assign(new Error('接单时间功能还没启用，请联系管理员 / Order times are not enabled yet'), { status: 503, publicCode: 'ORDER_WINDOW_UNAVAILABLE' });
+    if (err.code === 'ER_BAD_FIELD_ERROR') throw Object.assign(new Error('接单时间功能还没启用，请联系管理员 / Order times are not enabled yet'), { status: 503, publicCode: 'ORDER_WINDOW_UNAVAILABLE', code: err.code });
     throw err;
   }
 };
@@ -437,19 +441,24 @@ router.get('/admin/orders', wrap(async (req, res) => {
   if (req.query.status) { if (!Object.hasOwn(s.TRANSITIONS, req.query.status)) s.fail('状态无效 / Invalid status'); where += ' AND o.status = ?'; params.push(req.query.status); }
   // Bounded result with explicit truncation; prep list only includes returned non-cancelled orders.
   const rows = await query(`SELECT o.*, ${PROOF} AS has_proof FROM shop_orders o JOIN shop_slots t ON t.id = o.slot_id ${where} ORDER BY o.id DESC LIMIT 1001`, params);
-  const orders = rows.slice(0,1000).map(s.decode);
+  const batches = await s.paidBatches(query, rows.slice(0,1000), req.merchant.id);
+  const orders = rows.slice(0,1000).map(row => ({ ...s.decode(row), paid_batch: batches.get(row.id) || null }));
   const prep = new Map();
   // 还没付款的单不备货：超时会自动取消
   const unpaid = o => o.status === 'pending_verification' && !o.has_proof && o.payment_json?.selected_method;
   for (const order of orders.filter(o => !['cancelled', 'completed'].includes(o.status) && !unpaid(o))) {
+    // 楼栋是学生手填的：D6 和 d6 是同一栋
+    const building = order.address_json.building.trim().toUpperCase();
     for (const item of order.items_json) {
       // 带上下单时的配送时间：以前改过时间的时段，新旧两种单分开备货
-      const key = `${order.slot_id}/${order.slot_json.delivery_date}/${order.slot_json.label_zh}/${order.address_json.building}/${item.product_id}/${item.spec_zh}/${item.spec_en}`;
-      const line = prep.get(key) || { ...item, quantity: 0, building: order.address_json.building, slot: order.slot_json, slot_id: order.slot_id };
+      const key = `${order.slot_id}/${order.slot_json.delivery_date}/${order.slot_json.label_zh}/${building}/${item.product_id}/${item.spec_zh}/${item.spec_en}`;
+      const line = prep.get(key) || { ...item, quantity: 0, building, slot: order.slot_json, slot_id: order.slot_id };
       line.quantity += item.quantity; prep.set(key, line);
     }
   }
-  ok(res, { orders, prep: [...prep.values()], truncated: rows.length > 1000 });
+  // 先送的排前面，同一时段按楼栋排
+  const sortKey = line => `${line.slot.delivery_date} ${line.slot.label_zh} ${line.building} ${line.name_zh}`;
+  ok(res, { orders, prep: [...prep.values()].sort((a, b) => sortKey(a).localeCompare(sortKey(b))), truncated: rows.length > 1000 });
 }));
 router.delete('/admin/orders/:id', wrap(async (req, res) => {
   const orderId = id(req.params.id);
@@ -534,8 +543,8 @@ entry.get('/my-merchants',auth,checkBan,wrap(async(req,res)=>{
 // 我在所有店的订单，已关闭的店也算
 entry.get('/my-orders',auth,checkBan,wrap(async(req,res)=>{
  const page=req.query.page===undefined?1:id(req.query.page);
- const rows=await query('SELECT o.*, EXISTS(SELECT 1 FROM shop_payment_proofs p WHERE p.order_id=o.id) AS has_proof, m.slug AS store_slug, m.name_zh AS store_name_zh, m.name_en AS store_name_en FROM shop_orders o JOIN shop_merchants m ON m.id=o.merchant_id WHERE o.user_id = ? ORDER BY o.id DESC LIMIT 20 OFFSET '+((page-1)*20),[req.user.id]);
- ok(res,{orders:rows.map(({store_slug,store_name_zh,store_name_en,...row})=>({...s.decode(row),merchant:{slug:store_slug,name_zh:store_name_zh,name_en:store_name_en}})),page,has_more:rows.length===20});
+ const rows=await query('SELECT o.*, EXISTS(SELECT 1 FROM shop_payment_proofs p WHERE p.order_id=o.id) AS has_proof, m.slug AS store_slug, m.name_zh AS store_name_zh, m.name_en AS store_name_en FROM shop_orders o JOIN shop_merchants m ON m.id=o.merchant_id WHERE o.user_id = ? ORDER BY o.id DESC LIMIT 21 OFFSET '+((page-1)*20),[req.user.id]);
+ ok(res,{orders:rows.slice(0,20).map(({store_slug,store_name_zh,store_name_en,...row})=>({...s.decode(row),merchant:{slug:store_slug,name_zh:store_name_zh,name_en:store_name_en}})),page,has_more:rows.length>20});
 }));
 entry.post('/merchants',auth,checkBan,wrap(async(req,res)=>{
  const users=await query('SELECT role,status FROM users WHERE id=?',[req.user.id]);
@@ -545,6 +554,8 @@ entry.post('/merchants',auth,checkBan,wrap(async(req,res)=>{
  const merchantId=await s.transaction(async conn=>{
   const [owners]=await conn.execute("SELECT id,role,status FROM users WHERE username=? FOR UPDATE",[username]);
   if(!owners[0]||!['merchant','admin'].includes(owners[0].role)||owners[0].status==='deactivated')s.fail('请选择已有有效商家或管理员账号 / Existing merchant account required');
+  const [taken]=await conn.execute('SELECT id FROM shop_merchants WHERE slug=?',[slug]);
+  if(taken.length)s.fail('店铺网址名称已被使用，请更换 / Store URL name already taken',409);
   const [r]=await conn.execute('INSERT INTO shop_merchants (slug,name_zh,name_en) VALUES (?,?,?)',[slug,nameZh,nameEn]);
   await conn.execute('INSERT INTO shop_merchant_members (merchant_id,user_id) VALUES (?,?)',[r.insertId,owners[0].id]);
   await conn.execute('INSERT INTO shop_settings (id,delivery_notice_zh,delivery_notice_en,payment_zh,payment_en) VALUES (?,?,?,?,?)',[r.insertId,'','','','']);

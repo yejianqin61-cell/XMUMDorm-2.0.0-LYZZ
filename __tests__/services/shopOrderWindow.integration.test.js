@@ -238,6 +238,58 @@ const migration = file => fs.readFileSync(path.join(__dirname, '../../migrations
       expect((await api('get', '/my-orders')).body.data.orders[0]).toMatchObject({ has_proof: 1, merchant: { slug: 'water-home', name_zh: '水站' } });
     });
 
+    test('多日单：改收货信息整批一起改，已核实的不动；商家看到整批金额；楼栋不分大小写', async () => {
+      await query("UPDATE shop_orders SET status='completed' WHERE status<>'cancelled'"); await fillCart();
+      const address = { contact_name: 'D', contact: '1', building: 'd6', room: '1' };
+      const first = (await api('post', '/orders/days').set('Idempotency-Key', 'multi_day-order-key-2').send({ address, slot_ids: [slots[0].id, slots[2].id, slots[3].id], expected_total_cents: 1800, payment_method: 'qr' })).body.data.order.id;
+      await upload(first);
+      expect((await status(first + 2, 'confirmed')).status).toBe(200);
+      expect((await api('put', `/orders/${first}/address`).send({ ...address, building: 'D6', room: '2' })).status).toBe(200);
+      expect((await Promise.all([0, 1, 2].map(n => one(first + n)))).map(row => row.address_json.room)).toEqual(['2', '2', '1']);
+      const { orders, prep } = (await api('get', '/admin/orders', 2)).body.data;
+      expect(orders.find(o => o.id === first + 1).paid_batch).toEqual({ count: 3, total_cents: 1800 });
+      expect(orders.find(o => o.slot_id === slots[1].id).paid_batch).toBeNull();
+      expect(prep.map(line => [line.slot.delivery_date, line.building])).toEqual([slots[0], slots[2], slots[3]].map(item => [item.delivery_date, 'D6']));
+    });
+
+    test('下单成功但没收到结果，店铺随后停业：重试和查询都拿回原订单，不会重复扣库存', async () => {
+      await fillCart(); const made = (await buy(slots[0].id, 'lost-response-key-1')).body.data.order; const left = await stock();
+      await query('UPDATE shop_merchants SET enabled=0');
+      const again = await buy(slots[0].id, 'lost-response-key-1');
+      expect([again.status, again.body.data?.order.id, again.body.data?.replayed]).toEqual([200, made.id, true]);
+      expect((await api('get', '/requests/lost-response-key-1')).body.data).toEqual({ id: made.id });
+      expect(await stock()).toBe(left);
+      await query('UPDATE shop_merchants SET enabled=1');
+    });
+
+    test('特殊符号原样保存；漏填说明是哪一项；停售商品不计入合计', async () => {
+      await query('UPDATE shop_products SET price_cents=600 WHERE id=1');
+      const link = 'https://pay.example.com/p?shop=1&type=2';
+      expect((await api('put', '/admin/settings', 2).send({ payment_methods: [{ id: 'qr', name_zh: 'A&B <b>收款</b>', name_en: 'QR', qr_url: '', payment_url: link }] })).status).toBe(200);
+      expect((await api('get', '/admin/settings', 2)).body.data.payment_methods[0]).toMatchObject({ name_zh: 'A&B 收款', payment_url: link });
+      const made = await order(slots[0].id);
+      expect(made.payment_json.selected_method.payment_url).toBe(link);
+      expect((await api('put', `/orders/${made.id}/address`).send({ contact_name: 'Tom & Jo', contact: '1', building: 'A', room: '1' })).body.data.address_json.contact_name).toBe('Tom & Jo');
+      expect((await api('put', `/orders/${made.id}/address`).send({ contact_name: 'T', contact: '1', building: 'A', room: ' ' })).body.message).toContain('房间号');
+      await fillCart(); expect((await api('get', '/cart')).body.data.total_cents).toBe(600);
+      await query('UPDATE shop_products SET sold_out=1 WHERE id=1'); expect((await api('get', '/cart')).body.data.total_cents).toBe(0);
+      expect((await api('put', '/cart/1').send({ quantity: 1 })).body.message).toContain('停售');
+      await query('UPDATE shop_products SET sold_out=0 WHERE id=1');
+      expect((await api('put', '/cart/1').send({ quantity: 99 })).status).toBe(409);
+    });
+
+    test('正好 20 张订单时没有下一页；商家删光收款方式后不能再用旧方式下单', async () => {
+      const { n } = (await query('SELECT COUNT(*) AS n FROM shop_orders WHERE user_id=1'))[0];
+      for (let i = n; i < 20; i++) await order(slots[0].id);
+      if (n <= 20) expect((await api('get', '/orders')).body.data).toMatchObject({ has_more: false });
+      for (let i = Math.max(n, 20); i < 21; i++) await order(slots[0].id);
+      expect((await api('get', '/my-orders')).body.data).toMatchObject({ has_more: true });
+      const saved = (await query('SELECT payment_methods FROM shop_settings WHERE id=1'))[0].payment_methods;
+      await query("UPDATE shop_settings SET payment_methods='[]'"); await fillCart();
+      expect((await buy(slots[0].id, 'method-removed-key-1')).status).toBe(400);
+      await query('UPDATE shop_settings SET payment_methods=?', [JSON.stringify(saved)]);
+    });
+
     test('商品停售、恢复、删除；店铺信息', async () => {
       const product = async () => (await catalog()).products.find(p => p.id === 1);
       expect((await api('patch', '/admin/products/1/sold-out', 2).send({ sold_out: true })).status).toBe(200); expect((await product()).sold_out).toBe(1);
@@ -258,7 +310,7 @@ const migration = file => fs.readFileSync(path.join(__dirname, '../../migrations
       expect((await api('patch', '/admin/stores/1', 2).send({ enabled: false })).status).toBe(403);
       expect((await api('patch', '/admin/stores/1', 3).send({ enabled: false })).status).toBe(200);
       expect((await request(app).get('/api/shop/catalog')).status).toBe(404);
-      await fillCart(); expect((await buy(slots[0].id, 'disabled-store-key-1')).status).toBe(404);
+      await fillCart(); expect((await buy(slots[0].id, 'disabled-store-key-1')).status).toBe(409);
       expect((await api('get', '/my-merchants', 2)).body.data).toEqual([expect.objectContaining({ slug: 'water-home', enabled: 0 })]);
       expect((await status(open.id, 'cancelled', { reason: '停业' })).status).toBe(200);
       await api('patch', '/admin/stores/1', 3).send({ enabled: true });

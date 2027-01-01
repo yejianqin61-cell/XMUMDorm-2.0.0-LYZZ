@@ -141,11 +141,12 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
     return () => clearInterval(timer);
   }, []));
 
-  const run = async (task: () => Promise<unknown>, failed: MessageKey): Promise<void> => {
+  const run = async (task: () => Promise<unknown>, failed: MessageKey, gone: MessageKey = failed): Promise<void> => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
-    try { await task(); } catch { setNotice(failed); } finally { setBusy(false); }
+    // 店铺停业时再试也没用，直接说清楚
+    try { await task(); } catch (error) { setNotice((error as { status?: number }).status === 404 ? gone : failed); } finally { setBusy(false); }
   };
 
   const upload = () => run(async () => {
@@ -155,14 +156,12 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
     if (!asset?.uri || !PROOF_TYPES.includes(asset.mimeType ?? '')) { setNotice('shop.proofType'); return; }
     if ((asset.fileSize ?? 0) > PROOF_LIMIT) { setNotice('shop.proofSize'); return; }
     // RN 的 FormData 收 { uri, name, type }
-    await api.uploadProof(Number(orderId), { uri: asset.uri, name: asset.fileName ?? 'receipt.jpg', type: asset.mimeType });
-    setVersion((value) => value + 1);
-    resource.reload();
+    // 失败也刷新：可能是订单刚过期或商家刚处理
+    try { await api.uploadProof(Number(orderId), { uri: asset.uri, name: asset.fileName ?? 'receipt.jpg', type: asset.mimeType }); setVersion((value) => value + 1); } finally { resource.reload(); }
   }, 'shop.uploadFailed');
 
   const remove = () => run(async () => {
-    await api.deleteProof(Number(orderId));
-    resource.reload();
+    try { await api.deleteProof(Number(orderId)); } finally { resource.reload(); }
   }, 'shop.failed');
 
   // 失败多半是商家刚处理了：刷新让用户看到最新状态
@@ -178,7 +177,7 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
     const changes = await api.reorder(Number(orderId));
     if (reorderShort(changes)) setNotice('shop.reorderShort');
     else router.push(`/shop/${slug}/cart` as never);
-  }, 'shop.failed');
+  }, 'shop.failed', 'shop.storeGone');
 
   const order = resource.data;
   if (!order) {
@@ -208,6 +207,7 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
       {unpaid && !draft ? <Button testID="shop-edit-address" variant="link" disabled={busy} label={t('shop.editAddress')} onPress={() => setDraft({ ...order.address })} /> : null}
     </View>
     {unpaid && draft ? <View style={block}>
+      {order.batch ? <Text testID="shop-address-batch" role="label" colorToken="text-secondary">{t('shop.batchAddress', { n: order.batch.count })}</Text> : null}
       {FIELDS.map((field) => <Input key={field.key} testID={`shop-order-${field.key}`} label={t(field.label)} maxLength={field.max} required value={draft[field.key]} editable={!busy}
         onChangeText={(next) => setDraft((current) => (current ? { ...current, [field.key]: next } : current))} />)}
       <Button testID="shop-address-save" loading={busy} disabled={!FIELDS.every((field) => draft[field.key].trim())} label={t('action.save')} onPress={() => void saveAddress()} />
@@ -217,7 +217,7 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
       {order.lines.map((line) => <Text key={line.productId} role="body">{`${pick(locale, line.nameZh, line.nameEn)} × ${line.quantity} · ${money(line.priceCents * line.quantity)}`}</Text>)}
       {order.discountCents > 0 ? <Text testID="shop-order-discount" role="label" colorToken="text-secondary">{t('shop.discount', { subtotal: money(order.subtotalCents), discount: money(order.discountCents) })}</Text> : null}
       <Text testID="shop-order-total" role="headline" emphasis="strong">{t('shop.total', { amount: money(order.totalCents) })}</Text>
-      {order.batch ? <InlineNotice testID="shop-order-batch" tone="warning" message={t('shop.batchPay', { n: order.batch.count, amount: money(order.batch.totalCents) })} /> : null}
+      {order.batch && !order.hasProof ? <InlineNotice testID="shop-order-batch" tone="warning" message={t('shop.batchPay', { n: order.batch.count, amount: money(order.batch.totalCents) })} /> : null}
     </View>
     {order.method && order.status !== 'cancelled' ? <View style={block}>
       <Text role="headline" emphasis="strong">{pick(locale, order.method.nameZh, order.method.nameEn)}</Text>
@@ -232,7 +232,7 @@ function OrderDetail({ slug, orderId }: { slug: string; orderId: string }): Reac
     </View> : null}
     <Button testID="shop-reorder" variant="secondary" disabled={busy} label={t('shop.reorder')} onPress={() => void again()} />
     {notice === 'shop.reorderShort' ? <Button testID="shop-reorder-cart" variant="link" label={t('shop.cart')} onPress={() => router.push(`/shop/${slug}/cart` as never)} /> : null}
-    <AlertDialog testID="shop-cancel-confirm" visible={confirmCancel} title={t('shop.cancelOrder')} body={t('shop.cancelBody')} confirmLabel={t('shop.cancelOrder')} cancelLabel={t('shop.keepOrder')}
+    <AlertDialog testID="shop-cancel-confirm" visible={confirmCancel} title={t('shop.cancelOrder')} body={t(order.batch ? 'shop.cancelDayBody' : 'shop.cancelBody')} confirmLabel={t('shop.cancelOrder')} cancelLabel={t('shop.keepOrder')}
       onConfirm={() => { setConfirmCancel(false); void cancel(); }} onCancel={() => setConfirmCancel(false)} />
     <AlertDialog testID="shop-proof-confirm" visible={confirmDelete} title={t('shop.deleteProof')} confirmLabel={t('shop.deleteProof')} cancelLabel={t('action.cancel')}
       onConfirm={() => { setConfirmDelete(false); void remove(); }} onCancel={() => setConfirmDelete(false)} />

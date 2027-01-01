@@ -16,8 +16,10 @@ export default function ShopOrderActions({ api, order, isZh, onChanged }) {
     onSuccess: (_data, { done }) => { setDraft(null); setMessage(done); onChanged(); },
     onError: error => { setMessage(error.message); onChanged(); },
   });
+  // 一次订了几天：取消只取消这一天，收货信息是一起改
+  const days = order.batch?.count;
   const cancel = () => {
-    if (window.confirm(t('取消这张订单？已经付款的话请不要取消，先上传截图。', 'Cancel this order? If you already paid, upload your receipt instead.'))) act.mutate({ run: () => api.cancelOrder(order.id), done: t('订单已取消', 'Order cancelled') });
+    if (window.confirm(t(`取消这张订单？${days ? '只取消这一天，其他天照常。' : ''}已经付款的话请不要取消，先上传截图。`, `Cancel this order? ${days ? 'Only this day is cancelled. ' : ''}If you already paid, upload your receipt instead.`))) act.mutate({ run: () => api.cancelOrder(order.id), done: t('订单已取消', 'Order cancelled') });
   };
   return <>
     {message && <p role="status">{message}</p>}
@@ -27,6 +29,7 @@ export default function ShopOrderActions({ api, order, isZh, onChanged }) {
     </div>}
     {order.status === 'pending_verification' && draft && <form className="shop-editor" onSubmit={event => { event.preventDefault(); act.mutate({ run: () => api.setOrderAddress(order.id, draft), done: t('收货信息已更新', 'Delivery details updated') }); }}>
       <div className="shop-form-grid">{FIELDS.map(([key, zh, en, max]) => <Input key={key} id={`order-${key}`} label={t(zh, en)} required maxLength={max} value={draft[key] || ''} disabled={act.isPending} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />)}</div>
+      {days && <p>{t(`这次一共订了 ${days} 天，会一起改。`, `This updates all ${days} days in this order.`)}</p>}
       <div className="shop-actions"><Button type="submit" loading={act.isPending}>{t('保存', 'Save')}</Button><Button type="button" variant="outline" disabled={act.isPending} onClick={() => setDraft(null)}>{t('不改了', 'Discard')}</Button></div>
     </form>}
   </>;

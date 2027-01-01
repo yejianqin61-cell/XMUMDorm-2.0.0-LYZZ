@@ -698,6 +698,8 @@ export const en: Record<MessageKey, string> = {
   'shop.batchPay': '{n} days. Pay {amount} once and upload one receipt',
   'shop.cancelOrder': 'Cancel order',
   'shop.cancelBody': 'If you already paid, upload your receipt instead.',
+  'shop.cancelDayBody': 'Only this day is cancelled. If you already paid, upload your receipt instead.',
+  'shop.batchAddress': 'This updates all {n} days',
   'shop.keepOrder': 'Keep order',
   'shop.cancelFailed': 'Not cancelled. Check the latest status',
   'shop.cancelledSystem': 'Cancelled at the payment deadline. If you paid, contact the store',

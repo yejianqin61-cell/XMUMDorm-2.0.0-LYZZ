@@ -81,3 +81,16 @@ test('信箱文案：取消带原因和退款；商家看到待核实', async ()
   expect(buildShopText({ isZh: true, latest: { type: 'shop_order_new', extra: { orderId: 9 } } })).toContain('#9');
   expect(buildShopText({ isZh: false, latest: { type: 'shop_order_update' } })).toBe('Your order was updated.');
 });
+
+test('缺列时回 503，并把接口和错误码写进日志（迁移漏跑要能发现）', async () => {
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  pool.getConnection.mockRejectedValue(Object.assign(new Error('Unknown column'), { code: 'ER_BAD_FIELD_ERROR', sqlMessage: "Unknown column 'x'" }));
+  expect((await call('post', '/orders/1/cancel', 'student')).status).toBe(503);
+  expect(log.mock.calls.flat().join(' ')).toMatch(/orders\/:id\/cancel.*ER_BAD_FIELD_ERROR/); log.mockRestore();
+});
+
+test('管理员开店：网址名称重复时说清楚', async () => {
+  const conn = connection([{ id: 1, role: 'merchant', status: 'active' }], [{ id: 5 }]);
+  const res = await call('post', '/merchants', 'admin').send({ slug: 'water-home', name_zh: '店', name_en: 'S', username: 'm' });
+  expect(res.status).toBe(409); expect(res.body.message).toContain('网址名称已被使用'); expect(conn.rollback).toHaveBeenCalled();
+});

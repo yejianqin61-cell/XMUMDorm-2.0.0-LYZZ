@@ -38,6 +38,7 @@ const Input = forwardRef(function Input(
         <NeoInput
           ref={ref}
           id={id}
+          required={required}
           error={!!error}
           className={joinClassNames(
             prefix && 'pl-10',

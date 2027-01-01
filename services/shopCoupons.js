@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { query, pool } = require('../database');
-const sanitize = require('sanitize-html');
+const plainText = require('../utils/plainText');
 const { couponMode, checkCouponSchema } = require('./shopCouponSchema');
 const {inlineLimit,inlineOffset}=require('../utils/sqlLimit');
 function fail(message, code, status = 409) { throw Object.assign(new Error(message), { status, publicCode: code }); }
@@ -30,7 +30,7 @@ function number(value, min = 0, max = 100000000) {
   return value;
 }
 function text(value) {
-  const result = typeof value === 'string' ? sanitize(value, {allowedTags:[],allowedAttributes:{}}).trim() : '';
+  const result = typeof value === 'string' ? plainText(value) : '';
   if (!result || result.length > 120) fail('请填写中英文名称 / Both names are required', 'INVALID_INPUT', 400);
   return result;
 }

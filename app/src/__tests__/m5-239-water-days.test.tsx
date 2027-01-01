@@ -47,3 +47,20 @@ it('购物车里不全是水时不给选日期', async () => {
   await waitFor(() => expect(view.getByTestId('shop-checkout-closed')).toBeTruthy());
   expect(view.queryByTestId('shop-days')).toBeNull();
 });
+
+it('选好的日子截单后不再算进金额和提交内容', async () => {
+  mockApi.cart.mockResolvedValue(cart('water'));
+  mockApi.checkoutDays.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 409, body: {} }));
+  const view = await renderApp(<ShopCheckoutScreen slug="water-home" />, { inScreen: false });
+  await waitFor(() => expect(view.getByTestId('shop-days')).toBeTruthy());
+  await act(async () => { fireEvent.press(view.getByTestId('shop-day-1')); });
+  await act(async () => { fireEvent.press(view.getByTestId('shop-day-2')); });
+  await act(async () => { fireEvent.press(view.getByText('电子钱包')); });
+  // 提交时第 1 天刚截单：刷新后只剩第 2、3 天
+  mockApi.catalog.mockResolvedValue({ order_window_open: false, slots: [], settings: { payment_methods: [] }, upcoming_slots: [slot(2, '2099-01-02'), slot(3, '2099-01-03')], upcoming_payment_methods: [method] });
+  await act(async () => { fireEvent.press(view.getByTestId('shop-submit')); });
+  await waitFor(() => expect(view.queryByTestId('shop-day-1')).toBeNull());
+  expect(view.getByTestId('shop-checkout-total')).toHaveTextContent(/6\.00/);
+  await act(async () => { fireEvent.press(view.getByTestId('shop-submit')); });
+  await waitFor(() => expect(mockApi.checkoutDays).toHaveBeenLastCalledWith(expect.objectContaining({ slot_ids: [2], expected_total_cents: 600 }), expect.any(String)));
+});
