@@ -41,16 +41,19 @@ Security → WAF → **Rate limiting rules**（免费版只有一条）：
 - 网页：先把 Vercel 变量 `VITE_API_BASE_URL` 改成 `https://api.xmumdorm.com`，再合并代码，合并后的部署会用上它。
 - App：重新打包发新版。
 
-## 7. 关掉直连
+## 7. 关掉 Railway 旧地址
 
-先确认两边密钥一致：`curl -sI https://api.xmumdorm.com/health` 的结果里要有 `x-origin-verified: 1`，没有就不要往下做。
+只加 `CF_ONLY=1` 不够：请求仍会到后端，拒绝也花流量费。要让旧地址整个不通。关之前确认：
 
-确认旧版 App 基本没人用了，Railway 加 `CF_ONLY=1` 并部署。之后直连 Railway 地址一律 403。
+1. `curl -s -D - -o /dev/null https://api.xmumdorm.com/health` 的结果里有 `x-origin-verified: 1`（两边密钥一致）。
+2. 两个收信 Worker（`mail-verify`、`school-mail`）的 `INGEST_URL` 已改成 `https://api.xmumdorm.com/...`。
+3. 新版 App 已发出。旧版 App 走旧地址，关掉后用不了。
+4. 支付平台后台登记的通知地址已换成新域名（开通付费功能后才有）。
 
-⚠️ 开之前，网页和 `frontend/vercel.json` 都要先切到新域名，否则网页会打不开。健康检查、收信、支付通知和内部服务不受影响。
+做法：把旧地址的端口改成没人监听的端口（如 `9`），能随时改回 `8080`。确认几天没问题后再删除；**删掉后不一定能要回同一个地址**。
 
 ## 出问题怎么退
 
 - 网页异常：`VITE_API_BASE_URL` 改回 Railway 地址，重新部署。
-- 开了第 7 步后异常：删掉 `CF_ONLY`，重新部署。
+- 关掉旧地址后异常：把它的端口改回 `8080`。
 - 大量同学被限流：检查两边密钥是否一致。不一致时后端会把 Cloudflare 当成用户。
